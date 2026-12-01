@@ -1,0 +1,96 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using ConfigMiPC.Core;
+using ConfigMiPC.Modules;
+namespace ConfigMiPC;
+public sealed partial class MainWindow
+{
+    private void BackupView()
+    {
+        AddText("Exporta preferencias, inventario y reglas en un archivo con SHA-256. Contiene rutas locales y datos del equipo: guárdalo de forma privada. Otro volumen no garantiza otro disco físico; utiliza un dispositivo independiente para respaldos importantes.");
+        var output=QueryBox();
+        AddButton("Exportar configuración e inventario",async()=>{
+            var dlg=new Microsoft.Win32.SaveFileDialog{FileName="ConfigMiPC-respaldo-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+".json",Filter="Respaldo JSON|*.json",OverwritePrompt=true};
+            if(dlg.ShowDialog(this)!=true)return;
+            await RunDiagnostic("Exportando...",async token=>{await Task.Run(()=>BackupService.Export(dlg.FileName,token),token);output.Text="Respaldo escrito y verificado: "+dlg.FileName;});
+        });
+        BackupPayload? reviewed=null;
+        AddButton("Inspeccionar respaldo",async()=>{
+            var dlg=new Microsoft.Win32.OpenFileDialog{Filter="Respaldo JSON|*.json"};
+            if(dlg.ShowDialog(this)!=true)return;
+            reviewed=null;
+            await RunDiagnostic("Verificando...",async token=>{
+                var p=await Task.Run(()=>BackupService.Read(dlg.FileName),token);reviewed=p;
+                output.Text=$"Fecha: {p.Date:g}\nUnidad registrada: {p.Target?.Root??"No configurada"}\nReglas: {p.Rules.Rules?.Length??0}\nExcepciones: {p.Rules.Exceptions?.Length??0}\nPerfil: {p.Profile.Name}\nInventario: {p.Inventory.Length}\nIntegridad comprobada; no acredita autenticidad. No se ha aplicado ningún ajuste.";
+            });
+        });
+        AddButton("Incorporar reglas y excepciones del respaldo inspeccionado",()=>{
+            if(reviewed is null){status.Text="Inspecciona primero un respaldo.";return;}
+            if(System.Windows.MessageBox.Show(this,"¿Incorporar reglas y excepciones compatibles? Se conservan las actuales. No se activará Guardian, no se cambiarán discos ni se aplicarán planes de energía.","Restauración de preferencias",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            BackupService.ImportRules(reviewed);output.Text="Preferencias compatibles incorporadas.";
+        });
+        AddText("Copia personal verificada",19,true);
+        AddButton("Respaldar archivo individual en otro volumen",async()=>{
+            var open=new Microsoft.Win32.OpenFileDialog{CheckFileExists=true,Multiselect=false};
+            if(open.ShowDialog(this)!=true)return;
+            var save=new Microsoft.Win32.SaveFileDialog{FileName=Path.GetFileName(open.FileName),OverwritePrompt=true};
+            if(save.ShowDialog(this)!=true)return;
+            if(System.Windows.MessageBox.Show(this,$"¿Copiar {open.FileName} a {save.FileName}? Se conserva el original y no se sobrescribe ningún archivo.","Autorizar respaldo",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            await RunDiagnostic("Copiando respaldo...",async token=>{await Task.Run(()=>BackupService.CopyPersonal(open.FileName,save.FileName,token),token);output.Text="Copia verificada mediante SHA-256.";});
+        });
+        AddButton("Cancelar consulta u operación",()=>diagnostic?.Cancel());
+        AddText("Las copias interrumpidas pueden dejar un archivo parcial; no se borra automáticamente. No es una imagen del sistema ni un respaldo masivo.");
+    }
+    private void HistoryView()
+    {
+        AddText("Hasta 1.000 eventos recientes de Guardian, migración, limpieza, configuración y respaldos. Los registros de recuperación no se eliminan al rotar los eventos.");
+        var items=LocalHistory.Read();
+        var grid=MakeGrid(items,[("Fecha","Date"),("Tipo","Kind"),("Elemento","Subject"),("Estado","State"),("Detalle","Detail")]);content.Children.Add(grid);
+        var filter=RuleInput("Filtrar por tipo, elemento o estado");
+        AddButton("Aplicar filtro",()=>grid.ItemsSource=items.Where(x=>($"{x.Kind} {x.Subject} {x.State} {x.Detail}").Contains(filter.Text,StringComparison.OrdinalIgnoreCase)).ToArray());
+        AddButton("Actualizar historial",Render);
+    }
+    private void SettingsRecoveryView()
+    {
+        AddText("Restauración de descargas y variables de caché",19,true);
+        var grid=MakeGrid(LocalHistory.Changes(),[("Fecha","Date"),("Ajuste","Subject"),("Anterior","Old"),("Nuevo","New"),("Estado","State")]);content.Children.Add(grid);
+        AddButton("Restaurar ajuste seleccionado",()=>{
+            if(grid.SelectedItem is not SettingChange change){status.Text="Selecciona un ajuste.";return;}
+            if(System.Windows.MessageBox.Show(this,$"¿Restaurar {change.Subject} a {change.Old??"(sin valor)"}? Solo si el estado actual coincide con el registrado.","Confirmar",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            SettingsRecovery.Restore(change);Render();status.Text="Ajuste restaurado y comprobado.";
+        });
+        AddButton("Ir a perfiles para restaurar energía",()=>menu.SelectedIndex=15);
+        AddText("La recuperación de descargas se limita a la carpeta convencional de la cuenta y exige ambas carpetas vacías. No se reconstruyen archivos eliminados por limpieza.");
+    }
+    private void UpdateView()
+    {
+        AddText("Consulta la última publicación estable del repositorio oficial de ConfigMiPC. No descarga ni ejecuta actualizaciones automáticamente.");
+        var output=QueryBox();ReleaseCheck? release=null;
+        AddButton("Buscar actualización",async()=>{
+            release=null;
+            await RunDiagnostic("Consultando GitHub...",async token=>{
+                release=await UpdateService.Check(token);
+                output.Text=release is null?"No hay una publicación estable disponible.":$"Versión publicada: {release.Tag}\n"+(release.Newer?"Existe una versión más reciente.":"No se detecta una versión superior.")+$"\nEjecutable verificable: {(release.Digest is null?"No disponible":release.AssetName)}";
+            });
+        });
+        SettingsLink("Abrir publicaciones oficiales","https://github.com/jeffer91/configmipc/releases");
+        AddButton("Verificar ejecutable descargado",async()=>{
+            if(release is null){status.Text="Consulta primero la publicación.";return;}
+            var checkedRelease=release;
+            var open=new Microsoft.Win32.OpenFileDialog{Filter="Ejecutable|*.exe"};
+            if(open.ShowDialog(this)!=true)return;
+            await RunDiagnostic("Verificando SHA-256...",async token=>{await Task.Run(()=>UpdateService.Verify(open.FileName,checkedRelease,token),token);output.Text="El tamaño y SHA-256 coinciden con GitHub. No se ha ejecutado el archivo.";});
+        });
+        AddText("La coincidencia de hash no sustituye una firma digital del editor. Antes de sustituir el ejecutable, exporta preferencias y detén Guardian; conserva la versión anterior para revertir manualmente.");
+    }
+    private void SettingsView()
+    {
+        AddText("Preferencias locales",19,true);
+        var target=PreferenceStore.Load();var rules=RuleStore.Load();var profile=ProfileService.Load();var guardian=GuardianStore.Settings();
+        AddText($"Unidad preferida: {target?.Root??"Sin seleccionar"} · Nivel: {rules.Level} · Perfil: {profile.Name}\nGuardian: {(guardian.Enabled?"Habilitado":"Desactivado")} · Inicio con Windows: {(guardian.StartWithWindows?"Sí":"No")}");
+        foreach(var pair in new[]{(3,"Unidad preferida"),(5,"Guardian"),(8,"Reglas"),(9,"Excepciones"),(16,"Perfiles"),(20,"Respaldos"),(23,"Actualizaciones")})
+        {var index=pair.Item1-1;AddButton("Configurar "+pair.Item2,()=>menu.SelectedIndex=index);}
+        AddText("Configuraciones y registros en el perfil local de Windows. No se envían archivos personales a servicios externos. La consulta de actualizaciones y WinGet requieren internet.");
+    }
+}

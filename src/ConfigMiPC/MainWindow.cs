@@ -11,12 +11,12 @@ public sealed partial class MainWindow : Window
     private readonly TextBlock status = new() { Margin = new Thickness(12, 8, 12, 8), TextWrapping = TextWrapping.Wrap };
     public MainWindow()
     {
-        Title = "ConfigMiPC 0.9 · Desarrollo";
+        Title = "ConfigMiPC 0.9.5 · Desarrollo";
         Width = 1140; Height = 760; MinWidth = 850; MinHeight = 500;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Brush("#F3F6FA"); FontFamily = new FontFamily("Segoe UI"); FontSize = 14;
         var root = new DockPanel();
-        var header = new TextBlock { Text = "ConfigMiPC  |  Windows 11   ·   0.9 preliminar", FontSize = 23, FontWeight = FontWeights.Bold, Padding = new Thickness(20), Background = Brushes.White };
+        var header = new TextBlock { Text = "ConfigMiPC  |  Windows 11   ·   0.9.5 preliminar", FontSize = 23, FontWeight = FontWeights.Bold, Padding = new Thickness(20), Background = Brushes.White };
         DockPanel.SetDock(header, Dock.Top); root.Children.Add(header);
         status.Text = "Modo asistido: los traslados requieren autorización explícita.";
         DockPanel.SetDock(status, Dock.Bottom); root.Children.Add(status);
@@ -66,9 +66,12 @@ public sealed partial class MainWindow : Window
                 case 17: StartupView(); break;
                 case 18: DriversView(); break;
                 case 19: SecurityView(); break;
+                case 20: BackupView(); break;
+                case 21: HistoryView(); break;
+                case 23: UpdateView(); break;
+                case 24: SettingsView(); break;
                 case 22: MigrationRecoveryView(); break;
-                case 3:
-                case 24: TargetSelector(); break;
+                case 3: TargetSelector(); break;
                 case 4: Storage(); break;
                 default: AddText("Pendiente de implementación", 19, true); AddText("La navegación está preparada. Este módulo aún no ejecuta operaciones."); break;
             }

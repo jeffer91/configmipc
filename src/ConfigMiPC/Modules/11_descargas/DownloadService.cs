@@ -14,6 +14,20 @@ internal static class DownloadService
         try{Marshal.ThrowExceptionForHR(hr);return Marshal.PtrToStringUni(p)??throw new IOException("Ruta no disponible.");}
         finally{if(p!=IntPtr.Zero)Marshal.FreeCoTaskMem(p);}
     }
+    internal static void RestoreEmpty(string expectedCurrent,string previous)
+    {
+        if(!string.Equals(Current(),expectedCurrent,StringComparison.OrdinalIgnoreCase))throw new IOException("Descargas cambió desde la operación original.");
+        BackupService.LocalPath(previous);BackupService.LocalPath(expectedCurrent);
+        var profile=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        // Restrict reversal to the conventional Downloads folder in the current account.
+        if(!string.Equals(previous,Path.Combine(profile,"Downloads"),StringComparison.OrdinalIgnoreCase)||!AuditService.AllowedPath(previous,profile))throw new IOException("La ubicación anterior requiere recuperación manual.");
+        if(!string.Equals(expectedCurrent,Path.Combine(Path.GetPathRoot(expectedCurrent)!,"Descargas"),StringComparison.OrdinalIgnoreCase))throw new IOException("Destino anterior no reconocido.");
+        PreferredPaths.CheckDirectory(previous);PreferredPaths.CheckDirectory(expectedCurrent);
+        if(Directory.EnumerateFileSystemEntries(previous).Any()||Directory.EnumerateFileSystemEntries(expectedCurrent).Any())throw new IOException("Ambas carpetas deben estar vacías. No se trasladan archivos.");
+        if(Current()!=expectedCurrent)throw new IOException("La ubicación cambió.");
+        var id=Downloads;Marshal.ThrowExceptionForHR(SHSetKnownFolderPath(ref id,0,IntPtr.Zero,previous));
+        if(!string.Equals(Current(),previous,StringComparison.OrdinalIgnoreCase))throw new IOException("No se verificó la ubicación restaurada.");
+    }
     internal static string Destination()=>Path.Combine(PreferredPaths.Target().Root,"Descargas");
     internal static void RedirectEmpty(string expectedOld,string expectedNew)
     {

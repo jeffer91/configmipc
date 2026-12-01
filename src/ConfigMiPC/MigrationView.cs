@@ -35,8 +35,9 @@ public sealed partial class MainWindow
     }
     private void MigrationRecoveryView()
     {
-        AddText("Recuperación de archivos trasladados con verificación SHA-256. No sobrescribe el origen y conserva la copia secundaria. La restauración de otros ajustes se implementará después.");
+        AddText("Recuperación de archivos trasladados con verificación SHA-256. No sobrescribe el origen y conserva la copia secundaria. También puedes revisar cambios compatibles de descargas, caché y energía.");
         MigrationRecords(true);
+        SettingsRecoveryView();
     }
     private void MigrationRecords(bool restore)
     {

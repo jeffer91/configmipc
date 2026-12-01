@@ -1,0 +1,41 @@
+using System.IO;
+using System.Text.Json;
+using ConfigMiPC.Core;
+namespace ConfigMiPC.Modules;
+internal static class SettingsRecovery
+{
+    internal static void Restore(SettingChange selected)
+    {
+        var current=LocalHistory.Changes().FirstOrDefault(x=>x.File==selected.File);
+        if(current!=selected)throw new IOException("El registro cambió.");
+        if(selected.Kind=="cache-history")
+        {
+            if(selected.State!="Variable verificada; uso por herramienta pendiente")throw new IOException("Registro no confirmado o ya revertido.");
+            var variable=selected.Variable;
+            if(variable is not ("NPM_CONFIG_CACHE" or "PIP_CACHE_DIR"))throw new IOException("Variable no compatible.");
+            if(Environment.GetEnvironmentVariable(variable,EnvironmentVariableTarget.User)!=selected.New)throw new IOException("El valor actual cambió; no se sobrescribe.");
+            if(selected.Old is not null)
+            {
+                BackupService.LocalPath(selected.Old);
+                PreferredPaths.CheckDirectory(selected.Old);
+            }
+            Environment.SetEnvironmentVariable(variable,selected.Old,EnvironmentVariableTarget.User);
+            if(Environment.GetEnvironmentVariable(variable,EnvironmentVariableTarget.User)!=selected.Old)throw new IOException("No se verificó la restauración.");
+        }
+        else if(selected.Kind=="download-history")
+        {
+            if(selected.State!="Verificado"||selected.Old is null)throw new IOException("Registro no confirmado o ya revertido.");
+            DownloadService.RestoreEmpty(selected.New,selected.Old);
+        }
+        else throw new IOException("Ajuste no compatible.");
+        var temp=selected.File+"."+Guid.NewGuid().ToString("N")+".tmp";
+        try
+        {
+            using(var file=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+            {JsonSerializer.Serialize(file,new{selected.Old,selected.New,selected.Date,selected.Variable,State="Restaurado"});file.Flush(true);}
+            File.Move(temp,selected.File,true);
+        }
+        finally{if(File.Exists(temp))File.Delete(temp);}
+        LocalHistory.Add("Restauración",selected.Subject,"Ajuste anterior comprobado");
+    }
+}
