@@ -22,7 +22,15 @@ Assert(GuardianHost.SpaceLevel(45,50)=="PRECAUCIÓN"&&GuardianHost.SpaceLevel(50
 Assert(GuardianEvents.ProposedFolder(null) is null,"Sin destino no se propone traslado");
 var queue=new GuardianEvents();for(int i=0;i<2100;i++)queue.Signal("test-"+i);
 Assert(queue.Count<=2048&&queue.TakeOverflow(),"Cola de eventos acotada");
+var savedQueue=queue.Snapshot();
 queue.Clear();Assert(queue.Count==0,"Pausa limpia cola de eventos");
+queue.Restore(savedQueue,DateTimeOffset.UtcNow);
+Assert(queue.Count==2048,"Recuperación de cola");
+queue.Restore([new("expired",DateTimeOffset.UtcNow.AddDays(-2))],DateTimeOffset.UtcNow);
+Assert(queue.Count==0,"Descartar eventos caducados");
+Assert(ProgramService.MaintenanceArguments("upgrade","Git.Git").SequenceEqual(new[]{"upgrade","--id","Git.Git","--exact","--source","winget","--interactive"}),"Actualización exacta interactiva");
+Reject(()=>ProgramService.MaintenanceArguments("uninstall","--all"),"No admite desinstalación masiva por ID");
+Reject(()=>ProgramService.MaintenanceArguments("install","Git.Git"),"Operación de mantenimiento restringida");
 Assert(SetupService.Folders.Distinct().Count()==SetupService.Folders.Length,"Carpetas iniciales sin duplicados");
 var folder=Path.Combine(Path.GetTempPath(),"ConfigMiPC-Smoke-"+Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(folder);

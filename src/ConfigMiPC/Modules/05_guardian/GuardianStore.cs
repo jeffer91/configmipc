@@ -24,6 +24,14 @@ internal sealed class GuardianState
     public string[] Roots { get; set; } = [];
     public long? AuditedBytes { get; set; }
     public bool AuditPartial { get; set; }
+    public KeyValuePair<string,DateTimeOffset>[] PendingEvents { get; set; } = [];
+    public string[]? LastAuditRoots { get; set; }
+    public string? DownloadPath { get; set; }
+    public string? NpmCache { get; set; }
+    public string? PipCache { get; set; }
+    public DateTimeOffset? LastWeeklyReview { get; set; }
+    public DateTimeOffset? LastMonthlyReview { get; set; }
+    public bool PathsInitialized { get; set; }
     public bool IsRecent => Heartbeat > DateTimeOffset.Now.AddMinutes(-2);
 }
 internal static class GuardianStore

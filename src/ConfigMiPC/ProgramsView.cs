@@ -30,6 +30,29 @@ public sealed partial class MainWindow
             var list=await Task.Run(()=>GuardianInventory.Read(t),t);
             output.Text=string.Join(Environment.NewLine,list.Select(a=>$"{a.Name} {a.Version} | {a.Location}"));
         }));
+        AddText("Administración de programas instalados",19,true);
+        AddButton("Listar paquetes instalados (WinGet)",async()=>await RunDiagnostic("Consultando...",async t=>output.Text=await ProgramService.ListInstalled(false,t)));
+        AddButton("Buscar actualizaciones disponibles",async()=>await RunDiagnostic("Consultando...",async t=>output.Text=await ProgramService.ListInstalled(true,t)));
+        AddButton("Comprobar ID instalado",async()=>await RunDiagnostic("Consultando ID...",async t=>output.Text=await ProgramService.ListExact(input.Text,t)));
+        foreach(var pair in new[]{("upgrade","Actualizar"),("repair","Reparar"),("uninstall","Desinstalar")})
+        {
+            var op=pair.Item1;var label=pair.Item2;
+            var button=new Button{Content=label+" ID exacto",Margin=new Thickness(0,5,0,5),HorizontalAlignment=HorizontalAlignment.Left,Padding=new Thickness(10)};
+            button.Click+=async(_,_)=>{
+                try
+                {
+                    var id=ProgramService.ValidateId(input.Text);
+                    if(System.Windows.MessageBox.Show(this,$"¿{label} {id} mediante WinGet? Comprueba primero el ID instalado. El proveedor puede modificar o retirar datos de la aplicación. Guarda tus datos antes de continuar.","Autorizar operación",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+                    button.IsEnabled=false;status.Text="Operación interactiva en curso.";
+                    output.Text=await ProgramService.Maintain(op,id);
+                    status.Text="Operación finalizada: revisa el código y comprobación posterior.";
+                }
+                catch(Exception ex){status.Text="No completado: "+ex.Message;}
+                finally{button.IsEnabled=true;}
+            };
+            content.Children.Add(button);
+        }
+        AddText("No se fuerzan cambios, no se ejecuta desinstalación masiva ni se eliminan carpetas manualmente. La reparación depende de WinGet y del instalador.");
         AddText("Word y Excel web no requieren comprar Office. FC 26 y PokeMMO requieren instalación guiada; selecciona su biblioteca de juegos en la unidad secundaria. No se trasladan programas instalados por fuerza.");
     }
     private void DownloadsView()

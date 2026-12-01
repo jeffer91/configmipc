@@ -35,7 +35,8 @@ internal sealed class GuardianHost : IDisposable
             try { ownsMutex=mutex.WaitOne(0); } catch(AbandonedMutexException){ ownsMutex=true; }
             if(!ownsMutex || !GuardianStore.Settings().Enabled){app.Shutdown();return;}
             state=GuardianStore.State();
-            lastAuditedRoots=state.LastAudit is null?null:state.Roots.ToArray();
+            lastAuditedRoots=state.LastAuditRoots;
+            fileEvents.Restore(state.PendingEvents,DateTimeOffset.UtcNow);
             tray=new Forms.NotifyIcon { Icon=System.Drawing.SystemIcons.Shield, Text="ConfigMiPC Guardian", Visible=true };
             var menu=new Forms.ContextMenuStrip();
             menu.Items.Add("Abrir ConfigMiPC",null,(_,_)=>app.Dispatcher.BeginInvoke(new Action(()=>Safe(()=>GuardianStore.Launch(false)))));
@@ -83,6 +84,8 @@ internal sealed class GuardianHost : IDisposable
             {
                 nextDisk=now.AddMinutes(5);
                 MeasureDisks(s,now);
+                ReviewRoutes();
+                Maintenance(now);
             }
             if(now>=nextWatch)
             {
@@ -146,9 +149,35 @@ internal sealed class GuardianHost : IDisposable
             if(!disposed)
             {
                 state.Heartbeat=DateTimeOffset.Now;
-                try{GuardianStore.SaveState(state);}catch(Exception ex){state.Error=ex.Message;}
+                try{state.PendingEvents=fileEvents.Snapshot();GuardianStore.SaveState(state);}catch(Exception ex){state.Error=ex.Message;}
             }
             running=false;
+        }
+    }
+    private void ReviewRoutes()
+    {
+        var download=DownloadService.Current();
+        var npm=CacheService.Current("npm");
+        var pip=CacheService.Current("pip");
+        if(state.PathsInitialized)
+        {
+            if(!string.Equals(download,state.DownloadPath,StringComparison.OrdinalIgnoreCase))Add("Rutas","Cambió la carpeta Descargas de Windows. Revisar ubicación.",download);
+            if(!string.Equals(npm,state.NpmCache,StringComparison.OrdinalIgnoreCase))Add("Caché","Cambió la variable de caché npm.",npm);
+            if(!string.Equals(pip,state.PipCache,StringComparison.OrdinalIgnoreCase))Add("Caché","Cambió la variable de caché pip.",pip);
+        }
+        state.DownloadPath=download;state.NpmCache=npm;state.PipCache=pip;state.PathsInitialized=true;
+    }
+    private void Maintenance(DateTimeOffset now)
+    {
+        if(state.LastWeeklyReview is null||now-state.LastWeeklyReview.Value>=TimeSpan.FromDays(7))
+        {
+            Add("Mantenimiento","Revisión semanal: consulta espacio, temporales, rutas, programas y actualizaciones. No se ejecuta limpieza.");
+            state.LastWeeklyReview=now;
+        }
+        if(state.LastMonthlyReview is null||now-state.LastMonthlyReview.Value>=TimeSpan.FromDays(30))
+        {
+            Add("Mantenimiento","Revisión mensual: comprueba salud de discos, seguridad y respaldos independientes.");
+            state.LastMonthlyReview=now;
         }
     }
     private void MeasureDisks(GuardianSettings s,DateTimeOffset now)
@@ -191,7 +220,7 @@ internal sealed class GuardianHost : IDisposable
         pending=next;
         if(!r.Limited&&!state.AuditPartial&&state.AuditedBytes is long prior&&lastAuditedRoots is not null&&r.Roots.SequenceEqual(lastAuditedRoots,StringComparer.OrdinalIgnoreCase)&&r.Bytes-prior>=1073741824L)
             Add("Crecimiento","El alcance personal auditado creció al menos 1 GB lógico respecto a la última medición.");
-        lastAuditedRoots=r.Roots;
+        lastAuditedRoots=r.Roots;state.LastAuditRoots=r.Roots;
         state.Files=r.Largest;state.AuditedBytes=r.Bytes;state.AuditPartial=r.Limited;state.LastAudit=r.Date;
     }
     internal static string SpaceLevel(double gb,int alertGB)
@@ -241,7 +270,7 @@ internal sealed class GuardianHost : IDisposable
         if(disposed)return;disposed=true;
         stop.Cancel();timer?.Stop();ClearWatchers();
         if(tray is not null){tray.Visible=false;tray.ContextMenuStrip?.Dispose();tray.Dispose();}
-        if(ownsMutex){try{state.Heartbeat=DateTimeOffset.MinValue;state.Status="Detenido";GuardianStore.SaveState(state);}catch{}mutex?.ReleaseMutex();}
+        if(ownsMutex){try{state.PendingEvents=fileEvents.Snapshot();state.Heartbeat=DateTimeOffset.MinValue;state.Status="Detenido";GuardianStore.SaveState(state);}catch{}mutex?.ReleaseMutex();}
         mutex?.Dispose();
     }
 }

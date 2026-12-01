@@ -3,7 +3,7 @@ using System.IO;
 using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
 
-// A bounded in-memory queue; periodic audit remains a fallback for lost events.
+// Bounded queue with periodic SQLite checkpoints in GuardianState.
 internal sealed class GuardianEvents
 {
     private const int Capacity=2048;
@@ -11,6 +11,13 @@ internal sealed class GuardianEvents
     private readonly Dictionary<string,AuditItem> previous=new(StringComparer.OrdinalIgnoreCase);
     private int overflow;
     internal int Count=>events.Count;
+    internal KeyValuePair<string,DateTimeOffset>[] Snapshot()=>events.ToArray().OrderByDescending(x=>x.Value).Take(Capacity).ToArray();
+    internal void Restore(IEnumerable<KeyValuePair<string,DateTimeOffset>>? snapshot,DateTimeOffset now)
+    {
+        Clear();
+        foreach(var entry in (snapshot??[]).Where(x=>!string.IsNullOrWhiteSpace(x.Key)&&x.Key.Length<=32767&&x.Value<=now&&now-x.Value<TimeSpan.FromHours(24)).Take(Capacity))
+            events[entry.Key]=entry.Value;
+    }
     internal bool TakeOverflow()=>Interlocked.Exchange(ref overflow,0)!=0;
     internal void Signal(string path)
     {
@@ -34,7 +41,7 @@ internal sealed class GuardianEvents
         var ready=new List<AuditItem>();
         if(policy.Level==1){Clear();return [];}
         var profile=Path.GetFullPath(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
-        foreach(var (path,time) in events.OrderBy(x=>x.Value).Take(128).ToArray())
+        foreach(var (path,time) in events.Where(x=>now-x.Value>=TimeSpan.FromMinutes(2)).OrderBy(x=>x.Value).Take(128).ToArray())
         {
             token.ThrowIfCancellationRequested();
             if(now-time<TimeSpan.FromMinutes(2))continue;

@@ -49,6 +49,12 @@ internal static class ProgramService
     {
         if(string.IsNullOrWhiteSpace(query)||query.Length>200||query.StartsWith("-"))throw new ArgumentException("Introduce una búsqueda válida.");
         string[] args=exact?["show","--id",ValidateId(query),"--exact","--source","winget","--disable-interactivity"]:["search","--query",query,"--source","winget","--disable-interactivity"];
+        return await ReadCommand(args,token);
+    }
+    internal static Task<string> ListInstalled(bool upgrades,CancellationToken token)=>ReadCommand(upgrades?["list","--upgrade-available","--source","winget","--disable-interactivity"]:["list","--source","winget","--disable-interactivity"],token);
+    internal static Task<string> ListExact(string id,CancellationToken token)=>ReadCommand(["list","--id",ValidateId(id),"--exact","--source","winget","--disable-interactivity"],token);
+    private static async Task<string> ReadCommand(string[] args,CancellationToken token)
+    {
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(token);timeout.CancelAfter(TimeSpan.FromSeconds(90));
         using var p=Process.Start(Info(args,false))??throw new IOException("No se pudo iniciar WinGet.");
         var stdout=p.StandardOutput.ReadToEndAsync();var stderr=p.StandardError.ReadToEndAsync();
@@ -79,6 +85,28 @@ internal static class ProgramService
             var matches=inventory.Where(a=>!string.IsNullOrWhiteSpace(a.Location)&&a.Location.TrimEnd('\\').Equals(folder.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase)).Select(a=>a.Name).Distinct().ToArray();
             return $"WinGet terminó con código {p.ExitCode}. "+(matches.Length==0?"Ruta real no confirmada; revisa inventario e instalador.":"Ruta declarada coincidente: "+string.Join(", ",matches)+". No verifica todos los componentes.");
         }finally{Interlocked.Exchange(ref installing,0);}
+    }
+    internal static string[] MaintenanceArguments(string operation,string id)
+    {
+        ValidateId(id);
+        if(operation is not ("upgrade" or "repair" or "uninstall"))throw new ArgumentException("Operación no admitida.");
+        return [operation,"--id",id,"--exact","--source","winget","--interactive"];
+    }
+    internal static async Task<string> Maintain(string operation,string id)
+    {
+        var args=MaintenanceArguments(operation,id);
+        if(Interlocked.Exchange(ref installing,1)!=0)throw new IOException("Ya hay una operación de programas en curso.");
+        try
+        {
+            LocalHistory.Add("Programas",id,operation+" autorizado");
+            using var process=Process.Start(Info(args,true))??throw new IOException("No se pudo iniciar WinGet.");
+            await process.WaitForExitAsync();
+            var code=process.ExitCode;
+            LocalHistory.Add("Programas",id,operation+" terminó con código "+code);
+            var check=await ListExact(id,CancellationToken.None);
+            return $"Operación: {operation}. Código WinGet: {code}.\nComprobación posterior:\n{check}";
+        }
+        finally{Interlocked.Exchange(ref installing,0);}
     }
     internal static void OpenOfficial(ProgramEntry entry)=>Process.Start(new ProcessStartInfo(entry.Url){UseShellExecute=true});
 }

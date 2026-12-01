@@ -45,3 +45,6 @@ No se afirma cumplimiento completo de los módulos. No formatear con base en est
 
 ## RC3: persistencia SQLite
 Persistencia real con Microsoft.Data.Sqlite 10.0.14: snapshots de reglas, excepciones, estado e inventario de Guardian, capturas de almacenamiento y tabla de eventos acotada. Importación inicial de registros JSON sin eliminarlos; diarios de operaciones críticas siguen independientes y se consultan junto al historial. Pruebas de importación, conservación, reapertura y eventos en una base temporal. La cola de eventos aún es volátil; falta normalización relacional completa, tareas programadas, y pruebas en Windows físico. Cerrar Guardian anterior antes de actualizar. No se declara completa la especificación.
+
+## RC4
+Persistencia de cola Guardian en el snapshot SQLite, restauración de entradas no caducadas, comparación de raíces auditadas persistida, vigilancia de rutas Descargas y variables npm/pip, recordatorios de mantenimiento semanal/mensual (no ejecución automática). Gestión de paquetes por ID exacto: listado, actualizaciones disponibles, actualización, reparación, desinstalación interactiva y comprobación posterior, sin opciones masivas. Cinco pruebas adicionales. Pendientes: pruebas reales, redirecciones restantes, adaptadores de caché, respaldo masivo, tareas programadas y actualización propia. No se afirma cobertura completa.
