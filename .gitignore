@@ -23,3 +23,6 @@ profile.json
 *.db-wal
 *.db-shm
 *.db-journal
+
+.configmipc-runtime/
+ejecutable/

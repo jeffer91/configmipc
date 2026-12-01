@@ -1,12 +1,15 @@
 # ConfigMiPC 1.0 RC4 · Windows 11
 
-Aplicación local para reducir la ocupación del volumen de Windows y aprovechar una unidad secundaria. Versión candidata, no certificada para datos importantes. Código en main; el prototipo PowerShell se conserva como referencia (Iniciar.cmd no abre la nueva aplicación).
+Aplicación local para reducir la ocupación del volumen de Windows y aprovechar una unidad secundaria. Versión candidata, no certificada para datos importantes. Código en main; el prototipo PowerShell se conserva como referencia. Iniciar.cmd abre la aplicación WPF compilada.
 
-## Obtener y ejecutar
-1. Abre https://github.com/jeffer91/configmipc/actions y selecciona una ejecución exitosa de main.
-2. Descarga el artefacto ConfigMiPC-1.0-rc4-win-x64, extrae su contenido y comprueba SHA256.txt con Get-FileHash de PowerShell.
-3. Abre ConfigMiPC.exe desde una carpeta fija, como usuario normal. Es autocontenido para Windows x64; no requiere instalar el SDK de .NET.
-4. Si Windows muestra una advertencia por falta de firma, verifica el origen y el hash. No desactives SmartScreen ni Defender.
+## Obtener y ejecutar (sin SDK)
+Con Git ya instalado, abre PowerShell:
+```powershell
+cd D:\configmipc
+git pull --ff-only origin main
+if ($LASTEXITCODE -eq 0) { .\Iniciar.cmd }
+```
+La primera ejecución descarga el paquete autocontenido correspondiente al commit local desde GitHub Releases, comprueba el SHA-256 del ZIP y del EXE, y lo instala en .configmipc-runtime/app dentro del repositorio. Las siguientes ejecuciones reutilizan la copia verificada. No requiere instalar .NET, WinGet ni NuGet para abrir la aplicación. Requiere internet al descargar una nueva versión; si la compilación aún no está publicada, consulta Actions y repite Iniciar.cmd. Cierra ConfigMiPC y desactiva Guardian antes de actualizar; no se termina ningún proceso a la fuerza. El lanzador no se ejecuta automáticamente por git pull. Las versiones anteriores se conservan localmente para recuperación manual. La publicación carece de firma digital; no desactives las protecciones de Windows. El SHA-256 verifica integridad, no sustituye la firma.
 
 ## Después de reinstalar Windows
 Respalda previamente datos y licencias en otro dispositivo. En Inicio abre Configurar todo; selecciona unidad secundaria NTFS, guarda su identidad, revisa estructura y autoriza su creación. Continúa por Descargas, Programas, Caché, Guardian, Respaldos y Seguridad. El asistente no instala programas de golpe, no formatea, no redirige carpetas no vacías y no fuerza aplicaciones a utilizar D. WinGet puede requerir App Installer y permisos del instalador.

@@ -20,6 +20,13 @@ jobs:
         run: dotnet run --project tests/ConfigMiPC.SmokeTests/ConfigMiPC.SmokeTests.csproj -c Release
       - name: Publicar candidato
         run: dotnet publish src/ConfigMiPC/ConfigMiPC.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -o artifacts
+      - name: Validar sintaxis del lanzador PowerShell 5.1
+        shell: powershell
+        run: |
+          $tokens = $null
+          $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $pwd 'Iniciar.ps1'), [ref]$tokens, [ref]$errors)
+          if ($errors.Count -gt 0) { $errors | Out-String | Write-Error; exit 1 }
       - name: Verificar ejecutable y hash
         shell: pwsh
         run: |
@@ -27,6 +34,44 @@ jobs:
           (Get-FileHash artifacts/ConfigMiPC.exe -Algorithm SHA256).Hash + "  ConfigMiPC.exe" | Set-Content artifacts/SHA256.txt -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
-          name: ConfigMiPC-1.0-rc4-win-x64
+          name: ConfigMiPC-win-x64
           path: artifacts/
           if-no-files-found: error
+
+  distribute:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-${{ github.sha }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ConfigMiPC-win-x64
+          path: artifacts
+      - name: Crear paquete de distribución
+        shell: pwsh
+        run: |
+          if (!(Test-Path artifacts/ConfigMiPC.exe) -or !(Test-Path artifacts/SHA256.txt)) { throw "Paquete incompleto" }
+          Compress-Archive -Path artifacts/* -DestinationPath ConfigMiPC-win-x64.zip
+          (Get-FileHash ConfigMiPC-win-x64.zip -Algorithm SHA256).Hash + "  ConfigMiPC-win-x64.zip" | Set-Content SHA256-package.txt -Encoding ascii
+      - name: Publicar compilación exacta del commit
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $tag = "build-$env:GITHUB_SHA"
+          $existing = gh release view $tag --json assets --jq '.assets[].name' 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            if ($existing -contains 'ConfigMiPC-win-x64.zip' -and $existing -contains 'SHA256-package.txt') {
+              Write-Host "La compilación exacta ya está publicada."
+              exit 0
+            }
+            throw "La publicación existente está incompleta. Revisar antes de sobrescribir."
+          }
+          gh release create $tag ConfigMiPC-win-x64.zip SHA256-package.txt --target $env:GITHUB_SHA --title "ConfigMiPC build $($env:GITHUB_SHA.Substring(0,12))" --notes "Compilación autocontenida x64 de main. Pruebas automatizadas superadas; validación física pendiente." --prerelease
+          if ($LASTEXITCODE -ne 0) { throw "No se pudo publicar el paquete." }
