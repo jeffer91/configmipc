@@ -54,14 +54,11 @@ internal static class AuditService
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
-    internal static AuditResult Scan(CancellationToken token, IProgress<string>? progress = null)
+    internal static string[] WatchRoots(CancellationToken token, Action<string>? notice = null)
     {
-        var watch = Stopwatch.StartNew();
         var profile = Path.GetFullPath(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         var system = Path.GetPathRoot(Environment.SystemDirectory);
         var roots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var notices = new List<string>();
-        void Note(string s) { if (notices.Count < 100) notices.Add(s); }
         foreach (var (id, name) in Known)
         {
             token.ThrowIfCancellationRequested();
@@ -73,11 +70,19 @@ internal static class AuditService
                 var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(raw));
                 if (!string.Equals(Path.GetPathRoot(path), system, StringComparison.OrdinalIgnoreCase)) continue;
                 if (!Directory.Exists(path)) continue;
-                if (!AllowedPath(path, profile)) { Note("Raíz omitida: " + path); continue; }
+                if (!AllowedPath(path, profile)) { notice?.Invoke("Raíz omitida: " + path); continue; }
                 roots.Add(path);
             }
         }
-        var minimal = roots.OrderBy(x => x.Length).Where(r => !roots.Any(other => other.Length < r.Length && r.StartsWith(other + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))).ToArray();
+        return roots.OrderBy(x => x.Length).Where(r => !roots.Any(other => other.Length < r.Length && r.StartsWith(other + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))).ToArray();
+    }
+    internal static AuditResult Scan(CancellationToken token, IProgress<string>? progress = null)
+    {
+        var watch = Stopwatch.StartNew();
+        var profile = Path.GetFullPath(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+        var notices = new List<string>();
+        void Note(string s) { if (notices.Count < 100) notices.Add(s); }
+        var minimal = WatchRoots(token, Note);
         var pending = new Stack<string>(minimal);
         var counts = new Dictionary<string,(int Count,long Bytes)>(StringComparer.Ordinal);
         var largest = new PriorityQueue<AuditItem,long>();

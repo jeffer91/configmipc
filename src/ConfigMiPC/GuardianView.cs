@@ -1,0 +1,52 @@
+using System.Windows;
+using System.Windows.Controls;
+using ConfigMiPC.Modules;
+namespace ConfigMiPC;
+public sealed partial class MainWindow
+{
+    private void AddGuardianSummary()
+    {
+        try
+        {
+            var settings=GuardianStore.Settings();var state=GuardianStore.State();
+            AddText("Guardian: "+(!settings.Enabled?"Desactivado":state.IsRecent?state.Status:"Sin actividad reciente"),19,true);
+            if(settings.Enabled&&state.IsRecent)AddText($"Espacio: {state.SpaceLevel} · {state.Alerts.Length} avisos registrados.");
+        }
+        catch(Exception ex){AddText("Estado de Guardian no disponible: "+ex.Message);}
+    }
+    private void GuardianView()
+    {
+        var s=GuardianStore.Settings();var state=GuardianStore.State();
+        AddText(!s.Enabled?"Desactivado":state.IsRecent?state.Status:"Habilitado, sin actividad reciente",20,true);
+        AddText("Guardian funciona en un proceso separado y en la bandeja del sistema. No mueve ni elimina archivos.");
+        AddText($"Última actividad: {(state.Heartbeat==default?"Sin registro":state.Heartbeat.ToLocalTime().ToString("g"))} · Disco: {state.SpaceLevel}");
+        if(state.LastAudit is not null)AddText($"Última auditoría: {state.LastAudit:g}"+(state.AuditPartial?" (parcial)":""));
+        if(!string.IsNullOrWhiteSpace(state.Error))AddText("Último error: "+state.Error);
+        var notifications=new CheckBox { Content="Mostrar notificaciones agrupadas",IsChecked=s.Notifications,Margin=new Thickness(0,8,0,8) };
+        var startup=new CheckBox { Content="Iniciar Guardian al iniciar sesión en Windows",IsChecked=s.StartWithWindows,Margin=new Thickness(0,8,0,8) };
+        content.Children.Add(notifications);content.Children.Add(startup);
+        var alert=new TextBox { Text=s.AlertGB.ToString(),Width=100,HorizontalAlignment=HorizontalAlignment.Left };
+        AddText("Umbral de precaución en GB (20 a 100)");content.Children.Add(alert);
+        var min=new TextBox { Text=s.MinimumFileMB.ToString(),Width=100,HorizontalAlignment=HorizontalAlignment.Left };
+        AddText("Tamaño mínimo de archivo para recomendaciones, MB (10 a 10.000)");content.Children.Add(min);
+        AddButton("Habilitar / guardar ajustes",()=>{
+            if(!int.TryParse(alert.Text,out var gb)||gb<20||gb>100||!int.TryParse(min.Text,out var mb)||mb<10||mb>10000)throw new InvalidOperationException("Revisa los límites de las opciones.");
+            GuardianStore.Executable();
+            GuardianStore.SetStartup(startup.IsChecked==true);
+            GuardianStore.SaveSettings(new(true,false,notifications.IsChecked==true,startup.IsChecked==true,gb,mb));
+            GuardianStore.Launch(true);Render();status.Text="Inicio solicitado. Actualiza para comprobar actividad.";
+        });
+        AddButton(s.Paused?"Reanudar":"Pausar",()=>{
+            var current=GuardianStore.Settings();
+            if(!current.Enabled){status.Text="Guardian está desactivado.";return;}
+            GuardianStore.SaveSettings(current with { Paused=!current.Paused });Render();status.Text="Cambio solicitado.";
+        });
+        AddButton("Desactivar y quitar inicio automático",()=>{GuardianStore.Disable();Render();status.Text="Desactivación solicitada.";});
+        AddButton("Actualizar estado y avisos",Render);
+        AddText("Bandeja de recomendaciones (últimos 30 días; hasta 200)",19,true);
+        AddGrid(state.Alerts,[("Fecha","Date"),("Tipo","Kind"),("Recomendación","Message"),("Origen","Path"),("Destino propuesto","Destination"),("Bytes lógicos","Bytes")]);
+        AddText("Las recomendaciones son preliminares, pueden quedar obsoletas y no equivalen a espacio recuperable. El migrador verificará las rutas y dependencias.");
+        AddText("Espacio cada 5 min; programas registrados cada 30 min; auditoría cada hora o por cambios agrupados (mínimo 5 min entre auditorías). Se omiten tareas intensivas cuando se detectan procesos conocidos de juegos/OBS.");
+        AddText("Detección limitada a carpetas personales elegibles y los 200 archivos mayores de cada auditoría. No se detectan todas las instalaciones ni todos los cambios de caché.");
+    }
+}

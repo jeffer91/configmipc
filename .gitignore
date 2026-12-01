@@ -10,3 +10,5 @@
 target.json
 artifacts/
 storage-history.json
+guardian-settings.json
+guardian-state.json
