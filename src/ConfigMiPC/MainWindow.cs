@@ -4,19 +4,19 @@ using System.Windows.Media;
 using ConfigMiPC.Core;
 namespace ConfigMiPC;
 
-public sealed class MainWindow : Window
+public sealed partial class MainWindow : Window
 {
     private readonly StackPanel content = new() { Margin = new Thickness(28) };
     private readonly ListBox menu = new() { BorderThickness = new Thickness(0), Padding = new Thickness(8), DisplayMemberPath = "Label" };
     private readonly TextBlock status = new() { Margin = new Thickness(12, 8, 12, 8), TextWrapping = TextWrapping.Wrap };
     public MainWindow()
     {
-        Title = "ConfigMiPC 0.2 · Desarrollo";
+        Title = "ConfigMiPC 0.3 · Desarrollo";
         Width = 1140; Height = 760; MinWidth = 850; MinHeight = 500;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Brush("#F3F6FA"); FontFamily = new FontFamily("Segoe UI"); FontSize = 14;
         var root = new DockPanel();
-        var header = new TextBlock { Text = "ConfigMiPC  |  Windows 11   ·   0.2 preliminar", FontSize = 23, FontWeight = FontWeights.Bold, Padding = new Thickness(20), Background = Brushes.White };
+        var header = new TextBlock { Text = "ConfigMiPC  |  Windows 11   ·   0.3 preliminar", FontSize = 23, FontWeight = FontWeights.Bold, Padding = new Thickness(20), Background = Brushes.White };
         DockPanel.SetDock(header, Dock.Top); root.Children.Add(header);
         status.Text = "Modo diagnóstico: no modifica archivos, programas ni rutas de Windows.";
         DockPanel.SetDock(status, Dock.Bottom); root.Children.Add(status);
@@ -24,6 +24,7 @@ public sealed class MainWindow : Window
         menu.SelectionChanged += (_, _) => Render();
         DockPanel.SetDock(menu, Dock.Left); root.Children.Add(menu);
         root.Children.Add(new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        Closed += (_, _) => CancelDiagnostic();
         Content = root; menu.SelectedIndex = 0;
     }
     private static Brush Brush(string color) => (Brush)new BrushConverter().ConvertFromString(color)!;
@@ -41,6 +42,7 @@ public sealed class MainWindow : Window
     private void Render()
     {
         if (menu.SelectedItem is not ModuleDefinition module) return;
+        CancelDiagnostic();
         content.Children.Clear();
         AddText(module.Title, 29, true); AddText(module.Scope);
         try
@@ -48,6 +50,8 @@ public sealed class MainWindow : Window
             switch (module.Id)
             {
                 case 1: Dashboard(); break;
+                case 2: Hardware(); break;
+                case 6: Audit(); break;
                 case 3:
                 case 24: TargetSelector(); break;
                 case 4: Storage(); break;
@@ -68,7 +72,7 @@ public sealed class MainWindow : Window
                 Foreground = v.IsSystem && v.FreeGB < 30 ? Brushes.IndianRed : Brush("#2563EB") });
             AddText($"{v.UsedPercent:N1}% ocupado" + (v.IsSystem && v.FreeGB < 30 ? " · Precaución: menos de 30 GB libres." : ""));
         }
-        AddText("Guardian y auditoría avanzada: pendientes de las siguientes partes.");
+        AddText("Consulta Hardware y Auditoría para investigar el almacenamiento. Guardian permanente se implementará en la parte 3.");
         AddButton("Actualizar diagnóstico", Render);
     }
     private void Storage()
@@ -78,6 +82,7 @@ public sealed class MainWindow : Window
             grid.Columns.Add(new DataGridTextColumn { Header = title, Binding = new System.Windows.Data.Binding(path) });
         content.Children.Add(grid);
         AddText("Solo se muestran unidades locales fijas y disponibles.");
+        AddStorageHistory();
         AddButton("Actualizar", Render);
     }
     private void TargetSelector()

@@ -24,3 +24,9 @@ Para publicar: dotnet publish src/ConfigMiPC/ConfigMiPC.csproj -c Release -r win
 Comprobar: navegación por 24 módulos, actualización de discos, exclusión de unidad del sistema, ausencia de segunda unidad, menos de 10 GB, persistencia de destino y rechazo tras cambio de identidad. La identidad inicial usa número de serie del volumen y ruta; antes de operaciones de escritura se reforzará la identidad y la validación de rutas reales. La app solo guarda target.json en LocalAppData bajo confirmación; no instala, mueve ni limpia archivos. No usar aún como producto final.
 
 La compilación automática verifica el código, no sustituye pruebas de interfaz ni de Windows real. El prototipo PowerShell sigue disponible mediante Iniciar.cmd.
+
+## Parte 2 (0.3): diagnóstico y auditoría
+- Hardware: consultas de solo lectura con PowerShell del sistema, cancelación y límite de 60 segundos. CPU, RAM, GPU, discos físicos, salud, sensores de almacenamiento disponibles, Windows, activación, batería y red. No se asegura VRAM exacta ni temperatura GPU/CPU.
+- Auditoría: carpetas conocidas y convencionales del perfil en el volumen de Windows, excluye atributos protegidos, enlaces y nombres de sincronización conocidos. Límite de 100.000 entradas/90 segundos; muestra categorías y 200 archivos mayores, avisos y alcance parcial. No lee contenido ni traslada archivos. No garantiza detección de todo sincronizador o de enlaces físicos; tamaño lógico no equivale a espacio recuperable.
+- Almacenamiento: capturas locales manuales, comparación de volumen identificado, retención de 90 días/2.000 entradas. Los resultados del análisis de archivos permanecen en memoria.
+- Pruebas manuales pendientes: equipo Windows real, cuenta sin elevación, carpeta sincronizada, enlace de unión, ruta inaccesible, archivo grande, cancelación, cambio de pantalla, ausencia de datos CIM y comparación de dos capturas. Guardian, reglas y escritura sobre archivos aún no implementados.
