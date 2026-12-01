@@ -17,7 +17,7 @@ internal sealed class GuardianHost : IDisposable
     private DispatcherTimer? timer;
     private GuardianState state=new();
     private DateTimeOffset nextDisk=DateTimeOffset.MinValue,nextApps=DateTimeOffset.MinValue,nextAudit=DateTimeOffset.MinValue,nextWatch=DateTimeOffset.MinValue;
-    private int dirty=1;
+    private int dirty=1,highCpuSamples;
     private bool running,disposed,ownsMutex;
     private Dictionary<string,AuditItem> pending=new(StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> BusyNames=new(StringComparer.OrdinalIgnoreCase){"FC26","FC26Trial","PokeMMO","obs64","obs32"};
@@ -89,9 +89,12 @@ internal sealed class GuardianHost : IDisposable
                     Add("Rutas","Ubicaciones personales vigiladas actualizadas.");
                 }
             }
-            if(Busy())
+            var profile=ProfileService.Load();
+            var cpu=await PerformanceService.Cpu(stop.Token,500);
+            highCpuSamples=cpu is >=85 ? Math.Min(3,highCpuSamples+1) : 0;
+            if(Busy() || profile.Name is "Gaming" or "Multimedia" || PerformanceService.LowBattery() || highCpuSamples>=3)
             {
-                state.Status="Activo · análisis intensivo pospuesto por juego o grabación";
+                state.Status="Activo · análisis intensivo pospuesto por perfil, juego, grabación, batería o carga alta";
             }
             else
             {

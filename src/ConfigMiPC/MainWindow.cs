@@ -11,12 +11,12 @@ public sealed partial class MainWindow : Window
     private readonly TextBlock status = new() { Margin = new Thickness(12, 8, 12, 8), TextWrapping = TextWrapping.Wrap };
     public MainWindow()
     {
-        Title = "ConfigMiPC 0.8 · Desarrollo";
+        Title = "ConfigMiPC 0.9 · Desarrollo";
         Width = 1140; Height = 760; MinWidth = 850; MinHeight = 500;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Brush("#F3F6FA"); FontFamily = new FontFamily("Segoe UI"); FontSize = 14;
         var root = new DockPanel();
-        var header = new TextBlock { Text = "ConfigMiPC  |  Windows 11   ·   0.8 preliminar", FontSize = 23, FontWeight = FontWeights.Bold, Padding = new Thickness(20), Background = Brushes.White };
+        var header = new TextBlock { Text = "ConfigMiPC  |  Windows 11   ·   0.9 preliminar", FontSize = 23, FontWeight = FontWeights.Bold, Padding = new Thickness(20), Background = Brushes.White };
         DockPanel.SetDock(header, Dock.Top); root.Children.Add(header);
         status.Text = "Modo asistido: los traslados requieren autorización explícita.";
         DockPanel.SetDock(status, Dock.Bottom); root.Children.Add(status);
@@ -61,6 +61,11 @@ public sealed partial class MainWindow : Window
                 case 12: CacheView(); break;
                 case 13: CleanupView(); break;
                 case 14: DuplicatesView(); break;
+                case 15: PerformanceView(); break;
+                case 16: ProfilesView(); break;
+                case 17: StartupView(); break;
+                case 18: DriversView(); break;
+                case 19: SecurityView(); break;
                 case 22: MigrationRecoveryView(); break;
                 case 3:
                 case 24: TargetSelector(); break;
