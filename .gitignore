@@ -16,3 +16,4 @@ migration-journal/
 rules.json
 download-history/
 cache-history/
+cleanup-history/
