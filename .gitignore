@@ -1,0 +1,11 @@
+**/bin/
+**/obj/
+.vs/
+*.user
+*.suo
+*.db
+*.db-wal
+*.db-shm
+*.log
+target.json
+artifacts/

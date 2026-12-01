@@ -1,0 +1,25 @@
+name: Compilar ConfigMiPC Windows
+on:
+  push:
+    branches: [desarrollo-v1, main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Compilar
+        run: dotnet build src/ConfigMiPC/ConfigMiPC.csproj -c Release
+      - name: Publicar ejecutable preliminar
+        run: dotnet publish src/ConfigMiPC/ConfigMiPC.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o artifacts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ConfigMiPC-preliminar-win-x64
+          path: artifacts/
+          if-no-files-found: error

@@ -1,0 +1,105 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using ConfigMiPC.Core;
+namespace ConfigMiPC;
+
+public sealed class MainWindow : Window
+{
+    private readonly StackPanel content = new() { Margin = new Thickness(28) };
+    private readonly ListBox menu = new() { BorderThickness = new Thickness(0), Padding = new Thickness(8), DisplayMemberPath = "Label" };
+    private readonly TextBlock status = new() { Margin = new Thickness(12, 8, 12, 8), TextWrapping = TextWrapping.Wrap };
+    public MainWindow()
+    {
+        Title = "ConfigMiPC 0.2 · Desarrollo";
+        Width = 1140; Height = 760; MinWidth = 850; MinHeight = 500;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Background = Brush("#F3F6FA"); FontFamily = new FontFamily("Segoe UI"); FontSize = 14;
+        var root = new DockPanel();
+        var header = new TextBlock { Text = "ConfigMiPC  |  Windows 11   ·   0.2 preliminar", FontSize = 23, FontWeight = FontWeights.Bold, Padding = new Thickness(20), Background = Brushes.White };
+        DockPanel.SetDock(header, Dock.Top); root.Children.Add(header);
+        status.Text = "Modo diagnóstico: no modifica archivos, programas ni rutas de Windows.";
+        DockPanel.SetDock(status, Dock.Bottom); root.Children.Add(status);
+        menu.Width = 240; menu.Background = Brushes.White; menu.ItemsSource = ModuleCatalog.All;
+        menu.SelectionChanged += (_, _) => Render();
+        DockPanel.SetDock(menu, Dock.Left); root.Children.Add(menu);
+        root.Children.Add(new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        Content = root; menu.SelectedIndex = 0;
+    }
+    private static Brush Brush(string color) => (Brush)new BrushConverter().ConvertFromString(color)!;
+    private void AddText(string text, int size = 14, bool bold = false)
+    {
+        content.Children.Add(new TextBlock { Text = text, FontSize = size, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal,
+            TextWrapping = TextWrapping.Wrap, Foreground = Brush("#172033"), Margin = new Thickness(0, 0, 0, 12) });
+    }
+    private void AddButton(string label, Action action)
+    {
+        var button = new Button { Content = label, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(14, 8, 14, 8), Margin = new Thickness(0, 8, 0, 12) };
+        button.Click += (_, _) => { try { action(); } catch (Exception ex) { status.Text = "No completado: " + ex.Message; } };
+        content.Children.Add(button);
+    }
+    private void Render()
+    {
+        if (menu.SelectedItem is not ModuleDefinition module) return;
+        content.Children.Clear();
+        AddText(module.Title, 29, true); AddText(module.Scope);
+        try
+        {
+            switch (module.Id)
+            {
+                case 1: Dashboard(); break;
+                case 3:
+                case 24: TargetSelector(); break;
+                case 4: Storage(); break;
+                default: AddText("Pendiente de implementación", 19, true); AddText("La navegación está preparada. Este módulo aún no ejecuta operaciones."); break;
+            }
+        }
+        catch (Exception ex) { AddText("No se pudo leer el estado: " + ex.Message); }
+    }
+    private void Dashboard()
+    {
+        AddText("Estado actual de las unidades", 19, true);
+        var volumes = VolumeService.Read();
+        if (volumes.Count == 0) AddText("No hay unidades locales accesibles.");
+        foreach (var v in volumes)
+        {
+            AddText($"{v.Root} {v.Label} · {v.FreeGB:N2} GB libres de {v.TotalGB:N2} GB" + (v.IsSystem ? " · Sistema" : ""), 16, true);
+            content.Children.Add(new ProgressBar { Minimum = 0, Maximum = 100, Value = v.UsedPercent, Height = 12, Margin = new Thickness(0,0,0,8),
+                Foreground = v.IsSystem && v.FreeGB < 30 ? Brushes.IndianRed : Brush("#2563EB") });
+            AddText($"{v.UsedPercent:N1}% ocupado" + (v.IsSystem && v.FreeGB < 30 ? " · Precaución: menos de 30 GB libres." : ""));
+        }
+        AddText("Guardian y auditoría avanzada: pendientes de las siguientes partes.");
+        AddButton("Actualizar diagnóstico", Render);
+    }
+    private void Storage()
+    {
+        var grid = new DataGrid { ItemsSource = VolumeService.Read(), IsReadOnly = true, AutoGenerateColumns = false, CanUserAddRows = false, HeadersVisibility = DataGridHeadersVisibility.Column };
+        foreach (var (title, path) in new[] { ("Unidad","Root"), ("Etiqueta","Label"), ("Formato","Format"), ("Capacidad (GB)","TotalGB"), ("Libre (GB)","FreeGB"), ("Sistema","IsSystem") })
+            grid.Columns.Add(new DataGridTextColumn { Header = title, Binding = new System.Windows.Data.Binding(path) });
+        content.Children.Add(grid);
+        AddText("Solo se muestran unidades locales fijas y disponibles.");
+        AddButton("Actualizar", Render);
+    }
+    private void TargetSelector()
+    {
+        var candidates = VolumeService.Read().Where(v => v.Eligible).ToArray();
+        TargetPreference? saved = null;
+        try { saved = PreferenceStore.Load(); } catch (Exception ex) { AddText("Preferencia no legible: " + ex.Message); }
+        var current = saved is null ? null : candidates.FirstOrDefault(v => VolumeService.Matches(v, saved));
+        if (saved is not null && current is null) AddText("La unidad guardada ya no está disponible o cambió de identidad. Selecciona una unidad nuevamente.");
+        AddText("Selecciona una unidad local distinta de Windows, con al menos 10 GB libres.");
+        var picker = new ComboBox { ItemsSource = candidates, DisplayMemberPath = "Display", SelectedItem = current, Margin = new Thickness(0, 0, 0, 12), MaxWidth = 530, HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 300 };
+        content.Children.Add(picker);
+        if (candidates.Length == 0) AddText("No hay destinos compatibles disponibles. No se realizará ninguna acción.");
+        AddButton("Guardar unidad preferida", () =>
+        {
+            if (picker.SelectedItem is not VolumeInfo selected || selected.Serial is null) { status.Text = "Selecciona una unidad válida."; return; }
+            var p = new TargetPreference(selected.Root, selected.Serial);
+            if (!VolumeService.Read().Any(v => VolumeService.Matches(v, p))) { status.Text = "La unidad cambió o ya no es elegible."; return; }
+            PreferenceStore.Save(p);
+            status.Text = "Preferencia guardada: " + p.Root + ". No se han trasladado archivos.";
+        });
+        AddText("En esta entrega solo se guarda la preferencia local. El asistente completo está pendiente.");
+        AddButton("Volver a detectar unidades", Render);
+    }
+}
