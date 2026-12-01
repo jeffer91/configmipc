@@ -1,0 +1,65 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using ConfigMiPC.Modules;
+namespace ConfigMiPC;
+public sealed partial class MainWindow
+{
+    private void ProgramsView()
+    {
+        AddText("Catálogo inicial y búsqueda de otros paquetes en WinGet. Revisa el editor, la fuente y los términos de cada instalador.");
+        var grid=MakeGrid(ProgramService.Catalog,[("Programa","Name"),("ID","Id"),("Método","Method")]);content.Children.Add(grid);
+        AddButton("Abrir sitio oficial del programa seleccionado",()=>{if(grid.SelectedItem is ProgramEntry entry)ProgramService.OpenOfficial(entry);});
+        var input=RuleInput("Nombre a buscar o ID exacto");
+        AddButton("Usar ID del catálogo",()=>{if(grid.SelectedItem is ProgramEntry e&&e.Id is not null)input.Text=e.Id;});
+        var output=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,MinHeight=100,MaxHeight=300,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+        AddButton("Buscar en WinGet",async()=>await RunDiagnostic("Buscando paquetes...",async t=>output.Text=await ProgramService.Query(input.Text,false,t)));
+        AddButton("Consultar ficha del ID exacto",async()=>await RunDiagnostic("Consultando paquete...",async t=>output.Text=await ProgramService.Query(input.Text,true,t)));
+        content.Children.Add(output);
+        var install=new Button{Content="Autorizar instalación interactiva del ID",HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,10,0,10),Padding=new Thickness(12)};
+        install.Click+=async(_,_)=>{
+            try{
+                var id=ProgramService.ValidateId(input.Text);var folder=ProgramService.ProposedFolder(id);
+                if(System.Windows.MessageBox.Show(this,$"¿Solicitar instalación de {id} desde WinGet en {folder}? Comprueba primero la ficha. El instalador puede ignorar la ruta o requerir permisos. No se aceptarán acuerdos automáticamente.","Instalar",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+                install.IsEnabled=false;status.Text="Instalador en ejecución. Para cancelar usa su propia ventana.";
+                output.Text=await ProgramService.Install(id,folder);status.Text="Instalador finalizado. Revisa el resultado y la ubicación.";
+            }catch(Exception ex){status.Text="Instalación no completada: "+ex.Message;}finally{install.IsEnabled=true;}
+        };
+        content.Children.Add(install);
+        AddButton("Consultar inventario registrado",async()=>await RunDiagnostic("Leyendo inventario...",async t=>{
+            var list=await Task.Run(()=>GuardianInventory.Read(t),t);
+            output.Text=string.Join(Environment.NewLine,list.Select(a=>$"{a.Name} {a.Version} | {a.Location}"));
+        }));
+        AddText("Word y Excel web no requieren comprar Office. FC 26 y PokeMMO requieren instalación guiada; selecciona su biblioteca de juegos en la unidad secundaria. No se trasladan programas instalados por fuerza.");
+    }
+    private void DownloadsView()
+    {
+        var old=DownloadService.Current();AddText("Descargas de Windows: "+old,17,true);
+        AddText("La redirección oficial solo se permite si ambas carpetas están vacías, son locales y no están enlazadas. No mueve archivos existentes.");
+        AddButton("Vista previa y redirigir Descargas",()=>{
+            var next=DownloadService.Destination();
+            if(System.Windows.MessageBox.Show(this,$"¿Cambiar Descargas de {old} a {next}? No se moverán archivos. Se registrará la ubicación anterior.","Confirmar",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            DownloadService.RedirectEmpty(old,next);Render();status.Text="Ubicación verificada. Algunas aplicaciones requieren reinicio.";
+        });
+        AddText("Configuración guiada por aplicación",19,true);
+        foreach(var text in new[]{"Brave: Configuración > Descargas; elegir Descargas de la unidad secundaria. ChatGPT/Claude web dependen de esa configuración.","Telegram y WhatsApp: revisar opciones de descarga y guardado de archivos.","GitHub Desktop: elegir carpeta Proyectos al clonar repositorios.","VS Code: abrir proyectos guardados en la unidad secundaria.","OBS: Ajustes > Salida > Ruta de grabación; elegir Videos/OBS.","EA App/Steam/PokeMMO: elegir biblioteca de Juegos mediante las opciones oficiales."})AddText(text);
+        AddText("Las rutas particulares de las aplicaciones no se modifican ni se verifican automáticamente en esta entrega.");
+    }
+    private void CacheView()
+    {
+        AddText("Configura únicamente variables de entorno de usuario documentadas para npm y pip. Los datos antiguos no se eliminan ni se trasladan.");
+        foreach(var tool in new[]{"npm","pip"})
+        {
+            var name=tool;
+            AddText(name+" · "+CacheService.Variable(name),19,true);
+            AddText("Valor de usuario: "+(CacheService.Current(name)??"No configurado"));
+            AddButton("Configurar caché "+name,()=>{
+                var dest=CacheService.Destination(name);
+                if(System.Windows.MessageBox.Show(this,$"¿Configurar {CacheService.Variable(name)} en {dest}? Se conserva la caché anterior.","Confirmar",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+                CacheService.Configure(name,dest);Render();status.Text="Variable verificada; reinicia la terminal y comprueba la herramienta.";
+            });
+        }
+        AddText("Verificación manual: npm config get cache / pip cache dir. Una configuración de proyecto o de proceso puede prevalecer.");
+        AddText("Brave, VS Code, OBS, EA App, NVIDIA, Telegram, WhatsApp y Windows Update: gestión específica pendiente. No se mueve AppData ni se borra una caché desconocida.");
+    }
+}
