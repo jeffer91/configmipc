@@ -12,3 +12,4 @@ artifacts/
 storage-history.json
 guardian-settings.json
 guardian-state.json
+migration-journal/

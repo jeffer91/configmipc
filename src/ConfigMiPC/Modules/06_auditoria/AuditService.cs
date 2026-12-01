@@ -36,7 +36,7 @@ internal static class AuditService
         try { return hr == 0 ? Marshal.PtrToStringUni(p) : null; }
         finally { if (p != IntPtr.Zero) Marshal.FreeCoTaskMem(p); }
     }
-    private static bool AllowedPath(string path, string profile)
+    internal static bool AllowedPath(string path, string profile)
     {
         var relative = Path.GetRelativePath(profile, path);
         if (relative == "." || relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) || Path.IsPathRooted(relative)) return false;
