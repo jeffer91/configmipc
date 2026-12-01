@@ -97,6 +97,7 @@ internal static class CleanupService
     });
     internal static CleanupEvent Remove(FileStream source,ReviewFile item,string action,string? keep)
     {
+        SafetyGate.RequireRetirement();
         var record=new CleanupEvent(Guid.NewGuid(),DateTimeOffset.Now,action,item.Path,keep,item.Bytes,"Retiro autorizado; pendiente de comprobación");
         Write(record);
         try

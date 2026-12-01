@@ -35,7 +35,7 @@ internal static class MigrationNative
     [DllImport("kernel32.dll")]
     private static extern bool FindClose(IntPtr handle);
     [DllImport("kernel32.dll",SetLastError=true)]
-    private static extern bool SetFileInformationByHandle(SafeFileHandle handle,int infoClass,ref int info,uint size);
+    private static extern bool SetFileInformationByHandle(SafeFileHandle handle,int infoClass,ref byte info,uint size);
     [DllImport("kernel32.dll",SetLastError=true)]
     private static extern bool SetFileTime(SafeFileHandle handle,ref long created,IntPtr access,ref long written);
     internal static string VolumeId(string root)
@@ -84,7 +84,7 @@ internal static class MigrationNative
     }
     internal static void MarkDelete(FileStream source)
     {
-        int disposition=1; // FILE_DISPOSITION_INFO.DeleteFile
-        if(!SetFileInformationByHandle(source.SafeFileHandle,4,ref disposition,4))throw new Win32Exception();
+        byte disposition=1; // FILE_DISPOSITION_INFO.DeleteFile
+        if(!SetFileInformationByHandle(source.SafeFileHandle,4,ref disposition,1))throw new Win32Exception();
     }
 }

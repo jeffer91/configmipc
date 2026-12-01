@@ -63,7 +63,7 @@ internal static class MigrationService
         var path=Normal(raw);
         SourceScope(path);CheckFolder(Path.GetDirectoryName(path)!);
         var pref=PreferenceStore.Load()??throw new IOException("Selecciona primero la unidad secundaria en Configuración inicial.");
-        var target=VolumeService.Read().FirstOrDefault(v=>VolumeService.Matches(v,pref))??throw new IOException("Unidad preferida no disponible.");
+        var target=PreferredPaths.Target();
         if(target.Format!="NTFS"||new DriveInfo(Path.GetPathRoot(path)!).DriveFormat!="NTFS")throw new IOException("Esta versión exige NTFS en origen y destino.");
         using var source=MigrationNative.OpenReadLocked(path);
         var id=MigrationNative.Check(source.SafeFileHandle,path);
@@ -149,6 +149,7 @@ internal static class MigrationService
         catch(Exception ex){try{Save(r with {Stage="Copia incompleta o sin verificar",Detail=ex.Message});}catch{}throw;}
     });
     internal static MigrationRecord RemoveOriginal(Guid id,CancellationToken token)=>Exclusive(()=>{
+        SafetyGate.RequireRetirement();
         var r=Reload(id);var p=r.Plan;
         if(r.Stage!="Copia verificada"||r.Hash is null||r.DestinationId is null)throw new IOException("No existe una copia verificada apta.");
         Normal(p.Source);Normal(p.Destination);ValidateTarget(p,false);

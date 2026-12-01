@@ -1,4 +1,5 @@
 using System.IO;
+using ConfigMiPC.Core;
 using System.Net;
 using System.Net.Http;
 using System.Reflection;
@@ -14,7 +15,7 @@ internal static class UpdateService
     internal static async Task<ReleaseCheck?> Check(CancellationToken token)
     {
         using var client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false}){Timeout=TimeSpan.FromSeconds(30)};
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("ConfigMiPC/0.9.5");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("ConfigMiPC/1.0.0-rc.1");
         client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         using var response=await client.GetAsync("https://api.github.com/repos/jeffer91/configmipc/releases/latest",HttpCompletionOption.ResponseHeadersRead,token);
         if(response.StatusCode==HttpStatusCode.NotFound)return null;
@@ -36,7 +37,7 @@ internal static class UpdateService
             asset="ConfigMiPC.exe";bytes=a.GetProperty("size").GetInt64();
             digest=a.TryGetProperty("digest",out var d)&&d.ValueKind==JsonValueKind.String?d.GetString():null;break;
         }
-        return new(tag,normalized,normalized>installed,asset,bytes,digest);
+        return new(tag,normalized,normalized>=installed,asset,bytes,digest);
     }
     internal static void Verify(string path,ReleaseCheck release,CancellationToken token)
     {

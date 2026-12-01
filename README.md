@@ -1,33 +1,21 @@
-# ConfigMiPC v0.1 (preliminar)
+# ConfigMiPC 1.0 RC1 · Windows 11
 
-Aplicacion local para Windows 11. Objetivo: mantener C con al menos 30 GB libres y aprovechar D. Usa Windows PowerShell 5.1 y WinForms incluidos en Windows; no necesita Node.js, Python ni .NET moderno para arrancar.
+Aplicación local para reducir la ocupación del volumen de Windows y aprovechar una unidad secundaria. Versión candidata, no certificada para datos importantes. Código en main; el prototipo PowerShell se conserva como referencia (Iniciar.cmd no abre la nueva aplicación).
 
-## Inicio
-1. Descarga el ZIP del repositorio y extrae todos los archivos juntos, preferentemente en D.
-2. Revisa ConfigMiPC.ps1 e Iniciar.cmd. Ejecuta Iniciar.cmd con doble clic desde tu propia cuenta, no como administrador.
-3. Pulsa Diagnostico. En tu PC actual, usa Inventario antes de formatear. El inventario no respalda documentos, licencias ni credenciales.
-4. Tras instalar Windows 11 y verificar que D contiene tus datos, utiliza Crear carpetas D y Redirigir carpetas. Solo redirige carpetas personales vacias y no sincronizadas; no mueve ni elimina archivos existentes. Cierra sesion y vuelve a entrar.
-5. Selecciona programas, revisa cada instalador y confirma D como ubicacion si es posible. Configurar todo agrupa estas acciones y el monitor.
+## Obtener y ejecutar
+1. Abre https://github.com/jeffer91/configmipc/actions y selecciona una ejecución exitosa de main.
+2. Descarga el artefacto ConfigMiPC-1.0-rc1-win-x64, extrae su contenido y comprueba SHA256.txt con Get-FileHash de PowerShell.
+3. Abre ConfigMiPC.exe desde una carpeta fija, como usuario normal. Es autocontenido para Windows x64; no requiere instalar el SDK de .NET.
+4. Si Windows muestra una advertencia por falta de firma, verifica el origen y el hash. No desactives SmartScreen ni Defender.
 
-El lanzador usa ExecutionPolicy Bypass solo para ese proceso; no cambia la politica del sistema. Si WinGet no esta disponible, actualiza App Installer desde Microsoft Store.
+## Después de reinstalar Windows
+Respalda previamente datos y licencias en otro dispositivo. En Inicio abre Configurar todo; selecciona unidad secundaria NTFS, guarda su identidad, revisa estructura y autoriza su creación. Continúa por Descargas, Programas, Caché, Guardian, Respaldos y Seguridad. El asistente no instala programas de golpe, no formatea, no redirige carpetas no vacías y no fuerza aplicaciones a utilizar D. WinGet puede requerir App Installer y permisos del instalador.
 
-## Catalogo
-- Brave, Foxit PDF Reader, Visual Studio Code, Git, Node.js LTS, FFmpeg, OBS Studio, GitHub Desktop, Python 3.13, 7-Zip, Telegram: WinGet con ID exacto y destino solicitado D:\ConfigMiPC\Programas. El instalador puede ignorar el destino o requerir permisos. No se garantiza la ubicacion real.
-- Word y Excel: accesos a Microsoft 365 web gratuito; requiere cuenta Microsoft e Internet. No instala Office de pago.
-- Claude, ChatGPT y WhatsApp: accesos web en D:\ConfigMiPC\Accesos. No son instaladores nativos en esta version.
-- PokeMMO y FC 26: enlaces oficiales para instalacion guiada en D:\ConfigMiPC\Juegos. FC 26 requiere la cuenta y plataforma con licencia. No se descarga ni compra el juego automaticamente.
+## Seguridad y límites
+Guardian es optativo. No mueve archivos autónomamente. Retiros permanentes del migrador/limpiador/duplicados bloqueados al abrir la aplicación; solo habilitables durante la sesión para pruebas desde Configuración general, con confirmación adicional por archivo. Respalda primero. Una copia en otra partición no garantiza un respaldo físico independiente. Las configuraciones y registros quedan en LocalAppData/ConfigMiPC; no los subas a GitHub. No hay firma digital ni actualización automática. Algunos módulos son guiados o parciales; consulta DESARROLLO.md y VALIDACION.md.
 
-## Seguridad
-- No formatea, no elimina datos ni desactiva Defender, actualizaciones, firewall o memoria virtual.
-- No modifica Program Files, AppData ni variables TEMP.
-- La restauracion de carpetas usa un registro local y solo procede si el destino actual esta vacio.
-- Monitor diario a las 09:00: avisa cuando el disco del sistema tiene menos de 30 GB libres, durante la sesion del usuario. No borra archivos. Se puede eliminar desde el Programador de tareas (ConfigMiPC-Disco).
-- Accesos a configuraciones de almacenamiento, inicio y graficos de Windows: la configuracion de estas opciones sigue siendo manual.
-- Los datos del inventario y registro se guardan localmente en D. No subirlos al repositorio publico.
-- D no sustituye un respaldo independiente. Antes de reinstalar Windows, verifica copias de tus datos y claves de recuperacion.
-
-## Estado
-Version inicial de codigo fuente, aun no validada en una maquina Windows real. No hay EXE compilado. La interfaz puede quedar ocupada mientras se ejecuta un instalador interactivo. Probar por modulos antes de usar Configurar todo. No es posible garantizar que C nunca se llene: Windows y aplicaciones pueden guardar componentes y caches en C.
-
-## Siguiente
-Validacion en Windows 11, comprobacion de ubicaciones reales, configuracion individual de caches, mejoras de interfaz, exportacion/importacion de perfil, instalacion de clientes nativos cuando su instalador lo permita y empaquetado.
+## Compilar
+Requiere SDK .NET 10 en Windows:
+- dotnet build src/ConfigMiPC/ConfigMiPC.csproj -c Release
+- dotnet run --project tests/ConfigMiPC.SmokeTests/ConfigMiPC.SmokeTests.csproj -c Release
+- dotnet publish src/ConfigMiPC/ConfigMiPC.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o artifacts

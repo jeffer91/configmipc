@@ -6,6 +6,7 @@ internal static class PreferredPaths
     internal static VolumeInfo Target()
     {
         var pref=PreferenceStore.Load()??throw new IOException("Selecciona una unidad secundaria en Configuración inicial.");
+        if(pref.VolumeGuid is null)throw new IOException("Vuelve a guardar la unidad preferida para registrar su identidad completa.");
         return VolumeService.Read().FirstOrDefault(v=>VolumeService.Matches(v,pref)&&v.Format=="NTFS")??throw new IOException("La unidad preferida no está disponible, no es NTFS o tiene menos de 10 GB libres.");
     }
     internal static void CheckDirectory(string path)

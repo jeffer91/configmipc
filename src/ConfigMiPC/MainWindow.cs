@@ -11,12 +11,12 @@ public sealed partial class MainWindow : Window
     private readonly TextBlock status = new() { Margin = new Thickness(12, 8, 12, 8), TextWrapping = TextWrapping.Wrap };
     public MainWindow()
     {
-        Title = "ConfigMiPC 0.9.5 · Desarrollo";
+        Title = "ConfigMiPC 1.0 RC1 · Desarrollo";
         Width = 1140; Height = 760; MinWidth = 850; MinHeight = 500;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Brush("#F3F6FA"); FontFamily = new FontFamily("Segoe UI"); FontSize = 14;
         var root = new DockPanel();
-        var header = new TextBlock { Text = "ConfigMiPC  |  Windows 11   ·   0.9.5 preliminar", FontSize = 23, FontWeight = FontWeights.Bold, Padding = new Thickness(20), Background = Brushes.White };
+        var header = new TextBlock { Text = "ConfigMiPC  |  Windows 11   ·   1.0 RC1 preliminar", FontSize = 23, FontWeight = FontWeights.Bold, Padding = new Thickness(20), Background = Brushes.White };
         DockPanel.SetDock(header, Dock.Top); root.Children.Add(header);
         status.Text = "Modo asistido: los traslados requieren autorización explícita.";
         DockPanel.SetDock(status, Dock.Bottom); root.Children.Add(status);
@@ -71,7 +71,7 @@ public sealed partial class MainWindow : Window
                 case 23: UpdateView(); break;
                 case 24: SettingsView(); break;
                 case 22: MigrationRecoveryView(); break;
-                case 3: TargetSelector(); break;
+                case 3: TargetSelector(); SetupView(); break;
                 case 4: Storage(); break;
                 default: AddText("Pendiente de implementación", 19, true); AddText("La navegación está preparada. Este módulo aún no ejecuta operaciones."); break;
             }
@@ -91,6 +91,8 @@ public sealed partial class MainWindow : Window
             AddText($"{v.UsedPercent:N1}% ocupado" + (v.IsSystem && v.FreeGB < 30 ? " · Precaución: menos de 30 GB libres." : ""));
         }
         AddGuardianSummary();
+        AddButton("Configurar todo (asistente)",()=>menu.SelectedIndex=2);
+        AddText("Versión candidata: prueba con archivos de ejemplo antes de usar operaciones de retiro.");
         AddText("Consulta Hardware y Auditoría para investigar el almacenamiento.");
         AddButton("Actualizar diagnóstico", Render);
     }
@@ -106,24 +108,24 @@ public sealed partial class MainWindow : Window
     }
     private void TargetSelector()
     {
-        var candidates = VolumeService.Read().Where(v => v.Eligible).ToArray();
+        var candidates = VolumeService.Read().Where(v => v.Eligible && v.Format == "NTFS").ToArray();
         TargetPreference? saved = null;
         try { saved = PreferenceStore.Load(); } catch (Exception ex) { AddText("Preferencia no legible: " + ex.Message); }
         var current = saved is null ? null : candidates.FirstOrDefault(v => VolumeService.Matches(v, saved));
         if (saved is not null && current is null) AddText("La unidad guardada ya no está disponible o cambió de identidad. Selecciona una unidad nuevamente.");
-        AddText("Selecciona una unidad local distinta de Windows, con al menos 10 GB libres.");
+        AddText("Selecciona una unidad local NTFS distinta de Windows, con al menos 10 GB libres.");
         var picker = new ComboBox { ItemsSource = candidates, DisplayMemberPath = "Display", SelectedItem = current, Margin = new Thickness(0, 0, 0, 12), MaxWidth = 530, HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 300 };
         content.Children.Add(picker);
         if (candidates.Length == 0) AddText("No hay destinos compatibles disponibles. No se realizará ninguna acción.");
         AddButton("Guardar unidad preferida", () =>
         {
             if (picker.SelectedItem is not VolumeInfo selected || selected.Serial is null) { status.Text = "Selecciona una unidad válida."; return; }
-            var p = new TargetPreference(selected.Root, selected.Serial);
+            var p = new TargetPreference(selected.Root, selected.Serial, ConfigMiPC.Modules.MigrationNative.VolumeId(selected.Root));
             if (!VolumeService.Read().Any(v => VolumeService.Matches(v, p))) { status.Text = "La unidad cambió o ya no es elegible."; return; }
             PreferenceStore.Save(p);
             status.Text = "Preferencia guardada: " + p.Root + ". No se han trasladado archivos.";
         });
-        AddText("En esta entrega solo se guarda la preferencia local. El asistente completo está pendiente.");
+        AddText("Guarda primero la unidad preferida; a continuación revisa el asistente de configuración.");
         AddButton("Volver a detectar unidades", Render);
     }
 }

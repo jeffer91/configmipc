@@ -87,6 +87,12 @@ public sealed partial class MainWindow
     private void SettingsView()
     {
         AddText("Preferencias locales",19,true);
+        AddText("Retiros de archivos: "+(SafetyGate.RetirementEnabled?"Habilitados para esta sesión":"Bloqueados por seguridad"));
+        AddButton(SafetyGate.RetirementEnabled?"Bloquear retiros":"Habilitar retiros para pruebas de esta sesión",()=>{
+            if(SafetyGate.RetirementEnabled)SafetyGate.RetirementEnabled=false;
+            else if(System.Windows.MessageBox.Show(this,"Versión candidata. Habilita solo tras respaldar datos y para probar con archivos desechables. Los retiros siguen requiriendo autorización individual y son permanentes. ¿Continuar?","Seguridad",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes)SafetyGate.RetirementEnabled=true;
+            Render();
+        });
         var target=PreferenceStore.Load();var rules=RuleStore.Load();var profile=ProfileService.Load();var guardian=GuardianStore.Settings();
         AddText($"Unidad preferida: {target?.Root??"Sin seleccionar"} · Nivel: {rules.Level} · Perfil: {profile.Name}\nGuardian: {(guardian.Enabled?"Habilitado":"Desactivado")} · Inicio con Windows: {(guardian.StartWithWindows?"Sí":"No")}");
         foreach(var pair in new[]{(3,"Unidad preferida"),(5,"Guardian"),(8,"Reglas"),(9,"Excepciones"),(16,"Perfiles"),(20,"Respaldos"),(23,"Actualizaciones")})

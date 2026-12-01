@@ -1,0 +1,43 @@
+using System.IO;
+using System.Security.Cryptography;
+using ConfigMiPC.Core;
+using ConfigMiPC.Modules;
+static void Assert(bool ok,string message){if(!ok)throw new Exception(message);Console.WriteLine("PASS: "+message);}
+static void Reject(Action work,string message){try{work();}catch(Exception){Console.WriteLine("PASS: "+message);return;}throw new Exception(message);}
+Assert(ModuleCatalog.All.Select(x=>x.Id).SequenceEqual(Enumerable.Range(1,24)),"24 módulos consecutivos");
+Assert(AuditService.Classify(".MP4").Category=="Videos","Clasificación de video");
+Assert(!AuditService.Classify(".exe").Assessment.StartsWith("Revisar posible traslado"),"Ejecutable fuera del migrador");
+Assert(ProgramService.ValidateId("Git.Git")=="Git.Git","ID válido");
+Reject(()=>ProgramService.ValidateId("--override"),"ID no permite opciones");
+Assert(RuleStore.Under(@"C:\Users\Test\Documents\a.pdf",@"C:\Users\Test\Documents"),"Subcarpeta reconocida");
+Assert(!RuleStore.Under(@"C:\Users\Test\Documents2\a.pdf",@"C:\Users\Test\Documents"),"Prefijo similar no es subcarpeta");
+var rule=new PersonalRule(Guid.NewGuid(),@"C:\Users\Test\Documents",".pdf",1,1,true);
+var item=new AuditItem(@"C:\Users\Test\Documents\a.pdf",2*1048576,"Documentos","Revisar posible traslado; no verificado",DateTime.Now.AddDays(-2));
+var policy=new RuleSettings(3,[rule],[]);
+Assert(RuleStore.Match(item,policy)==rule,"Regla coincide con extensión, tamaño y edad");
+Assert(RuleStore.Match(item,policy with{Exceptions=[new PersonalException(Guid.NewGuid(),rule.Folder,true,true)]}) is null,"Excepción prevalece");
+Reject(SafetyGate.RequireRetirement,"Retiro bloqueado al iniciar");
+Assert(SetupService.Folders.Distinct().Count()==SetupService.Folders.Length,"Carpetas iniciales sin duplicados");
+var folder=Path.Combine(Path.GetTempPath(),"ConfigMiPC-Smoke-"+Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(folder);
+try
+{
+    var source=Path.Combine(folder,"source.txt");var copy=Path.Combine(folder,"copy.txt");
+    byte[] data=System.Text.Encoding.UTF8.GetBytes("ConfigMiPC test fixture");
+    File.WriteAllBytes(source,data);
+    using(var s=MigrationNative.OpenReadLocked(source))
+    {
+        Assert(CleanupService.Hash(s,CancellationToken.None)==Convert.ToHexString(SHA256.HashData(data)),"SHA-256 de archivo aislado");
+        Assert(MigrationNative.Check(s.SafeFileHandle,source).Length>0,"Identidad de archivo por handle");
+        using var d=new FileStream(copy,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.Read);
+        s.Position=0;s.CopyTo(d);d.Flush(true);
+        Assert(CleanupService.Hash(d,CancellationToken.None)==CleanupService.Hash(s,CancellationToken.None),"Copia idéntica");
+    }
+    Reject(()=>{using var d=new FileStream(copy,FileMode.CreateNew);},"No sobrescribir copia");
+    Assert(File.ReadAllBytes(copy).SequenceEqual(data),"Copia intacta");
+    using(var s=MigrationNative.OpenReadLocked(source,true)){MigrationNative.MarkDelete(s);}
+    Assert(!File.Exists(source)&&File.Exists(copy),"Retiro por handle solo de archivo de prueba");
+    Assert(MigrationNative.VolumeId(Path.GetPathRoot(copy)!).StartsWith(@"\\?\Volume{",StringComparison.OrdinalIgnoreCase),"Identidad GUID de volumen");
+}
+finally{Directory.Delete(folder,true);}
+Console.WriteLine("Pruebas de humo completadas.");

@@ -11,7 +11,7 @@ public sealed record VolumeInfo(string Root, string Label, string Format, string
     public bool Eligible => !IsSystem && !string.IsNullOrWhiteSpace(Serial) && FreeBytes >= 10L * 1073741824;
     public string Display => $"{Root} {Label} · {FreeGB:N2} GB libres";
 }
-public sealed record TargetPreference(string Root, string Serial);
+public sealed record TargetPreference(string Root, string Serial, string? VolumeGuid = null);
 internal static class VolumeService
 {
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -36,5 +36,6 @@ internal static class VolumeService
     }
     internal static bool Matches(VolumeInfo v, TargetPreference p) =>
         v.Eligible && string.Equals(v.Root, p.Root, StringComparison.OrdinalIgnoreCase) &&
-        string.Equals(v.Serial, p.Serial, StringComparison.OrdinalIgnoreCase);
+        string.Equals(v.Serial, p.Serial, StringComparison.OrdinalIgnoreCase) &&
+        (p.VolumeGuid is null || string.Equals(Modules.MigrationNative.VolumeId(v.Root), p.VolumeGuid, StringComparison.OrdinalIgnoreCase));
 }
