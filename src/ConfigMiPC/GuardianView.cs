@@ -48,10 +48,11 @@ public sealed partial class MainWindow
         var alerts=state.Alerts.Where(a=>a.Kind!="Archivo"||a.Path is null||(!RuleStore.Excluded(a.Path,policy)&&policy.Level!=1)).ToArray();
         var alertGrid=MakeGrid(alerts,[("Fecha","Date"),("Tipo","Kind"),("Recomendación","Message"),("Origen","Path"),("Destino propuesto","Destination"),("Bytes lógicos","Bytes")]);
         content.Children.Add(alertGrid);
+        AddButton("Revisar archivo seleccionado en migrador",()=>{if(alertGrid.SelectedItem is not GuardianAlert a||a.Kind!="Archivo"||a.Path is null){status.Text="Selecciona una recomendación de archivo.";return;}migrationInput=a.Path;menu.SelectedIndex=6;});
         AddButton("Ignorar archivo seleccionado",()=>{if(alertGrid.SelectedItem is not GuardianAlert a||a.Kind!="Archivo"||a.Path is null)return;var p=RuleStore.ValidateScope(a.Path,false);RuleStore.Change(x=>x with{Exceptions=x.Exceptions!.Append(new PersonalException(Guid.NewGuid(),p,false,true)).ToArray()});Render();});
         AddButton("Recordar recomendación para carpeta y extensión",()=>{if(alertGrid.SelectedItem is not GuardianAlert a||a.Kind!="Archivo"||a.Path is null)return;var r=RuleStore.NewRule(System.IO.Path.GetDirectoryName(a.Path)!,System.IO.Path.GetExtension(a.Path),Math.Max(1,a.Bytes/1048576L),0);if(System.Windows.MessageBox.Show(this,$"¿Recordar recomendaciones para {r.Folder}, extensión {r.Extension}, mínimo {r.MinimumMB} MB? No autoriza traslados.","Guardar regla",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;RuleStore.Change(x=>x with{Rules=x.Rules!.Append(r).ToArray()});Render();});
         AddText("Las recomendaciones son preliminares, pueden quedar obsoletas y no equivalen a espacio recuperable. El migrador verificará las rutas y dependencias.");
         AddText("Espacio cada 5 min; programas registrados cada 30 min; auditoría cada hora o por cambios agrupados (mínimo 5 min entre auditorías). Se omiten tareas intensivas cuando se detectan procesos conocidos de juegos/OBS.");
-        AddText("Detección limitada a carpetas personales elegibles y los 200 archivos mayores de cada auditoría. No se detectan todas las instalaciones ni todos los cambios de caché.");
+        AddText("Cola de hasta 2.048 cambios en carpetas elegibles; se revisan archivos estables por grupos, además de reconciliar los 200 mayores. Los eventos no son persistentes y no garantizan cobertura total. El destino mostrado es una carpeta propuesta; el migrador determina el nombre final.");
     }
 }

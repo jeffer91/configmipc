@@ -4,11 +4,13 @@ using ConfigMiPC.Modules;
 namespace ConfigMiPC;
 public sealed partial class MainWindow
 {
+    private string? migrationInput;
     private void MigrationView()
     {
         AddText("Traslado asistido individual: primero copia y verifica, después autoriza retirar el original. Solo archivos personales compatibles en NTFS. No se trasladan programas ni carpetas.");
         AddText("Se conservan contenido, creación y última modificación. Los permisos heredados del destino pueden ser diferentes. Se rechazan flujos alternativos, archivos especiales, enlaces y archivos bloqueados. No se garantiza detectar toda dependencia o sincronización.");
-        var path=new TextBox { Margin=new Thickness(0,8,0,8) };
+        var path=new TextBox { Margin=new Thickness(0,8,0,8),Text=migrationInput??"" };
+        migrationInput=null;
         content.Children.Add(path);
         AddButton("Seleccionar archivo",()=>{
             var dlg=new Microsoft.Win32.OpenFileDialog{CheckFileExists=true,Multiselect=false};

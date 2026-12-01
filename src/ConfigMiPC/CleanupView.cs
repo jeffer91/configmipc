@@ -7,7 +7,7 @@ public sealed partial class MainWindow
 {
     private void CleanupView()
     {
-        AddText("Limpieza asistida: solo temporales .tmp de más de siete días en la raíz Temp del usuario. No se presume que todo temporal sea innecesario. No elimina descargas, cachés desconocidas ni archivos del sistema.");
+        AddText("Limpieza asistida: solo temporales .tmp de más de siete días en la raíz Temp del usuario. Se comprueba contenido SHA-256 de candidatos de hasta 32 MB, con presupuesto total de 512 MB por revisión. No se presume que todo temporal sea innecesario. No elimina descargas, cachés desconocidas ni archivos del sistema.");
         AddText("Para papelera, Windows Update y otros temporales, usa las herramientas oficiales y revisa sus opciones.");
         AddButton("Abrir almacenamiento de Windows",()=>Process.Start(new ProcessStartInfo("ms-settings:storagesense"){UseShellExecute=true}));
         var report=new TextBlock{TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,8)};content.Children.Add(report);

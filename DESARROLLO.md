@@ -55,3 +55,6 @@ Main integra las ocho entregas previas conservando su historial; no se crean ram
 
 ## Parte 10 (1.0 RC1): integración y empaquetado
 Corrección de importación ConfigMiPC.Core en UpdateService; identidad GUID de volumen en preferencia nueva, volver a guardar preferencias antiguas antes de escribir; asistente de carpetas y accesos web con confirmación y navegación; bloqueo de retiros por sesión, corrección de tamaño de FILE_DISPOSITION_INFO, pruebas aisladas y publicación de candidato autocontenido win-x64 con SHA-256. Las diez entregas de código están en main. El workflow solo genera artefacto tras pruebas; no se declara estable ni completo al 100 %. Ver VALIDACION.md para pendientes y criterios reales.
+
+## Revisión RC2
+Auditoría contrastada con especificación original, correcciones de Guardian, enlace al migrador, seguridad de cancelación y retiro, pruebas adicionales. Ver AUDITORIA.md. Las funciones pendientes se mantienen explícitas.

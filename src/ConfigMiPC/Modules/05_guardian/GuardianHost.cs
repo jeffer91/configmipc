@@ -18,6 +18,9 @@ internal sealed class GuardianHost : IDisposable
     private GuardianState state=new();
     private DateTimeOffset nextDisk=DateTimeOffset.MinValue,nextApps=DateTimeOffset.MinValue,nextAudit=DateTimeOffset.MinValue,nextWatch=DateTimeOffset.MinValue;
     private int dirty=1,highCpuSamples;
+    private readonly GuardianEvents fileEvents=new();
+    private DateTimeOffset nextEventReview=DateTimeOffset.MinValue;
+    private string[]? lastAuditedRoots;
     private bool running,disposed,ownsMutex;
     private Dictionary<string,AuditItem> pending=new(StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> BusyNames=new(StringComparer.OrdinalIgnoreCase){"FC26","FC26Trial","PokeMMO","obs64","obs32"};
@@ -72,7 +75,7 @@ internal sealed class GuardianHost : IDisposable
             var previous=state.Alerts.FirstOrDefault();
             state.Error="";
             state.Status=s.Paused?"Pausado":"Activo";
-            if(s.Paused){ClearWatchers();Interlocked.Exchange(ref dirty,1);return;}
+            if(s.Paused){ClearWatchers();fileEvents.Clear();nextWatch=DateTimeOffset.MinValue;Interlocked.Exchange(ref dirty,1);return;}
             if(now>=nextDisk)
             {
                 nextDisk=now.AddMinutes(5);
@@ -98,6 +101,14 @@ internal sealed class GuardianHost : IDisposable
             }
             else
             {
+                if(now>=nextEventReview)
+                {
+                    nextEventReview=now.AddSeconds(30);
+                    if(fileEvents.TakeOverflow()){Interlocked.Exchange(ref dirty,1);Add("Vigilancia","Cola de cambios llena; se realizará reconciliación limitada.");}
+                    var policy=RuleStore.Load();
+                    var changes=await Task.Run(()=>fileEvents.Review(state.Roots,policy,s.MinimumFileMB,DateTimeOffset.UtcNow,stop.Token),stop.Token);
+                    foreach(var item in changes) Recommend(item,policy,"Archivo nuevo o modificado detectado por evento");
+                }
                 if(now>=nextApps)
                 {
                     nextApps=now.AddMinutes(30);
@@ -143,10 +154,12 @@ internal sealed class GuardianHost : IDisposable
         var system=volumes.FirstOrDefault(v=>v.IsSystem);
         if(system is null){state.SpaceLevel="No disponible";return;}
         double gb=system.FreeBytes/1073741824d;
-        var level=gb<10?"CRÍTICO":gb<20?"ALERTA":gb<Math.Clamp(s.AlertGB,20,100)?"PRECAUCIÓN":gb<40?"NORMAL":"ÓPTIMO";
+        var level=SpaceLevel(gb,s.AlertGB);
         if(level!=state.SpaceLevel && level is "CRÍTICO" or "ALERTA" or "PRECAUCIÓN")
             Add("Almacenamiento",$"{system.Root}: {gb:N1} GB libres. Estado {level}. Revisar auditoría.");
         state.SpaceLevel=level;
+        foreach(var v in volumes.Where(v=>!v.IsSystem&&v.FreeBytes<20L*1073741824))
+            Add("Almacenamiento",$"Unidad secundaria {v.Root} con menos de 20 GB libres. Revisar antes de instalar o trasladar.");
         if(system.Serial is not null)
         {
             var old=state.Disks.FirstOrDefault(d=>d.Serial==system.Serial&&d.Root==system.Root&&d.TotalBytes==system.TotalBytes&&d.Date<=now.AddHours(-1));
@@ -168,27 +181,37 @@ internal sealed class GuardianHost : IDisposable
         {
             if(pending.TryGetValue(path,out var candidate)&&candidate.Bytes==item.Bytes&&candidate.Modified==item.Modified&&item.Modified.ToUniversalTime()<DateTime.UtcNow.AddMinutes(-2))
             {
-                string? dest=null;
-                var pref=PreferenceStore.Load();
-                if(pref is not null && VolumeService.Read().Any(v=>VolumeService.Matches(v,pref)))
-                    dest=Path.Combine(pref.Root,item.Category=="Audio"?"Musica":item.Category=="Imágenes"?"Imagenes":item.Category,Path.GetFileName(path));
-                var rule=RuleStore.Match(item,policy);
-                Add("Archivo",rule is not null && policy.Level>=3 ? $"Regla recordada ({rule.Extension}): revisar traslado asistido." : $"Archivo nuevo en la muestra o modificado: {item.Category}. Revisar posible traslado; no verificado.",path,dest,item.Bytes);
+                Recommend(item,policy,"Archivo nuevo en la muestra o modificado");
             }
             else if(pending.ContainsKey(path)||!previous.TryGetValue(path,out var old)||old.Bytes!=item.Bytes||old.Modified!=item.Modified) next[path]=item;
         }
         pending=next;
-        if(!r.Limited&&!state.AuditPartial&&state.AuditedBytes is long prior&&r.Roots.SequenceEqual(state.Roots,StringComparer.OrdinalIgnoreCase)&&r.Bytes-prior>=1073741824L)
+        if(!r.Limited&&!state.AuditPartial&&state.AuditedBytes is long prior&&lastAuditedRoots is not null&&r.Roots.SequenceEqual(lastAuditedRoots,StringComparer.OrdinalIgnoreCase)&&r.Bytes-prior>=1073741824L)
             Add("Crecimiento","El alcance personal auditado creció al menos 1 GB lógico respecto a la última medición.");
+        lastAuditedRoots=r.Roots;
         state.Files=r.Largest;state.AuditedBytes=r.Bytes;state.AuditPartial=r.Limited;state.LastAudit=r.Date;
+    }
+    internal static string SpaceLevel(double gb,int alertGB)
+    {
+        var threshold=Math.Clamp(alertGB,20,100);
+        return gb<10?"CRÍTICO":gb<20?"ALERTA":gb<threshold?"PRECAUCIÓN":gb<Math.Max(40,threshold)?"NORMAL":"ÓPTIMO";
+    }
+    private void Recommend(AuditItem item,RuleSettings policy,string origin)
+    {
+        if(policy.Level==1||RuleStore.Excluded(item.Path,policy))return;
+        var rule=RuleStore.Match(item,policy);
+        var dest=GuardianEvents.ProposedFolder(PreferenceStore.Load());
+        if(state.Alerts.Any(a=>a.Kind=="Archivo"&&string.Equals(a.Path,item.Path,StringComparison.OrdinalIgnoreCase)&&a.Bytes==item.Bytes&&a.Date>DateTimeOffset.Now.AddHours(-24)))return;
+        Add("Archivo",rule is not null&&policy.Level>=3?$"Regla recordada ({rule.Extension}): revisar traslado asistido.":$"{origin}: {item.Category}. Revisar traslado; no verificado.",item.Path,dest,item.Bytes);
     }
     private static bool Busy()
     {
+        bool busy=false;
         foreach(var p in Process.GetProcesses())
         {
-            using(p){try{if(BusyNames.Contains(p.ProcessName))return true;}catch(InvalidOperationException){}}
+            using(p){try{if(BusyNames.Contains(p.ProcessName))busy=true;}catch(InvalidOperationException){}}
         }
-        return false;
+        return busy;
     }
     private void RebuildWatchers(string[] roots)
     {
@@ -199,8 +222,10 @@ internal sealed class GuardianHost : IDisposable
             try
             {
                 w=new FileSystemWatcher(root){IncludeSubdirectories=true,NotifyFilter=NotifyFilters.FileName|NotifyFilters.DirectoryName|NotifyFilters.LastWrite|NotifyFilters.Size};
-                w.Created+=(_,_)=>Interlocked.Exchange(ref dirty,1);w.Changed+=(_,_)=>Interlocked.Exchange(ref dirty,1);
-                w.Deleted+=(_,_)=>Interlocked.Exchange(ref dirty,1);w.Renamed+=(_,_)=>Interlocked.Exchange(ref dirty,1);
+                w.Created+=(_,e)=>{fileEvents.Signal(e.FullPath);Interlocked.Exchange(ref dirty,1);};
+                w.Changed+=(_,e)=>{fileEvents.Signal(e.FullPath);Interlocked.Exchange(ref dirty,1);};
+                w.Deleted+=(_,_)=>Interlocked.Exchange(ref dirty,1);
+                w.Renamed+=(_,e)=>{fileEvents.Signal(e.FullPath);Interlocked.Exchange(ref dirty,1);};
                 w.Error+=(_,_)=>Interlocked.Exchange(ref dirty,1);
                 w.EnableRaisingEvents=true;watchers.Add(w);
             }

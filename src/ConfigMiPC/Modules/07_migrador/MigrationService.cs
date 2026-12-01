@@ -164,6 +164,8 @@ internal static class MigrationService
             if(MigrationNative.Check(dest.SafeFileHandle,p.Destination)!=r.DestinationId)throw new IOException("La copia ya no es verificable.");
             token.ThrowIfCancellationRequested();
             r=r with {Stage="Retiro pendiente de confirmación"};Save(r);
+            SafetyGate.RequireRetirement();
+            token.ThrowIfCancellationRequested();
             MigrationNative.MarkDelete(source);
         }
         // File.Exists may hide access errors. Require explicit file-not-found response.

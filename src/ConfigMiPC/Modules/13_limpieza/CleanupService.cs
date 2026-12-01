@@ -57,12 +57,12 @@ internal static class CleanupService
         var root=TempRoot;
         if(!Directory.Exists(root))return new([],0,false);
         PreferredPaths.CheckDirectory(root);
-        var list=new List<ReviewFile>();var skipped=0;var seen=0;var watch=Stopwatch.StartNew();bool partial=false;
+        var list=new List<ReviewFile>();var skipped=0;var seen=0;long hashed=0;var watch=Stopwatch.StartNew();bool partial=false;
         foreach(var path in Directory.EnumerateFiles(root,"*.tmp",SearchOption.TopDirectoryOnly))
         {
             token.ThrowIfCancellationRequested();
             if(++seen>5000||watch.Elapsed>TimeSpan.FromSeconds(30)){partial=true;break;}
-            try{CheckTemp(path);using var stream=MigrationNative.OpenReadLocked(path);list.Add(ReadLocked(path,stream,token,false));}
+            try{CheckTemp(path);using var stream=MigrationNative.OpenReadLocked(path);if(stream.Length>32L*1048576||hashed+stream.Length>512L*1048576){skipped++;partial=true;continue;}hashed+=stream.Length;list.Add(ReadLocked(path,stream,token,true));}
             catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){skipped++;}
         }
         return new(list.OrderByDescending(x=>x.Bytes).ToArray(),skipped,partial);
@@ -102,6 +102,7 @@ internal static class CleanupService
         Write(record);
         try
         {
+            SafetyGate.RequireRetirement();
             MigrationNative.MarkDelete(source);
             source.Dispose();
             try{File.GetAttributes(item.Path);throw new IOException("El archivo sigue visible; revisar estado.");}

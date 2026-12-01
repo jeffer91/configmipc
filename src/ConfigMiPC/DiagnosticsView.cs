@@ -7,10 +7,10 @@ namespace ConfigMiPC;
 public sealed partial class MainWindow
 {
     private CancellationTokenSource? diagnostic;
-    private void CancelDiagnostic() { diagnostic?.Cancel(); diagnostic = null; }
+    private void CancelDiagnostic() { diagnostic?.Cancel(); }
     private async Task RunDiagnostic(string label, Func<CancellationToken,Task> operation)
     {
-        if (diagnostic is not null) { status.Text = "Ya existe una consulta en ejecución."; return; }
+        if (diagnostic is not null) { status.Text = "Hay una consulta en ejecución o cancelándose. Espera a que finalice antes de iniciar otra."; return; }
         using var source = new CancellationTokenSource();
         diagnostic = source; status.Text = label;
         try { await operation(source.Token); if (!source.IsCancellationRequested && diagnostic == source) status.Text = "Consulta completada."; }

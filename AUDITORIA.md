@@ -1,0 +1,44 @@
+# Auditoría integral · 1.0 RC2
+
+Base: especificación original ConfigMiPC del 1 de diciembre de 2026, secciones 06, 08–11, 13, 15–16. Revisión estática de servicios y pantallas desarrollados en main y ejecución CI RC1 (46751734026): compilación sin errores ni advertencias, 18 comprobaciones de humo, publicación de artefacto. No equivale a validación funcional en PC físico.
+
+| Módulo | Cobertura actual | Pendiente principal |
+|---|---|---|
+| 01 Inicio | Parcial | Recursos, riesgos y estimaciones integradas |
+| 02 Hardware | Parcial | Sensores y potencia según soporte; verificar salud |
+| 03 Inicial | Parcial | Redirección completa, informe, línea base, estructura heredada |
+| 04 Almacenamiento | Parcial | Inventario completo, crecimiento por carpeta y predicción |
+| 05 Guardian | Parcial | Cola de eventos y reconciliación acotada; mantenimiento completo, persistencia, cachés y cambios de rutas |
+| 06 Auditoría | Parcial | Contexto, clasificación y cobertura más allá de carpetas elegibles |
+| 07 Migrador | Parcial | Pruebas extremo a extremo, destinos por categoría, dependencias y metadatos completos |
+| 08 Reglas | Parcial | Destinos y autorización por regla; ejecución autónoma bloqueada |
+| 09 Excepciones | Parcial | Extensiones y aplicaciones |
+| 10 Programas | Parcial | Ubicación real, actualización, reparación, desinstalación |
+| 11 Descargas | Parcial | Adaptadores por aplicación, revisión recurrente |
+| 12 Caché | Parcial | Medición por aplicación; solo npm/pip configurables |
+| 13 Limpieza | Parcial | Más categorías y mantenimiento oficial preautorizado |
+| 14 Duplicados | Parcial | Cobertura y pruebas reales; límites de lectura |
+| 15 Rendimiento | Parcial | Series sostenidas, sensores y análisis recurrente |
+| 16 Perfiles | Parcial | Ajustes diferenciados y preferencias GPU |
+| 17 Inicio Windows | Guiado | Estado, impacto y reversión de terceros |
+| 18 Controladores | Guiado/parcial | Verificación de actualizaciones por modelo |
+| 19 Seguridad | Parcial | Protección de aplicaciones y evaluación más amplia |
+| 20 Respaldos | Parcial | Inventario hardware, copias múltiples e independencia física |
+| 21 Historial | Parcial | SQLite, autorización, resultado y espacio real |
+| 22 Restauración | Parcial | Simulación, puntos de restauración y recuperación integral |
+| 23 Actualizaciones | Parcial | Releases, instalación verificada y reversión |
+| 24 Configuración | Parcial | Frecuencias, umbrales y políticas completas |
+
+## Correcciones RC2
+- Guardian: eventos reales de archivo con cola de 2.048, estabilidad mínima, comprobación bajo handle, exclusiones, reconciliación periódica de muestra y aviso de desborde; no se leen contenidos ni ejecutan movimientos. Cola volátil, revisión de hasta 128 eventos por ciclo y expiración de 24 h.
+- Recomendación enlazada a migrador; propone carpeta real de traslados, no promete destino final por categoría.
+- Reanudación de watchers tras pausa, alertas secundarias y coherencia de umbrales personalizados; crecimiento compara raíces de auditoría anterior en sesión.
+- Cancelación conserva bloqueo de operación hasta que termine, protección de retiro se comprueba de nuevo, y temporales requieren SHA-256 antes de retiro; límite 32 MB/archivo y 512 MB/revisión.
+- Cinco comprobaciones de humo adicionales. Revisar el resultado de CI RC2 antes de descargar.
+
+## Prioridades siguientes
+P0: validar migración/recuperación de extremo a extremo, fallos, archivos bloqueados y sincronización; no habilitar retiros de producción.
+P1: SQLite, Guardian persistente y rutas/cachés, instalación y verificación de programas, redirecciones seguras, respaldo independiente múltiple, estructura anterior.
+P2: mantenimiento periódico, perfiles, inicio, actualizador y distribución en Releases. Pruebas físicas y de consumo antes de certificar estable.
+
+No se afirma cumplimiento completo de los módulos. No formatear con base en esta auditoría.
