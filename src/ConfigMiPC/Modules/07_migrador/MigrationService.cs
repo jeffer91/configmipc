@@ -26,6 +26,7 @@ internal static class MigrationService
     private static bool Under(string path,string root)=>path.StartsWith(Path.TrimEndingDirectorySeparator(root)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase);
     private static void SourceScope(string path)
     {
+        RuleStore.AssertAllowed(path);
         var profile=Path.GetFullPath(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         if(!AuditService.WatchRoots(CancellationToken.None).Any(root=>Under(path,root)) ||
            !AuditService.AllowedPath(path,profile))

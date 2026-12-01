@@ -155,7 +155,8 @@ internal sealed class GuardianHost : IDisposable
     }
     private void Reconcile(AuditResult r,GuardianSettings s)
     {
-        var valid=r.Largest.Where(x=>x.Bytes>=Math.Clamp(s.MinimumFileMB,10,10000)*1048576L &&
+        var policy=RuleStore.Load();
+        var valid=r.Largest.Where(x=>!RuleStore.Excluded(x.Path,policy) && policy.Level!=1 && (RuleStore.Match(x,policy) is not null || x.Bytes>=Math.Clamp(s.MinimumFileMB,10,10000)*1048576L) &&
             x.Assessment.StartsWith("Revisar posible traslado",StringComparison.Ordinal)).ToDictionary(x=>x.Path,StringComparer.OrdinalIgnoreCase);
         var previous=state.Files?.GroupBy(x=>x.Path,StringComparer.OrdinalIgnoreCase).ToDictionary(g=>g.Key,g=>g.First(),StringComparer.OrdinalIgnoreCase);
         var next=new Dictionary<string,AuditItem>(StringComparer.OrdinalIgnoreCase);
@@ -168,7 +169,8 @@ internal sealed class GuardianHost : IDisposable
                 var pref=PreferenceStore.Load();
                 if(pref is not null && VolumeService.Read().Any(v=>VolumeService.Matches(v,pref)))
                     dest=Path.Combine(pref.Root,item.Category=="Audio"?"Musica":item.Category=="Imágenes"?"Imagenes":item.Category,Path.GetFileName(path));
-                Add("Archivo",$"Archivo nuevo en la muestra o modificado: {item.Category}. Revisar posible traslado; no verificado.",path,dest,item.Bytes);
+                var rule=RuleStore.Match(item,policy);
+                Add("Archivo",rule is not null && policy.Level>=3 ? $"Regla recordada ({rule.Extension}): revisar traslado asistido." : $"Archivo nuevo en la muestra o modificado: {item.Category}. Revisar posible traslado; no verificado.",path,dest,item.Bytes);
             }
             else if(pending.ContainsKey(path)||!previous.TryGetValue(path,out var old)||old.Bytes!=item.Bytes||old.Modified!=item.Modified) next[path]=item;
         }
