@@ -42,3 +42,6 @@ P1: SQLite, Guardian persistente y rutas/cachés, instalación y verificación d
 P2: mantenimiento periódico, perfiles, inicio, actualizador y distribución en Releases. Pruebas físicas y de consumo antes de certificar estable.
 
 No se afirma cumplimiento completo de los módulos. No formatear con base en esta auditoría.
+
+## RC3: persistencia SQLite
+Persistencia real con Microsoft.Data.Sqlite 10.0.14: snapshots de reglas, excepciones, estado e inventario de Guardian, capturas de almacenamiento y tabla de eventos acotada. Importación inicial de registros JSON sin eliminarlos; diarios de operaciones críticas siguen independientes y se consultan junto al historial. Pruebas de importación, conservación, reapertura y eventos en una base temporal. La cola de eventos aún es volátil; falta normalización relacional completa, tareas programadas, y pruebas en Windows físico. Cerrar Guardian anterior antes de actualizar. No se declara completa la especificación.

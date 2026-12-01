@@ -18,3 +18,8 @@ download-history/
 cache-history/
 cleanup-history/
 profile.json
+
+*.db
+*.db-wal
+*.db-shm
+*.db-journal

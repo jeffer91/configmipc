@@ -20,6 +20,7 @@ internal sealed class GuardianHost : IDisposable
     private int dirty=1,highCpuSamples;
     private readonly GuardianEvents fileEvents=new();
     private DateTimeOffset nextEventReview=DateTimeOffset.MinValue;
+    private DateTimeOffset nextMaintenance=DateTimeOffset.MinValue;
     private string[]? lastAuditedRoots;
     private bool running,disposed,ownsMutex;
     private Dictionary<string,AuditItem> pending=new(StringComparer.OrdinalIgnoreCase);
@@ -34,6 +35,7 @@ internal sealed class GuardianHost : IDisposable
             try { ownsMutex=mutex.WaitOne(0); } catch(AbandonedMutexException){ ownsMutex=true; }
             if(!ownsMutex || !GuardianStore.Settings().Enabled){app.Shutdown();return;}
             state=GuardianStore.State();
+            lastAuditedRoots=state.LastAudit is null?null:state.Roots.ToArray();
             tray=new Forms.NotifyIcon { Icon=System.Drawing.SystemIcons.Shield, Text="ConfigMiPC Guardian", Visible=true };
             var menu=new Forms.ContextMenuStrip();
             menu.Items.Add("Abrir ConfigMiPC",null,(_,_)=>app.Dispatcher.BeginInvoke(new Action(()=>Safe(()=>GuardianStore.Launch(false)))));
@@ -73,6 +75,7 @@ internal sealed class GuardianHost : IDisposable
             if(!s.Enabled){app.Shutdown();return;}
             var now=DateTimeOffset.Now;
             var previous=state.Alerts.FirstOrDefault();
+            if(now>=nextMaintenance){state.Alerts=state.Alerts.Where(a=>a.Date>now.AddDays(-30)).Take(200).ToArray();nextMaintenance=now.AddHours(1);}
             state.Error="";
             state.Status=s.Paused?"Pausado":"Activo";
             if(s.Paused){ClearWatchers();fileEvents.Clear();nextWatch=DateTimeOffset.MinValue;Interlocked.Exchange(ref dirty,1);return;}

@@ -28,6 +28,16 @@ var folder=Path.Combine(Path.GetTempPath(),"ConfigMiPC-Smoke-"+Guid.NewGuid().To
 Directory.CreateDirectory(folder);
 try
 {
+    var legacy=Path.Combine(folder,"legacy.json");
+    File.WriteAllText(legacy,"{\"Level\":3}");
+    var dbpath=Path.Combine(folder,"isolated.db");
+    var db=new LocalDatabase(dbpath);
+    Assert(db.Read<RuleSettings>("rules",legacy)?.Level==3,"Importación de configuración anterior");
+    db.Write("rules",new RuleSettings(2,[],[]));
+    Assert(new LocalDatabase(dbpath).Read<RuleSettings>("rules",legacy)?.Level==2,"Persistencia SQLite tras reabrir");
+    Assert(File.Exists(legacy),"Registro anterior conservado");
+    db.Append(DateTimeOffset.UtcNow,new HistoryItem(DateTimeOffset.Now,"Prueba","Evento","OK"));
+    Assert(new LocalDatabase(dbpath).Events<HistoryItem>().Single().State=="OK","Historial SQLite persistente");
     var source=Path.Combine(folder,"source.txt");var copy=Path.Combine(folder,"copy.txt");
     byte[] data=System.Text.Encoding.UTF8.GetBytes("ConfigMiPC test fixture");
     File.WriteAllBytes(source,data);

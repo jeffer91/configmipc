@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
 internal sealed record PersonalRule(Guid Id,string Folder,string Extension,long MinimumMB,int MinimumAgeDays,bool Enabled)
 {
@@ -12,7 +13,7 @@ internal static class RuleStore
     private static string FileName=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ConfigMiPC","rules.json");
     internal static RuleSettings Load()
     {
-        var s=File.Exists(FileName)?JsonSerializer.Deserialize<RuleSettings>(File.ReadAllText(FileName))??throw new IOException("Reglas no legibles."):new RuleSettings();
+        var s=LocalDatabase.Default.Read<RuleSettings>("rules",FileName)??new RuleSettings();
         if(s.Level is <1 or >4)throw new IOException("Nivel de automatización inválido.");
         return s with {Rules=s.Rules??[],Exceptions=s.Exceptions??[]};
     }
@@ -26,10 +27,7 @@ internal static class RuleStore
         {
             var s=edit(Load());
             if(s.Rules!.Length>500||s.Exceptions!.Length>500)throw new IOException("Máximo de 500 reglas y 500 excepciones.");
-            var directory=Path.GetDirectoryName(FileName)!;Directory.CreateDirectory(directory);
-            var temp=Path.Combine(directory,Guid.NewGuid().ToString("N")+".tmp");
-            try{using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){JsonSerializer.Serialize(stream,s);stream.Flush(true);}File.Move(temp,FileName,true);}
-            finally{if(File.Exists(temp))File.Delete(temp);}
+            LocalDatabase.Default.Write("rules",s);
         }
         finally{gate.ReleaseMutex();}
     }

@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
 internal sealed record HistoryItem(DateTimeOffset Date,string Kind,string Subject,string State,string? Detail=null);
 internal sealed record SettingChange(string File,string Kind,DateTimeOffset Date,string? Old,string New,string State,string? Variable=null)
@@ -12,12 +13,8 @@ internal static class LocalHistory
     private static string Events=>Path.Combine(Folder,"events");
     internal static void Add(string kind,string subject,string state)
     {
-        Directory.CreateDirectory(Events);
-        var path=Path.Combine(Events,Guid.NewGuid().ToString("N")+".json");
-        using(var file=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None)){JsonSerializer.Serialize(file,new HistoryItem(DateTimeOffset.Now,kind,subject,state));file.Flush(true);}
-        // Rotate only this module's own event records, not recovery journals.
-        foreach(var old in Directory.EnumerateFiles(Events,"*.json").Select(p=>new FileInfo(p)).OrderByDescending(x=>x.LastWriteTimeUtc).Skip(2000))
-        {try{if((old.Attributes&FileAttributes.ReparsePoint)==0)old.Delete();}catch(IOException){}catch(UnauthorizedAccessException){}}
+        var now=DateTimeOffset.Now;
+        LocalDatabase.Default.Append(now,new HistoryItem(now,kind,subject,state));
     }
     internal static SettingChange[] Changes()
     {
@@ -41,7 +38,7 @@ internal static class LocalHistory
     }
     internal static HistoryItem[] Read()
     {
-        var items=new List<HistoryItem>();
+        var items=new List<HistoryItem>(LocalDatabase.Default.Events<HistoryItem>());
         if(Directory.Exists(Events))
         foreach(var p in Directory.EnumerateFiles(Events,"*.json").Take(2500))
         {

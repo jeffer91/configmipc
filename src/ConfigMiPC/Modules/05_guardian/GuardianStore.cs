@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using Microsoft.Win32;
+using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
 
 internal sealed record GuardianSettings(bool Enabled = false, bool Paused = false, bool Notifications = true, bool StartWithWindows = false, int AlertGB = 30, int MinimumFileMB = 100);
@@ -30,22 +31,10 @@ internal static class GuardianStore
     private static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ConfigMiPC");
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string RunName = "ConfigMiPC.Guardian";
-    private static T? Read<T>(string name)
-    {
-        var path=Path.Combine(Folder,name);
-        return File.Exists(path) ? JsonSerializer.Deserialize<T>(File.ReadAllText(path)) : default;
-    }
-    private static void Write<T>(string name,T value)
-    {
-        Directory.CreateDirectory(Folder);
-        var temp=Path.Combine(Folder,Guid.NewGuid().ToString("N")+".tmp");
-        try { File.WriteAllText(temp,JsonSerializer.Serialize(value)); File.Move(temp,Path.Combine(Folder,name),true); }
-        finally { if(File.Exists(temp)) File.Delete(temp); }
-    }
-    internal static GuardianSettings Settings() => Read<GuardianSettings>("guardian-settings.json") ?? new();
-    internal static GuardianState State() => Read<GuardianState>("guardian-state.json") ?? new();
-    internal static void SaveState(GuardianState s) => Write("guardian-state.json",s);
-    internal static void SaveSettings(GuardianSettings s) => Write("guardian-settings.json",s);
+    internal static GuardianSettings Settings() => LocalDatabase.Default.Read<GuardianSettings>("guardian-settings",Path.Combine(Folder,"guardian-settings.json")) ?? new();
+    internal static GuardianState State() => LocalDatabase.Default.Read<GuardianState>("guardian-state",Path.Combine(Folder,"guardian-state.json")) ?? new();
+    internal static void SaveState(GuardianState s) => LocalDatabase.Default.Write("guardian-state",s);
+    internal static void SaveSettings(GuardianSettings s) => LocalDatabase.Default.Write("guardian-settings",s);
     internal static string Executable()
     {
         var exe=Environment.ProcessPath ?? throw new InvalidOperationException("Ejecutable no disponible.");
