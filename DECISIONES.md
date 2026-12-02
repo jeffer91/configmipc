@@ -70,3 +70,6 @@ Las nueve compilaciones del bloque finalizaron correctamente en GitHub Actions (
 
 ### Bloque 2 — aprendizaje explícito e historial
 Valoraciones locales por categoría y elemento (útil, no útil, reevaluar), máximo 1000. Primera integración: modificaciones de inicio, consejo visible y restauración existente con autorización. Historial central incorpora estado de inicio, retiro de carpetas y valoraciones. No infiere causalidad, no aplica cambios automáticamente ni generaliza valoraciones a otras optimizaciones. Compilación anterior aprobada; esta pendiente.
+
+### Bloque 2 — consulta diaria de actualizaciones
+Opción explícita desactivada por defecto: consulta WinGet de solo inventario una vez por fecha local, con CPU <50%, RAM <80%, disco <50%, sin perfil de juego/grabación ni batería baja. Presupuesto de 20 segundos, intento persistido antes de consultar, sin reintentos ese día, lista parcial de hasta 200 paquetes reconocidos y aviso agrupado. No instala; Store y detección de actividad iniciada durante la consulta pendientes. La consulta puede acceder a Internet y actualizar metadatos de fuente. Validación pendiente.

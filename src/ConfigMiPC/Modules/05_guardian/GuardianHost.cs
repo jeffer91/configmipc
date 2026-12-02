@@ -158,6 +158,27 @@ internal sealed class GuardianHost : IDisposable
                     var installed=found.Select(x=>x.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
                     state.Usage=state.Usage.Where(x=>installed.Contains(x.Key)).ToArray();
                 }
+                if(s.DailyUpdates && cpu is < 50 && memory is < 80 && disk is < 50 &&
+                    (state.LastUpdateAttempt is null||state.LastUpdateAttempt.Value.LocalDateTime.Date<now.LocalDateTime.Date))
+                {
+                    state.LastUpdateAttempt=now;
+                    state.UpdateReviewStatus="Consulta iniciada; resultado pendiente";
+                    GuardianStore.SaveState(state);
+                    using var budget=CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
+                    budget.CancelAfter(TimeSpan.FromSeconds(20));
+                    try
+                    {
+                        var raw=await PackageCenter.List("winget",true,budget.Token);
+                        if(!PackageCenter.Success(raw)&&!PackageCenter.Absent(raw))throw new IOException("WinGet no confirmó la consulta.");
+                        var rows=PackageCenter.Parse(raw,"winget").Take(200).ToArray();
+                        state.AvailableUpdates=rows;
+                        state.UpdateReviewStatus=rows.Length+" paquetes reconocidos; inventario parcial.";
+                        if(rows.Length>0)Add("Actualizaciones",$"{rows.Length} paquetes WinGet reconocidos con actualización disponible. Revisa Programas para seleccionar y autorizar.");
+                    }
+                    catch(OperationCanceledException) when(!stop.IsCancellationRequested){state.UpdateReviewStatus="Consulta aplazada: límite de tiempo alcanzado.";}
+                    catch(Exception ex) when(ex is not OperationCanceledException){state.UpdateReviewStatus="Consulta no confirmada: "+ex.Message;}
+                    GuardianStore.SaveState(state);
+                }
                 var intervalDue=state.LastAudit is null||state.LastAudit.Value.LocalDateTime.Date<now.LocalDateTime.Date;
                 if(now>=nextAudit && intervalDue && cpu is < 50 && memory is < 80 && disk is < 50)
                 {

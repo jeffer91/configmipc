@@ -27,6 +27,11 @@ public sealed partial class MainWindow
         var notifications=new CheckBox { Content="Mostrar notificaciones agrupadas",IsChecked=s.Notifications,Margin=new Thickness(0,8,0,8) };
         var startup=new CheckBox { Content="Iniciar Guardian con Windows y recuperar tras fallos",IsChecked=!s.Enabled||s.StartWithWindows,Margin=new Thickness(0,8,0,8) };
         content.Children.Add(notifications);content.Children.Add(startup);
+        var dailyUpdates=new CheckBox{Content="Consultar actualizaciones WinGet una vez al día (usa Internet, no instala)",IsChecked=s.DailyUpdates,Margin=new Thickness(0,8,0,8)};
+        content.Children.Add(dailyUpdates);
+        AddText("Última consulta: "+(state.LastUpdateAttempt?.ToLocalTime().ToString("g")??"Sin registro")+" · "+state.UpdateReviewStatus);
+        content.Children.Add(MakeGrid(state.AvailableUpdates,[("Programa","Name"),("Identificador","Id"),("Versión instalada","Version")]));
+        AddText("Resultados de la última consulta reconocida; comprueba nuevamente en Programas antes de actualizar.");
         var alert=new TextBox { Text=s.AlertGB.ToString(),Width=100,HorizontalAlignment=HorizontalAlignment.Left };
         AddText("Umbral histórico en GB (20 a 100); la evaluación actual es adaptativa por capacidad");content.Children.Add(alert);
         var min=new TextBox { Text=s.MinimumFileMB.ToString(),Width=100,HorizontalAlignment=HorizontalAlignment.Left };
@@ -36,7 +41,7 @@ public sealed partial class MainWindow
             GuardianStore.Executable();
             if(startup.IsChecked==true && System.Windows.MessageBox.Show(this,"¿Autorizar el inicio de Guardian con Windows y hasta tres reintentos automáticos ante fallos? No se ejecutará como administrador.","Inicio de Guardian",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             GuardianStore.SetStartup(startup.IsChecked==true);
-            GuardianStore.SaveSettings(new(true,false,notifications.IsChecked==true,startup.IsChecked==true,gb,mb));
+            GuardianStore.SaveSettings(new(true,false,notifications.IsChecked==true,startup.IsChecked==true,gb,mb,dailyUpdates.IsChecked==true));
             GuardianStore.Launch(true);Render();status.Text="Inicio solicitado. Actualiza para comprobar actividad.";
         });
         AddMutationButton(s.Paused?"Reanudar":"Pausar",()=>{

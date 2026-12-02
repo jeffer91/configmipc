@@ -6,7 +6,7 @@ using System.Security.Principal;
 using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
 
-internal sealed record GuardianSettings(bool Enabled = false, bool Paused = false, bool Notifications = true, bool StartWithWindows = false, int AlertGB = 30, int MinimumFileMB = 100);
+internal sealed record GuardianSettings(bool Enabled = false, bool Paused = false, bool Notifications = true, bool StartWithWindows = false, int AlertGB = 30, int MinimumFileMB = 100, bool DailyUpdates = false);
 internal sealed record GuardianAlert(DateTimeOffset Date, string Kind, string Message, string? Path = null, string? Destination = null, long Bytes = 0);
 internal sealed record GuardianDisk(DateTimeOffset Date, string Root, string Serial, long FreeBytes, long TotalBytes);
 internal sealed record GuardianApp(string Key, string Name, string Version, string Location, string ExecutableHint = "");
@@ -19,6 +19,9 @@ internal sealed class GuardianState
     public long GuardianWorkingSetBytes { get; set; }
     public DateTimeOffset? LastAudit { get; set; }
     public DateTimeOffset? LastInventory { get; set; }
+    public DateTimeOffset? LastUpdateAttempt { get; set; }
+    public string UpdateReviewStatus { get; set; } = "Sin consultar";
+    public PackageRow[] AvailableUpdates { get; set; } = [];
     public string Status { get; set; } = "Sin iniciar";
     public string Error { get; set; } = "";
     public string SpaceLevel { get; set; } = "Sin medir";
