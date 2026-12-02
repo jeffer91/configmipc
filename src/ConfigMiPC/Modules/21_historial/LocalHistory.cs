@@ -54,6 +54,7 @@ internal static class LocalHistory
         items.AddRange(StartupReview.History().Select(x=>new HistoryItem(x.Date,"Inicio de Windows",x.Entry.Name,x.State)));
         items.AddRange(ResidueRecovery.History().Select(x=>new HistoryItem(x.Date,"Residuo recuperable",x.File.Path,x.State,x.Backup)));
         items.AddRange(ResidueRetirement.History().Select(x=>new HistoryItem(x.Date,"Retiro de carpeta",x.Program,x.State,x.Path)));
+        items.AddRange(OptimizationOutcome.History().Select(x=>new HistoryItem(x.Date,"Resultado de optimización",x.Action+" / "+x.Metric,x.Verdict,$"{x.Change:+0.0;-0.0;0.0} pp; comparación declarada equivalente")));
         items.AddRange(OptimizationFeedback.Read().Select(x=>new HistoryItem(x.Date,"Valoración / "+x.Category,x.Subject,x.Verdict)));
         return items.OrderByDescending(x=>x.Date).Take(1000).ToArray();
     }

@@ -12,38 +12,71 @@ internal static class ResidueRecovery
         if(old.Length>=500&&!old.Any(x=>x.Id==row.Id))throw new IOException("Registro de recuperación lleno; no se descartan copias anteriores automáticamente.");
         LocalDatabase.Default.Write(Key,old.Where(x=>x.Id!=row.Id).Prepend(row).ToArray());
     }
-    internal static bool EligibleName(string path)=>string.Equals(Path.GetExtension(path),".tmp",StringComparison.OrdinalIgnoreCase);
+    internal static bool EligibleName(string path)=>Path.GetExtension(path).ToLowerInvariant() is ".tmp" or ".temp";
+    private static string AppRoot(string name)
+    {
+        name=name.Trim();
+        if(name.Length<3||name.IndexOfAny(Path.GetInvalidFileNameChars())>=0||name.EndsWith('.')||name.EndsWith(' ')||name is "." or ".."||new[]{"ConfigMiPC","Temp","Microsoft","Packages","Programs"}.Contains(name,StringComparer.OrdinalIgnoreCase))throw new IOException("Nombre de carpeta no elegible.");
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),name);
+    }
+    internal static bool AllowedFolder(string folder,string root)=>string.Equals(folder,root,StringComparison.OrdinalIgnoreCase)||string.Equals(folder,Path.Combine(root,"Temp"),StringComparison.OrdinalIgnoreCase);
+    internal static bool MatchesBefore(ReviewFile file,ReviewFile[]? before)=>before is not null&&before.Any(x=>x==file);
+    private static void ValidateFolder(string folder,string root)
+    {
+        if(!AllowedFolder(folder,root))throw new IOException("Solo carpeta local exacta y su subcarpeta directa Temp.");
+        PreferredPaths.CheckDirectory(root);PreferredPaths.CheckDirectory(folder);RuleStore.AssertAllowed(root);RuleStore.AssertAllowed(folder);
+        if(new DriveInfo(Path.GetPathRoot(folder)!).DriveFormat!="NTFS")throw new IOException("Origen no NTFS.");
+    }
+    internal static ReviewFile[] CaptureBefore(GuardianApp app,ResidueCandidate[] candidates,CancellationToken token)
+    {
+        try{
+            var root=AppRoot(app.Name);
+            if(!candidates.Any(x=>x.Kind=="Carpeta"&&string.Equals(x.Location,root,StringComparison.OrdinalIgnoreCase)))return [];
+            if(GuardianInventory.Read(token).Any(a=>a.Key!=app.Key&&ResidueEvidence.Overlaps(a.Location,root)))return [];
+            return Collect(root,token);
+        }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){return [];}
+    }
+    private static ReviewFile[] Collect(string root,CancellationToken token)
+    {
+        var list=new List<ReviewFile>();long total=0;int seen=0;var clock=System.Diagnostics.Stopwatch.StartNew();
+        foreach(var folder in new[]{root,Path.Combine(root,"Temp")})
+        {
+            if(!Directory.Exists(folder))continue;
+            try{
+                ValidateFolder(folder,root);
+                foreach(var path in Directory.EnumerateFiles(folder,"*",SearchOption.TopDirectoryOnly))
+                {
+                    token.ThrowIfCancellationRequested();
+                    if(++seen>2000||list.Count>=100||clock.Elapsed>TimeSpan.FromSeconds(8)||GamingSession.KnownGameOrRecordingRunning())return list.ToArray();
+                    if(!EligibleName(path))continue;
+                    try{CheckFile(path,folder);using var f=MigrationNative.OpenReadLocked(path);if(f.Length>32L*1048576||total+f.Length>128L*1048576)continue;total+=f.Length;list.Add(CleanupService.ReadLocked(path,f,token,true));}
+                    catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){}
+                }
+            }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){}
+        }
+        return list.ToArray();
+    }
     private static void CheckFolder(UninstallReviewRecord record,string folder,CancellationToken token)
     {
         if(!UninstallReview.History().Contains(record))throw new IOException("Registro no vigente.");
-        var name=record.App.Name.Trim();
-        if(name.Length<3||name.IndexOfAny(Path.GetInvalidFileNameChars())>=0||name is "." or "..")throw new IOException("Nombre no elegible.");
-        var local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var expected=Path.Combine(local,name);
-        if(!string.Equals(folder,expected,StringComparison.OrdinalIgnoreCase)||string.Equals(folder,Path.Combine(local,"ConfigMiPC"),StringComparison.OrdinalIgnoreCase))throw new IOException("Solo carpeta local AppData de nombre exacto; no incluye otras ubicaciones.");
-        if(!(ResidueEvidence.History().FirstOrDefault(x=>x.Id==record.Id)?.Candidates.Any(x=>x.Kind=="Carpeta"&&string.Equals(x.Location,folder,StringComparison.OrdinalIgnoreCase))??false))throw new IOException("No existe evidencia previa de la carpeta.");
+        var root=AppRoot(record.App.Name);
+        if(!(ResidueEvidence.History().FirstOrDefault(x=>x.Id==record.Id)?.Candidates.Any(x=>x.Kind=="Carpeta"&&string.Equals(x.Location,root,StringComparison.OrdinalIgnoreCase))??false))throw new IOException("No existe evidencia previa de la carpeta.");
         var apps=GuardianInventory.Read(token);
-        if(apps.Any(a=>a.Key==record.App.Key||string.Equals(a.Name,record.App.Name,StringComparison.OrdinalIgnoreCase)||ResidueEvidence.Overlaps(a.Location,folder)))throw new IOException("Programa instalado o posible ubicación compartida.");
-        PreferredPaths.CheckDirectory(folder);RuleStore.AssertAllowed(folder);
-        if(new DriveInfo(Path.GetPathRoot(folder)!).DriveFormat!="NTFS")throw new IOException("Origen no NTFS.");
+        if(apps.Any(a=>a.Key==record.App.Key||string.Equals(a.Name,record.App.Name,StringComparison.OrdinalIgnoreCase)||ResidueEvidence.Overlaps(a.Location,root)))throw new IOException("Programa instalado o posible ubicación compartida.");
+        ValidateFolder(folder,root);
     }
     private static void CheckFile(string path,string folder)
     {
-        if(!string.Equals(Path.GetDirectoryName(path),folder,StringComparison.OrdinalIgnoreCase)||!EligibleName(path)||File.GetLastWriteTimeUtc(path)>DateTime.UtcNow.AddDays(-7))throw new IOException("Solo temporales directos de más de siete días.");
+        if(!string.Equals(Path.GetDirectoryName(path),folder,StringComparison.OrdinalIgnoreCase)||!EligibleName(path)||File.GetLastWriteTimeUtc(path)>DateTime.UtcNow.AddDays(-7))throw new IOException("Solo temporales .tmp/.temp directos de más de siete días.");
         RuleStore.AssertAllowed(path);
     }
     internal static ReviewFile[] Scan(UninstallReviewRecord record,CancellationToken token)
     {
-        var folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),record.App.Name.Trim());
-        CheckFolder(record,folder,token);
-        var list=new List<ReviewFile>();long total=0;
-        foreach(var path in Directory.EnumerateFiles(folder,"*.tmp",SearchOption.TopDirectoryOnly).Take(100))
-        {
-            token.ThrowIfCancellationRequested();
-            try{CheckFile(path,folder);using var f=MigrationNative.OpenReadLocked(path);if(f.Length>32L*1048576||total+f.Length>128L*1048576)continue;total+=f.Length;list.Add(CleanupService.ReadLocked(path,f,token,true));}
-            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){}
-        }
-        return list.ToArray();
+        var root=AppRoot(record.App.Name);
+        CheckFolder(record,root,token);
+        var before=ResidueEvidence.History().FirstOrDefault(x=>x.Id==record.Id)?.Temporaries;
+        if(before is null)throw new IOException("Registro anterior sin evidencia individual; no se autoriza retiro. Puedes revisar carpetas manualmente.");
+        return Collect(root,token).Where(file=>MatchesBefore(file,before)).ToArray();
     }
     private static void CopyVerified(FileStream source,string destination,string hash,DateTime created,DateTime modified,CancellationToken token)
     {
@@ -57,6 +90,7 @@ internal static class ResidueRecovery
     }
     internal static ResidueCopy Retire(UninstallReviewRecord record,ReviewFile file,CancellationToken token)=>CleanupService.Exclusive(()=>{
         var folder=Path.GetDirectoryName(file.Path)!;CheckFolder(record,folder,token);CheckFile(file.Path,folder);
+        if(!MatchesBefore(file,ResidueEvidence.History().FirstOrDefault(x=>x.Id==record.Id)?.Temporaries))throw new IOException("Archivo no coincide con captura individual previa.");
         SafetyGate.RequireRetirement();
         using var source=MigrationNative.OpenReadLocked(file.Path,true);
         CleanupService.Revalidate(file,source,token);
@@ -88,8 +122,9 @@ internal static class ResidueRecovery
     internal static void Restore(ResidueCopy row,CancellationToken token)=>CleanupService.Exclusive(()=>{
         if(!History().Contains(row)||!CanReviewRestore(row.State))throw new IOException("Registro no recuperable automáticamente; revisar copias pendientes.");
         var folder=Path.GetDirectoryName(row.File.Path)!;
-        var expected=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),row.Program.Trim());
-        if(!string.Equals(folder,expected,StringComparison.OrdinalIgnoreCase)||!EligibleName(row.File.Path))throw new IOException("Ruta original no válida.");
+        var expected=AppRoot(row.Program);
+        if(!AllowedFolder(folder,expected)||!EligibleName(row.File.Path))throw new IOException("Ruta original no válida.");
+        ValidateFolder(folder,expected);
         PreferredPaths.CheckDirectory(folder);RuleStore.AssertAllowed(row.File.Path);
         if(MigrationNative.VolumeId(Path.GetPathRoot(row.File.Path)!)!=row.File.Volume||MigrationNative.VolumeId(Path.GetPathRoot(row.Backup)!)!=row.BackupVolume)throw new IOException("Identidad de volumen cambió.");
         PreferredPaths.CheckDirectory(Path.GetDirectoryName(row.Backup)!);

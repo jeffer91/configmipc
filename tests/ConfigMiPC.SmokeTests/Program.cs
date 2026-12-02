@@ -107,6 +107,16 @@ var wizardCatalog=WizardProgress.CatalogKey(["a","b"]);
 Assert(WizardProgress.Resume(new(wizardCatalog,2),wizardCatalog,3)==2,"Asistente recupera grupo guardado");
 Assert(WizardProgress.Resume(new(wizardCatalog,2),WizardProgress.CatalogKey(["b","a"]),3)==0,"Catálogo cambiado reinicia posición sin borrar selección");
 Assert(WizardProgress.Resume(new(wizardCatalog,9),wizardCatalog,3)==3,"Grupo guardado limitado al tamaño del catálogo");
+Assert(ResidueRecovery.EligibleName("old.temp")&&!ResidueRecovery.EligibleName("old.log"),"Solo extensiones temporales acotadas");
+var baselineFile=new ReviewFile(@"C:\\App\\old.tmp",100,DateTime.UtcNow,"identity","volume",new string('A',64));
+Assert(ResidueRecovery.MatchesBefore(baselineFile,[baselineFile])&&!ResidueRecovery.MatchesBefore(baselineFile with{Hash=new string('B',64)},[baselineFile])&&!ResidueRecovery.MatchesBefore(baselineFile,null),"Exigir evidencia individual íntegra anterior");
+Assert(ResidueRecovery.AllowedFolder(@"C:\App\Temp",@"C:\App")&&!ResidueRecovery.AllowedFolder(@"C:\App\Data",@"C:\App"),"Solo subcarpeta Temp directa");
+var beforePerf=new PerformanceReading(DateTimeOffset.Now.AddMinutes(-2),80,60,20,[],[]);
+var afterPerf=beforePerf with{Date=beforePerf.Date.AddMinutes(1),Cpu=70};
+var outcome=OptimizationOutcome.Evaluate("Cerrar aplicaciones secundarias","CPU",beforePerf,afterPerf,true);
+Assert(outcome.Change==-10&&outcome.Verdict=="Carga menor observada","Resultado medido sin afirmar causalidad");
+Reject(()=>OptimizationOutcome.Evaluate("Cerrar aplicaciones secundarias","CPU",beforePerf,afterPerf,false),"Comparación no equivalente rechazada");
+Reject(()=>OptimizationOutcome.Evaluate("Cerrar aplicaciones secundarias","CPU",beforePerf,afterPerf with{Cpu=null},true),"Medición desconocida rechazada");
 var folder=Path.Combine(Path.GetTempPath(),"ConfigMiPC-Smoke-"+Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(folder);
 try

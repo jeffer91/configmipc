@@ -168,7 +168,29 @@ public sealed partial class MainWindow
         }));
         AddText("La consulta detallada usa proveedores de Windows. Las zonas térmicas ACPI no identifican necesariamente la temperatura de CPU o GPU.");
         AddText("Historial de capturas: compara solo cargas de trabajo equivalentes.");
-        content.Children.Add(MakeGrid(PerformanceReview.History(),[("Fecha","Date"),("CPU %","Cpu"),("RAM %","Memory"),("Disco C/D %","Disk")]));
+        var readings=PerformanceReview.History();
+        content.Children.Add(MakeGrid(readings,[("Fecha","Date"),("CPU %","Cpu"),("RAM %","Memory"),("Disco C/D %","Disk")]));
+        AddText("Aprender de una optimización",19,true);
+        AddText("Selecciona capturas consecutivas realizadas antes y después de un solo cambio. Confirma carga de trabajo equivalente. Menor uso de recursos no demuestra mayor rendimiento.");
+        var beforePicker=new ComboBox{ItemsSource=readings,DisplayMemberPath="Date",SelectedIndex=readings.Length>1?1:-1,Margin=new Thickness(0,4,0,4)};
+        var afterPicker=new ComboBox{ItemsSource=readings,DisplayMemberPath="Date",SelectedIndex=readings.Length>0?0:-1,Margin=new Thickness(0,4,0,4)};
+        var actionPicker=new ComboBox{ItemsSource=OptimizationOutcome.Actions,SelectedIndex=-1};
+        var metricPicker=new ComboBox{ItemsSource=OptimizationOutcome.Metrics,SelectedIndex=0};
+        AddText("Antes");content.Children.Add(beforePicker);AddText("Después");content.Children.Add(afterPicker);
+        AddText("Cambio realizado");content.Children.Add(actionPicker);AddText("Recurso evaluado");content.Children.Add(metricPicker);
+        var comparable=new CheckBox{Content="Confirmo una carga equivalente y un solo cambio relevante",Margin=new Thickness(0,8,0,8)};content.Children.Add(comparable);
+        AddMutationButton("Registrar resultado de optimización",()=>{
+            if(beforePicker.SelectedItem is not PerformanceReading before||afterPicker.SelectedItem is not PerformanceReading after||actionPicker.SelectedItem is not string action||metricPicker.SelectedItem is not string metric){status.Text="Completa la comparación.";return;}
+            var current=PerformanceReview.History();
+            // Records contain arrays; use persisted time identity.
+            var index=Array.FindIndex(current,x=>x.Date==after.Date);
+            if(index<0||index+1>=current.Length||current[index+1].Date!=before.Date)throw new InvalidOperationException("Las capturas ya no son consecutivas; actualiza.");
+            var row=OptimizationOutcome.Evaluate(action,metric,current[index+1],current[index],comparable.IsChecked==true);
+            OptimizationOutcome.Save(row);status.Text=row.Verdict+" · "+OptimizationOutcome.Advice(action,metric,OptimizationOutcome.History());Render();
+        });
+        var outcomes=OptimizationOutcome.History();
+        content.Children.Add(MakeGrid(outcomes.Take(20).ToArray(),[("Fecha","Date"),("Cambio","Action"),("Recurso","Metric"),("Variación pp","Change"),("Evaluación","Verdict")]));
+        foreach(var group in outcomes.GroupBy(x=>(x.Action,x.Metric)).Take(5))AddText(group.Key.Action+" / "+group.Key.Metric+": "+OptimizationOutcome.Advice(group.Key.Action,group.Key.Metric,outcomes));
     }
     private void StartupWorkspace()
     {
@@ -287,7 +309,7 @@ public sealed partial class MainWindow
             });
         });
         AddText("Temporales residuales recuperables",19,true);
-        AddText("Solo archivos .tmp antiguos y directos en AppData local, con evidencia previa. No se garantiza propiedad exclusiva. Se conserva copia verificada en otra unidad; no se elimina ninguna carpeta completa.");
+        AddText("Solo archivos .tmp/.temp antiguos en AppData local de nombre exacto o su subcarpeta directa Temp, con identidad, fecha y SHA-256 registrados antes de desinstalar. No se garantiza propiedad exclusiva. Se conserva copia verificada en otra unidad; no se elimina ninguna carpeta completa.");
         var recoverableGrid=MakeGrid(Array.Empty<ReviewFile>(),[("Archivo","Path"),("MB","SizeMB"),("Modificado","ModifiedUtc")]);
         content.Children.Add(recoverableGrid);
         UninstallReviewRecord? scannedRecord=null;
@@ -297,7 +319,7 @@ public sealed partial class MainWindow
             scannedRecord=null;recoverableGrid.ItemsSource=Array.Empty<ReviewFile>();
             await RunDiagnostic("Revisando temporales residuales...",async token=>{
                 recoverableGrid.ItemsSource=await Task.Run(()=>ResidueRecovery.Scan(row.Record,token),token);scannedRecord=row.Record;
-                status.Text="Revisión limitada; selecciona únicamente un temporal que ya no necesites.";
+                status.Text="Solo candidatos idénticos a la captura previa; selecciona un temporal que ya no necesites. Revisión limitada, no demuestra exclusividad.";
             },deferDuringGaming:true);
         });
         AddAsyncButton("Retirar temporal con copia recuperable",async()=>{

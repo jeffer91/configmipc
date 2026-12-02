@@ -1,12 +1,12 @@
 using System.IO;
 using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
-internal sealed record ResidueBaseline(Guid Id,DateTimeOffset Date,ResidueCandidate[] Candidates);
+internal sealed record ResidueBaseline(Guid Id,DateTimeOffset Date,ResidueCandidate[] Candidates,ReviewFile[]? Temporaries=null);
 internal static class ResidueEvidence
 {
     private const string Key="residue-baselines";
     internal static ResidueBaseline[] History()=>LocalDatabase.Default.Read<ResidueBaseline[]>(Key)??[];
-    internal static void Save(Guid id,ResidueCandidate[] candidates)=>LocalDatabase.Default.Write(Key,History().Where(x=>x.Id!=id).Prepend(new ResidueBaseline(id,DateTimeOffset.Now,candidates.Take(200).ToArray())).Take(100).ToArray());
+    internal static void Save(Guid id,ResidueCandidate[] candidates,ReviewFile[]? temporaries=null)=>LocalDatabase.Default.Write(Key,History().Where(x=>x.Id!=id).Prepend(new ResidueBaseline(id,DateTimeOffset.Now,candidates.Take(200).ToArray(),temporaries?.Take(100).ToArray())).Take(100).ToArray());
     internal static bool Same(ResidueCandidate a,ResidueCandidate b)=>a.Kind==b.Kind&&string.Equals(a.Location,b.Location,StringComparison.OrdinalIgnoreCase);
     internal static bool Overlaps(string a,string b)
     {

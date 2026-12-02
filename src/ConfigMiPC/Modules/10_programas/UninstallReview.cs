@@ -13,9 +13,10 @@ internal static class UninstallReview
         if(current is null||current!=selected)throw new InvalidOperationException("El inventario cambió. Actualiza antes de continuar.");
         var record=new UninstallReviewRecord(Guid.NewGuid(),DateTimeOffset.Now,current,"Pendiente de desinstalación oficial");
         var baseline=ResidueReview.Scan(current,token);
+        var temporaries=ResidueRecovery.CaptureBefore(current,baseline,token);
         token.ThrowIfCancellationRequested();
         if(!GuardianInventory.Read(token).Contains(current))throw new IOException("El inventario cambió durante la captura previa.");
-        ResidueEvidence.Save(record.Id,baseline);Save(record);
+        ResidueEvidence.Save(record.Id,baseline,temporaries);Save(record);
         // Windows owns the uninstaller selection and confirmation. Never execute registry command strings.
         using var process=Process.Start(new ProcessStartInfo("ms-settings:appsfeatures"){UseShellExecute=true});
         return record;
