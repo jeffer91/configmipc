@@ -62,6 +62,15 @@ internal static class ProgramService
         catch(OperationCanceledException){try{if(!p.HasExited)p.Kill(entireProcessTree:true);}catch{}if(!token.IsCancellationRequested)throw new TimeoutException("WinGet superó 90 segundos.");throw;}
         return $"Código: {p.ExitCode}\n"+await stdout+"\n"+await stderr;
     }
+    internal enum Presence{Installed,Missing,Unknown}
+    internal static Presence InterpretList(string output,string id)
+    {
+        ValidateId(id);
+        if(output.StartsWith("Código: -1978335212\n",StringComparison.Ordinal))return Presence.Missing;
+        if(output.StartsWith("Código: 0\n",StringComparison.Ordinal)&&Regex.IsMatch(output,@"(?im)^.+\s"+Regex.Escape(id)+@"\s+\S+"))return Presence.Installed;
+        return Presence.Unknown;
+    }
+    internal static async Task<Presence> Detect(string id,CancellationToken token)=>InterpretList(await ListExact(id,token),id);
     internal static string ProposedFolder(string id)
     {
         ValidateId(id);

@@ -8,7 +8,9 @@ public sealed partial class MainWindow
 {
     private void ProgramsView()
     {
-        AddText("Catálogo inicial y búsqueda de otros paquetes en WinGet. Revisa el editor, la fuente y los términos de cada instalador.");
+        AddText("Selecciona los programas necesarios. Se omiten los instalados que WinGet pueda verificar.");
+        AddProgramInstaller();
+        AddText("Herramientas avanzadas de programas",19,true);
         var grid=MakeGrid(ProgramService.Catalog,[("Programa","Name"),("ID","Id"),("Método","Method")]);grid.SelectionMode=DataGridSelectionMode.Extended;content.Children.Add(grid);
         AddButton("Abrir sitio oficial del programa seleccionado",()=>{if(grid.SelectedItem is ProgramEntry entry)ProgramService.OpenOfficial(entry);});
         var input=RuleInput("Nombre a buscar o ID exacto");

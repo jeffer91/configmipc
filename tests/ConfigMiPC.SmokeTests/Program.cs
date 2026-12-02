@@ -12,6 +12,9 @@ Console.WriteLine("Diagnóstico nativo: "+nativeWatch.ElapsedMilliseconds+" ms")
 Assert(ModuleCatalog.All.Select(x=>x.Id).SequenceEqual(Enumerable.Range(1,24)),"24 módulos consecutivos");
 Assert(AuditService.Classify(".MP4").Category=="Videos","Clasificación de video");
 Assert(!AuditService.Classify(".exe").Assessment.StartsWith("Revisar posible traslado"),"Ejecutable fuera del migrador");
+Assert(ProgramService.InterpretList("Código: -1978335212\nNo packages found","Git.Git")==ProgramService.Presence.Missing,"Ausencia explícita WinGet");
+Assert(ProgramService.InterpretList("Código: 0\nGit Git.Git 2.50 winget","Git.Git")==ProgramService.Presence.Installed,"Coincidencia exacta instalada");
+Assert(ProgramService.InterpretList("Código: 1\nError","Git.Git")==ProgramService.Presence.Unknown,"Error no equivale a ausencia");
 Assert(ProgramService.ValidateId("Git.Git")=="Git.Git","ID válido");
 Reject(()=>ProgramService.ValidateId("--override"),"ID no permite opciones");
 Assert(RuleStore.Under(@"C:\Users\Test\Documents\a.pdf",@"C:\Users\Test\Documents"),"Subcarpeta reconocida");
