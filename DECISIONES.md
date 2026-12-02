@@ -115,3 +115,6 @@ Auditoría de 18 decisiones en AUDITORIA-INTEGRACION.md, validación y README ac
 
 ### Perfeccionamiento 1 — Guardian
 Inicio mediante tarea autorizada si StartWithWindows, comprobación de argumento exacto; inicio directo solo sin esa preferencia. Telemetría por sesión: promedio CPU normalizado, muestras y pico RAM muestreado. Cadencia 15 s normal/30 s gaming, suspende watchers y contador de disco en quiet para reducir actividad; declara hueco de observación y reanuda al salir. Notificación de juego respeta preferencia y OBS; avisos ordinarios revalidan actividad. No prueba consumo físico, no mide promedio separado por modo, recuperación real y cobertura de archivos durante pausa pendientes. Solo main.
+
+### Perfeccionamiento 2 — activación conjunta Gaming
+Una confirmación por sesión incluye juego exacto, energía, prioridad, restauración y cierres normales de candidatos seleccionados (máximo 20). Preferencias conservadoras, lista sin marcar, comprobación de identidad y estado antes de ejecutar. Si falla ajuste de energía/prioridad no se solicitan cierres; el registro de recuperación se conserva. Guardian activo requerido para recuperación automática. No se fuerza cierre ni se reabre apps; no se mide FPS ni se ejecutan ajustes sin consentimiento. CI anterior de integración aprobado; perfeccionamiento 1 pendiente de confirmación al revisar. Solo main.

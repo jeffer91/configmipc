@@ -58,12 +58,8 @@ public sealed partial class MainWindow
         AddText(GamingSession.Active()?"Sesión autorizada activa.":"Sin sesión Gaming autorizada.");
         var gameGrid=MakeGrid(games,[("Juego","Name"),("Proceso","Id")]);
         content.Children.Add(gameGrid);
-        AddMutationButton("Autorizar sesión Gaming",()=>{
-            if(gameGrid.SelectedItem is not GameIdentity game){status.Text="Selecciona un juego activo.";return;}
-            if(System.Windows.MessageBox.Show(this,"¿Autorizar esta sesión? Por ahora solo se mantienen aplazados los análisis de Guardian; no se cierran aplicaciones ni se cambia energía.","Gaming",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-            GamingSession.Authorize(game);Render();status.Text="Sesión autorizada.";
-        });
-        AddText("La autorización corresponde al proceso actual y caduca cuando termina. No autoriza cambios adicionales.");
+        if(games.Length==1)gameGrid.SelectedIndex=0;
+        AddText("Selecciona el juego y los ajustes. La autorización es válida únicamente para esta sesión.");
         var gamingEnergy=new CheckBox{Content="Usar plan Alto rendimiento existente"};
         var gamingPriority=new CheckBox{Content="Elevar prioridad normal del juego a superior a normal"};
         var gamingAutoRestore=new CheckBox{Content="Autorizar restauración automática al finalizar los juegos (requiere Guardian)",IsChecked=true};
@@ -85,12 +81,35 @@ public sealed partial class MainWindow
             status.Text="Preferencias guardadas. No se aplicaron ajustes.";
         });
         AddText(GamingTuning.Pending() is null?"Sin ajustes Gaming pendientes de restaurar.":"Hay ajustes Gaming pendientes de restaurar.");
-        AddAsyncButton("Aplicar ajustes Gaming autorizados",async()=>{
-            if(!GamingSession.Active()||GamingSession.Current() is not { } session||profileGame.SelectedItem is not string selectedGame||GamingPreferences.Canonical(session.Game.Name)!=selectedGame){status.Text="Selecciona el perfil del juego autorizado activo.";return;}
-            if(System.Windows.MessageBox.Show(this,"¿Aplicar los ajustes seleccionados? Se conservará el estado original. Si seleccionaste restauración automática, autorizas también esa recuperación.","Gaming",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-            bool energy=gamingEnergy.IsChecked==true,priority=gamingPriority.IsChecked==true;
-            await RunDiagnostic("Aplicando ajustes Gaming...",async token=>{await GamingTuning.Apply(energy,priority,token,gamingAutoRestore.IsChecked==true);status.Text="Ajustes revisados. Restauración disponible.";});
+        gameGrid.SelectionChanged+=(_,_)=>{
+            if(gameGrid.SelectedItem is GameIdentity selected)profileGame.SelectedItem=GamingPreferences.Canonical(selected.Name);
+        };
+        if(gameGrid.SelectedItem is GameIdentity initial)profileGame.SelectedItem=GamingPreferences.Canonical(initial.Name);
+        var activationOutput=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,AcceptsReturn=true,MinHeight=55};
+        AddAsyncButton("Activar Gaming con una sola autorización",async()=>{
+            if(gameGrid.SelectedItem is not GameIdentity game){status.Text="Selecciona un juego activo.";return;}
+            if(profileGame.SelectedItem is not string selectedGame||GamingPreferences.Canonical(game.Name)!=selectedGame){status.Text="Selecciona el perfil correspondiente.";return;}
+            var preference=new GamingPreference(selectedGame,gamingEnergy.IsChecked==true,gamingPriority.IsChecked==true,gamingAutoRestore.IsChecked==true);
+            var dialog=new Window{Owner=this,Title="Autorizar sesión Gaming",Width=560,Height=470,WindowStartupLocation=WindowStartupLocation.CenterOwner};
+            var panel=new StackPanel{Margin=new Thickness(16)};
+            panel.Children.Add(new TextBlock{Text=$"Juego: {game.Name}\nPlan alto rendimiento: {(preference.Energy?"Sí":"No")}\nPrioridad superior a normal: {(preference.Priority?"Sí":"No")}\nRestauración: {(preference.AutoRestore?"Automática, con Guardian":"Manual")}\nSelecciona solo aplicaciones que puedas cerrar. Guarda primero tus documentos. No se forzará ningún cierre.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,12)});
+            var picks=GamingApplications.Read().Take(20).Select(a=>(App:a,Box:new CheckBox{Content=$"{a.Name} · {a.MemoryMB} MB · PID {a.Id}",Margin=new Thickness(0,4,0,4)})).ToArray();
+            foreach(var pick in picks)panel.Children.Add(pick.Box);
+            if(picks.Length==0)panel.Children.Add(new TextBlock{Text="Sin aplicaciones secundarias candidatas."});
+            var accept=new Button{Content="Autorizar y activar",Margin=new Thickness(0,12,0,4)};
+            accept.Click+=(_,_)=>dialog.DialogResult=true;panel.Children.Add(accept);
+            var cancel=new Button{Content="Cancelar",IsCancel=true};panel.Children.Add(cancel);
+            dialog.Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+            if(dialog.ShowDialog()!=true)return;
+            var apps=picks.Where(x=>x.Box.IsChecked==true).Select(x=>x.App).ToArray();
+            activationOutput.Text="Activación en curso...";
+            await RunDiagnostic("Activando Gaming...",async token=>{
+                try{activationOutput.Text=await GamingActivation.Activate(game,preference,apps,token);}
+                catch(Exception ex){activationOutput.Text="Activación no completada: "+ex.Message+"\nRevisa si hay ajustes pendientes de restauración.";throw;}
+            });
+            if(activationOutput.Text=="Activación en curso...")activationOutput.Text="No se inició la activación; revisa el estado.";
         });
+        content.Children.Add(activationOutput);
         AddAsyncButton("Restaurar ajustes Gaming",async()=>{
             if(System.Windows.MessageBox.Show(this,"¿Restaurar los ajustes Gaming registrados?","Gaming",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             await RunDiagnostic("Restaurando ajustes Gaming...",async token=>{await GamingTuning.Restore(token);status.Text="Restauración revisada.";});
