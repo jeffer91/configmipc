@@ -53,7 +53,8 @@ public sealed partial class MainWindow
         content.Children.Add(performanceOutput);
         AddAsyncButton("Analizar rendimiento y guardar captura",async()=>await RunDiagnostic("Midiendo CPU, RAM y disco...",async token=>{
             var reading=await Task.Run(()=>PerformanceReview.Capture(token),token);
-            performanceOutput.Text=string.Join(Environment.NewLine,reading.Findings.Concat(new[]{"Mayor memoria residente (no prueba de causalidad):"}).Concat(reading.Processes));
+            var previous=PerformanceReview.History().Skip(1).FirstOrDefault();
+            performanceOutput.Text=string.Join(Environment.NewLine,reading.Findings.Concat(new[]{"Mayor memoria residente (no prueba de causalidad):"}).Concat(reading.Processes))+(previous is null?"":Environment.NewLine+Environment.NewLine+"Comparación con captura anterior:"+Environment.NewLine+PerformanceReview.Compare(previous,reading));
         }));
         AddText("Historial de capturas: compara solo cargas de trabajo equivalentes.");
         content.Children.Add(MakeGrid(PerformanceReview.History(),[("Fecha","Date"),("CPU %","Cpu"),("RAM %","Memory"),("Disco C/D %","Disk")]));

@@ -36,5 +36,10 @@ internal static class PerformanceReview
         LocalDatabase.Default.Write("performance-review",History().Prepend(reading).Take(60).ToArray());
         return reading;
     }
+    internal static string Compare(PerformanceReading before,PerformanceReading after)
+    {
+        string Delta(string label,double? a,double? b)=>a is double x&&b is double y?$"{label}: {x:N1}% a {y:N1}% ({y-x:+0.0;-0.0;0.0} puntos porcentuales)":label+": datos incompletos";
+        return string.Join(Environment.NewLine,Delta("CPU",before.Cpu,after.Cpu),Delta("RAM",before.Memory,after.Memory),Delta("Disco C/D",before.Disk,after.Disk),"Variación observada; no demuestra causalidad. Compara cargas equivalentes.");
+    }
     private static double? Mean(List<double> values)=>values.Count==3?values.Average():null;
 }

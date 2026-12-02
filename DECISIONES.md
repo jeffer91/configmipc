@@ -64,3 +64,6 @@ Se reutiliza la cola existente de WinGet/Store, con selección limitada a filas 
 
 ### Bloque 2 — diagnóstico rápido
 Captura manual nativa de tres muestras de CPU, RAM y máximo de actividad de C/D; alerta preliminar si las tres superan 85%, lista de ocho procesos por memoria residente, historial de 60 capturas. No atribuye causalidad ni modifica procesos. Comparación manual bajo cargas equivalentes; GPU, temperatura y aprendizaje de resultados pendientes. Validación pendiente.
+
+### Bloque 2 — consolidación inicial
+Las nueve compilaciones del bloque finalizaron correctamente en GitHub Actions (hasta 90b00e3). Se añade comparación de capturas consecutivas en puntos porcentuales, sin atribución causal, y aplazamiento de actualizaciones si la actividad de disco medida alcanza 80%. Si el contador no está disponible, siguen aplicándose las otras comprobaciones. Pendientes: pruebas funcionales en el PC, aprendizaje de resultados, GPU/temperaturas, revisión diaria de actualizaciones, atribución y retiro de residuos no vacíos, impacto de inicio. No se considera cierre integral.

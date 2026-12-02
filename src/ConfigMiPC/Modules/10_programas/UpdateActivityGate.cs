@@ -15,6 +15,9 @@ internal static class UpdateActivityGate
         var memory=PerformanceService.MemoryLoad();
         if(cpu is null||memory is null)return "Carga del equipo sin confirmar.";
         if(cpu>=75||memory>=85)return "Carga elevada de CPU o memoria.";
+        using var disk=new DiskActivityProbe();
+        await Task.Delay(500,token);
+        if(disk.Sample() is double activity&&activity>=80)return "Actividad elevada de disco.";
         return null;
     }
 }
