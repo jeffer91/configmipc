@@ -67,3 +67,6 @@ Captura manual nativa de tres muestras de CPU, RAM y máximo de actividad de C/D
 
 ### Bloque 2 — consolidación inicial
 Las nueve compilaciones del bloque finalizaron correctamente en GitHub Actions (hasta 90b00e3). Se añade comparación de capturas consecutivas en puntos porcentuales, sin atribución causal, y aplazamiento de actualizaciones si la actividad de disco medida alcanza 80%. Si el contador no está disponible, siguen aplicándose las otras comprobaciones. Pendientes: pruebas funcionales en el PC, aprendizaje de resultados, GPU/temperaturas, revisión diaria de actualizaciones, atribución y retiro de residuos no vacíos, impacto de inicio. No se considera cierre integral.
+
+### Bloque 2 — aprendizaje explícito e historial
+Valoraciones locales por categoría y elemento (útil, no útil, reevaluar), máximo 1000. Primera integración: modificaciones de inicio, consejo visible y restauración existente con autorización. Historial central incorpora estado de inicio, retiro de carpetas y valoraciones. No infiere causalidad, no aplica cambios automáticamente ni generaliza valoraciones a otras optimizaciones. Compilación anterior aprobada; esta pendiente.

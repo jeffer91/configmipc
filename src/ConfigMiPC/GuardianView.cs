@@ -67,9 +67,18 @@ public sealed partial class MainWindow
             if(System.Windows.MessageBox.Show(this,$"¿Quitar {entry.Name} del inicio automático de tu cuenta? Comprueba que no sea indispensable. Se guardará una copia para restaurarlo.","Inicio automático",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             StartupReview.Disable(entry);Render();
         });
-        var backupRows=StartupReview.History().Select(b=>new {Backup=b,b.Entry.Name,b.Date,b.State}).ToArray();
-        var backupGrid=MakeGrid(backupRows,[("Programa","Name"),("Fecha","Date"),("Estado","State")]);
+        var backupRows=StartupReview.History().Select(b=>new {Backup=b,b.Entry.Name,b.Date,b.State,Advice=OptimizationFeedback.Advice("Inicio",b.Entry.Name)}).ToArray();
+        var backupGrid=MakeGrid(backupRows,[("Programa","Name"),("Fecha","Date"),("Estado","State"),("Aprendizaje","Advice")]);
         content.Children.Add(backupGrid);
+        void RateStartup(string verdict)
+        {
+            var row=backupRows.FirstOrDefault(x=>ReferenceEquals(x,backupGrid.SelectedItem));
+            if(row is null){status.Text="Selecciona una modificación de inicio.";return;}
+            OptimizationFeedback.Set("Inicio",row.Name,verdict);Render();
+        }
+        AddButton("La optimización fue útil",()=>RateStartup("Útil"));
+        AddButton("La optimización no fue útil",()=>RateStartup("No útil"));
+        AddButton("Reevaluar optimización",()=>RateStartup("Reevaluar"));
         AddMutationButton("Restaurar inicio seleccionado",()=>{
             var row=backupRows.FirstOrDefault(x=>ReferenceEquals(x,backupGrid.SelectedItem));
             if(row is null){status.Text="Selecciona una copia.";return;}
