@@ -13,12 +13,12 @@ public sealed partial class MainWindow : Window
     private readonly TextBlock status = new() { Margin = new Thickness(12, 8, 12, 8), TextWrapping = TextWrapping.Wrap };
     public MainWindow()
     {
-        Title = "ConfigMiPC 1.0 RC8 · Desarrollo";
+        Title = "ConfigMiPC 1.0 RC9 · Desarrollo";
         Width = 1140; Height = 760; MinWidth = 850; MinHeight = 500;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Brush("#F3F6FA"); FontFamily = new FontFamily("Segoe UI"); FontSize = 14;
         var root = new DockPanel();
-        var header = new TextBlock { Text = "ConfigMiPC  |  Windows 11   ·   1.0 RC8 preliminar", FontSize = 23, FontWeight = FontWeights.Bold, Padding = new Thickness(20), Background = Brushes.White };
+        var header = new TextBlock { Text = "ConfigMiPC  |  Windows 11   ·   1.0 RC9 preliminar", FontSize = 23, FontWeight = FontWeights.Bold, Padding = new Thickness(20), Background = Brushes.White };
         DockPanel.SetDock(header, Dock.Top); root.Children.Add(header);
         status.Text = "Modo asistido: los traslados requieren autorización explícita.";
         var footer=new StackPanel();footer.Children.Add(operationProgress);footer.Children.Add(operationTime);cancelProgress.Click+=(_,_)=>{CancelDiagnostic();status.Text="Cancelación solicitada; espera a que termine la operación actual.";};footer.Children.Add(cancelProgress);footer.Children.Add(status);
@@ -99,8 +99,9 @@ public sealed partial class MainWindow : Window
     }
     private void Dashboard()
     {
-        AddText("Estado actual de las unidades", 19, true);
         var volumes = VolumeService.Read();
+        GuidedSteps(volumes);
+        AddText("Estado actual de las unidades", 19, true);
         if (volumes.Count == 0) AddText("No hay unidades locales accesibles.");
         foreach (var v in volumes)
         {
@@ -110,7 +111,6 @@ public sealed partial class MainWindow : Window
             AddText($"{v.UsedPercent:N1}% ocupado" + (v.IsSystem && v.FreeGB < 30 ? " · Precaución: menos de 30 GB libres." : ""));
         }
         AddGuardianSummary();
-        GuidedSteps(volumes);
         AddText("Versión candidata: prueba con archivos de ejemplo antes de usar operaciones de retiro.");
         AddText("Consulta Hardware y Auditoría para investigar el almacenamiento.");
         AddButton("Actualizar diagnóstico", Render);

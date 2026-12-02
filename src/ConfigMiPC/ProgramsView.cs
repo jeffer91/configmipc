@@ -127,6 +127,14 @@ public sealed partial class MainWindow
     }
     private void CacheView()
     {
+        AddAsyncButton("Configurar todas las cachés compatibles pendientes",async()=>{
+            if(System.Windows.MessageBox.Show(this,"¿Configurar npm y pip en la unidad preferida? No se borran cachés anteriores.","Confirmar",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            await RunDiagnostic("Configurando cachés...",async token=>{
+                var progress=new Progress<(int Done,int Total,string Stage)>(p=>{if(!token.IsCancellationRequested)ReportProgress(p.Done,p.Total,p.Stage);});
+                var results=await Task.Run(()=>CacheService.ConfigureAll(token,progress),token);
+                AddText(string.Join("\n",results));
+            });
+        });
         var cacheGrid=MakeGrid(Array.Empty<CacheSample>(),[("Aplicación","Application"),("Ruta","Path"),("MB lógicos","MB"),("Archivos","Files"),("Parcial","Partial")]);content.Children.Add(cacheGrid);
         AddAsyncButton("Medir cachés conocidas (solo lectura)",async()=>await RunDiagnostic("Midiendo cachés...",async token=>cacheGrid.ItemsSource=await Task.Run(()=>CacheInventory.Read(token),token)));
         AddText("La medición cubre rutas conocidas, no todas las aplicaciones ni perfiles. No borra ni mueve datos.");

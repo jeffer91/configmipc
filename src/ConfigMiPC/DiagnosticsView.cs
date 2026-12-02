@@ -33,6 +33,7 @@ public sealed partial class MainWindow
             });
             output.Text = await Task.Run(()=>NativeHardware.Read(token,progress),token);
             hardwareReviewed=true;
+            LocalDatabase.Default.Write("hardware-review",new HardwareReview(DateTimeOffset.Now,Environment.MachineName,Environment.OSVersion.Version.Build));
         }));
         AddAsyncButton("Consultar detalles adicionales (opcional)",async()=>await RunDiagnostic("Consultando proveedores de Windows...",async token=>{
             var progress=new Progress<HardwareService.ProgressInfo>(p=>{

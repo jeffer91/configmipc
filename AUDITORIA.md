@@ -71,3 +71,6 @@ Prueba física: estructura D creada correctamente. Se reportó bloqueo de Descar
 
 ## RC7: segunda prueba física
 RC6 registró timeout en las seis primeras consultas tras 149 segundos. Se incorpora consulta rápida sin PowerShell/WMI mediante registro y API de Windows, memoria física, adaptadores de pantalla, unidades lógicas y batería. Consultas avanzadas opcionales con límite de 10 segundos y corte tras dos timeouts consecutivos. Prueba CI ejecuta diagnóstico nativo real con límite de 15 segundos. Se reduce intervalo de comprobación de actualización a dos minutos en RC7. No se altera el mecanismo de redirección ni se modifican datos del usuario. Pendiente prueba física del diagnóstico y actualización RC6 a RC7.
+
+## RC9
+Selector explícito de paquetes WinGet, selección de todos/pendientes, comprobación previa y posterior, cola interactiva con parada segura, persistencia de resultados y alta de IDs revisados. Web y juegos separados. Resumen compacto con verificación de rutas vigente hasta siete días, registro de consulta de hardware y configuración conjunta de cachés npm/pip. El actualizador comprueba SHA-256 del ejecutable principal después del reemplazo y rechaza nombres temporales. Pendiente validar físicamente instalación y actualización. No se certifica la ubicación de todos los componentes de terceros ni se eliminan respaldos automáticamente.

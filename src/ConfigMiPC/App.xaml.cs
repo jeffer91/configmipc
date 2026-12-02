@@ -17,6 +17,11 @@ public partial class App : System.Windows.Application
             catch(Exception ex){System.Windows.MessageBox.Show("No se completó la actualización. Conserva o vuelve a abrir el ejecutable anterior.\n"+ex.Message,"ConfigMiPC");Shutdown(1);}
             return;
         }
+        if(!e.Args.Contains("--verify-ui",StringComparer.Ordinal)&&!string.Equals(System.IO.Path.GetFileName(Environment.ProcessPath),"ConfigMiPC.exe",StringComparison.OrdinalIgnoreCase))
+        {
+            System.Windows.MessageBox.Show("Este es un ejecutable temporal o renombrado. Abre ConfigMiPC.exe o Abrir-ConfigMiPC.cmd en la carpeta principal. No se ha modificado ningún archivo.","ConfigMiPC");
+            Shutdown(1);return;
+        }
         if (e.Args.Contains("--guardian", StringComparer.Ordinal))
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -37,6 +42,7 @@ public partial class App : System.Windows.Application
         }
         MainWindow = new MainWindow();
         MainWindow.Show();
+        if(e.Args.Contains("--updated",StringComparer.Ordinal))System.Windows.MessageBox.Show(MainWindow,"Actualización instalada. Se abrió el ejecutable principal.","ConfigMiPC");
     }
     protected override void OnExit(ExitEventArgs e)
     {

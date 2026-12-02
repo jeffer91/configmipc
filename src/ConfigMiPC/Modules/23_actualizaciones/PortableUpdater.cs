@@ -27,7 +27,7 @@ internal static class PortableUpdater
     private static void ValidateTarget(string target)
     {
         BackupService.LocalPath(target);
-        if(!string.Equals(Path.GetFileName(target),"ConfigMiPC.exe",StringComparison.OrdinalIgnoreCase))throw new IOException("Destino de actualización inválido.");
+        if(!string.Equals(Path.GetFileName(target),"ConfigMiPC.exe",StringComparison.OrdinalIgnoreCase))throw new IOException("Destino de actualización inválido: "+target+". Abre el ConfigMiPC.exe principal, no un archivo temporal.");
         var dir=Path.GetDirectoryName(target)!;
         PreferredPaths.CheckDirectory(dir);
         if(File.Exists(Path.Combine(dir,"install.json")))throw new IOException("Instalación administrada por Git: usa Iniciar.cmd para actualizar.");
@@ -129,13 +129,14 @@ internal static class PortableUpdater
                 File.Copy(exe,temporary,false);
                 using(var check=File.OpenRead(temporary)){if(!string.Equals(CleanupService.Hash(check,CancellationToken.None),args[3],StringComparison.OrdinalIgnoreCase))throw new IOException("Copia de actualización no válida.");}
                 File.Replace(temporary,target,backup,true);replaced=true;
+                using(var canonical=File.OpenRead(target)){if(!string.Equals(CleanupService.Hash(canonical,CancellationToken.None),args[3],StringComparison.OrdinalIgnoreCase))throw new IOException("El ejecutable principal no coincide con la actualización.");}
                 // The accompanying manifest is informational for manual verification.
                 // Replace it only after the binary has been replaced, and retain the old executable.
                 var manifest=Path.Combine(dir,"SHA256.txt");
                 var freshManifest=Path.Combine(dir,"ConfigMiPC-hash-"+Guid.NewGuid().ToString("N")+".tmp");
                 try{File.WriteAllText(freshManifest,args[3]+"  ConfigMiPC.exe"+Environment.NewLine);File.Move(freshManifest,manifest,true);}catch(IOException){}catch(UnauthorizedAccessException){}
             }
-            using var launched=Process.Start(new ProcessStartInfo(target){UseShellExecute=false,WorkingDirectory=dir})??throw new IOException("No se inició la nueva versión.");
+            using var launched=Process.Start(new ProcessStartInfo(target){UseShellExecute=false,WorkingDirectory=dir,Arguments="--updated"})??throw new IOException("No se inició la nueva versión.");
             if(launched.WaitForExit(3000)&&launched.ExitCode!=0)throw new IOException("La nueva versión terminó con error.");
             // Keep the prior executable and staged verified package. Never delete personal files.
         }
