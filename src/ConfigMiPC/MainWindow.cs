@@ -97,24 +97,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex) { renderError=ex.Message; AddText("No se pudo leer el estado: " + ex.Message); }
     }
-    private void Dashboard()
-    {
-        var volumes = VolumeService.Read();
-        GuidedSteps(volumes);
-        AddText("Estado actual de las unidades", 19, true);
-        if (volumes.Count == 0) AddText("No hay unidades locales accesibles.");
-        foreach (var v in volumes)
-        {
-            AddText($"{v.Root} {v.Label} · {v.FreeGB:N2} GB libres de {v.TotalGB:N2} GB" + (v.IsSystem ? " · Sistema" : ""), 16, true);
-            content.Children.Add(new ProgressBar { Minimum = 0, Maximum = 100, Value = v.UsedPercent, Height = 12, Margin = new Thickness(0,0,0,8),
-                Foreground = v.IsSystem && v.FreeGB < 30 ? Brushes.IndianRed : Brush("#2563EB") });
-            AddText($"{v.UsedPercent:N1}% ocupado" + (v.IsSystem && v.FreeGB < 30 ? " · Precaución: menos de 30 GB libres." : ""));
-        }
-        AddGuardianSummary();
-        AddText("Versión candidata: prueba con archivos de ejemplo antes de usar operaciones de retiro.");
-        AddText("Consulta Hardware y Auditoría para investigar el almacenamiento.");
-        AddButton("Actualizar diagnóstico", Render);
-    }
+    private void Dashboard()=>OverviewDashboard();
     private void Storage()
     {
         var grid = new DataGrid { ItemsSource = VolumeService.Read(), IsReadOnly = true, AutoGenerateColumns = false, CanUserAddRows = false, HeadersVisibility = DataGridHeadersVisibility.Column };

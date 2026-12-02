@@ -97,3 +97,6 @@ Consentimiento explícito incluido al aplicar ajustes; registro persistente Auto
 
 ### Bloque 3 — perfiles por videojuego
 Preferencias locales independientes FC26 (incluye Trial) y PokeMMO: energía, prioridad y restauración. Valores iniciales conservadores, selección del perfil de sesión activa, guardado explícito sin aplicar cambios y confirmación separada para aplicar. No hay requisitos de hardware verificados ni perfiles de cierre automático. CI etapas 4 y 5 aprobado. Desarrollo solo main.
+
+### Bloque 3 — panel principal
+Inicio con tarjetas de almacenamiento, Guardian, rendimiento y Gaming; datos reales disponibles, fecha de captura histórica, avisos recientes y accesos directos. Sin puntuación inventada ni muestreo CPU continuo. Configuración inicial conservada en sección plegable. Textos de tarjetas seleccionables. Rediseño global y pruebas visuales pendientes. Solo main.

@@ -1,0 +1,69 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using ConfigMiPC.Core;
+using ConfigMiPC.Modules;
+namespace ConfigMiPC;
+public sealed partial class MainWindow
+{
+    private StackPanel OverviewCard(Panel parent,string heading)
+    {
+        var panel=new StackPanel();
+        panel.Children.Add(new TextBlock{Text=heading,FontSize=16,FontWeight=FontWeights.SemiBold,Foreground=Brush("#172033"),Margin=new Thickness(0,0,0,10)});
+        parent.Children.Add(new Border{Background=Brushes.White,BorderBrush=Brush("#DCE3EC"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(10),Padding=new Thickness(16),Margin=new Thickness(0,0,10,12),Child=panel});
+        return panel;
+    }
+    private void OverviewText(Panel parent,string value,int size=14)
+    {
+        parent.Children.Add(new TextBox{Text=value,IsReadOnly=true,BorderThickness=new Thickness(0),Background=Brushes.Transparent,Foreground=Brush("#172033"),FontSize=size,TextWrapping=TextWrapping.Wrap,Padding=new Thickness(0),Margin=new Thickness(0,0,0,6)});
+    }
+    private void OverviewDashboard()
+    {
+        var volumes=VolumeService.Read();
+        var settings=GuardianStore.Settings();var state=GuardianStore.State();
+        var games=GamingSession.Detect();
+        var system=volumes.FirstOrDefault(v=>v.IsSystem);
+        var free=system is null||system.TotalBytes<=0?(double?)null:100d*system.FreeBytes/system.TotalBytes;
+        var space=free is null?"Sin medición":free<10||system!.FreeGB<10?"Crítico":free<15?"Alerta":free<20?"Precaución":free<25?"Aceptable":"Óptimo";
+        var top=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};
+        content.Children.Add(top);
+        var disk=OverviewCard(top,"Almacenamiento del sistema");
+        OverviewText(disk,space,24);
+        OverviewText(disk,system is null?"Unidad no disponible":$"{system.Root} · {system.FreeGB:N1} GB libres · {free:N1}%");
+        var guardian=OverviewCard(top,"Guardian");
+        OverviewText(guardian,!settings.Enabled?"Desactivado":!state.IsRecent?"Sin actividad reciente":settings.Paused?"Pausado":"Activo",24);
+        OverviewText(guardian,state.IsRecent?$"CPU: {state.GuardianCpuPercent?.ToString("N2")??"Sin muestra"} % · RAM: {state.GuardianWorkingSetBytes/1048576d:N1} MB":"Sin telemetría reciente");
+        var performance=OverviewCard(top,"Rendimiento");
+        var last=PerformanceReview.History().FirstOrDefault();
+        string P(double? v)=>v is double x?$"{x:N1}%":"Sin muestra";
+        OverviewText(performance,"RAM actual: "+P(PerformanceService.MemoryLoad()),20);
+        OverviewText(performance,last is null?"CPU y disco: sin diagnóstico registrado":$"Última captura {last.Date.LocalDateTime:g} · CPU {P(last.Cpu)} · Disco {P(last.Disk)}");
+        var gaming=OverviewCard(top,"Gaming");
+        OverviewText(gaming,games.Length==0?"Sin juego detectado":string.Join(", ",games.Select(g=>g.Name).Distinct()),20);
+        OverviewText(gaming,GamingSession.Active()?"Sesión autorizada":"Sin sesión autorizada");
+        if(GamingTuning.Pending() is not null)OverviewText(gaming,"Ajustes pendientes de restauración");
+        var storage=OverviewCard(content,"Unidades locales");
+        foreach(var v in volumes)
+        {
+            OverviewText(storage,$"{v.Root} {v.Label} · {v.FreeGB:N1} GB libres de {v.TotalGB:N1} GB"+(v.IsSystem?" · Windows y programas":""));
+            storage.Children.Add(new ProgressBar{Minimum=0,Maximum=100,Value=v.UsedPercent,Height=8,Margin=new Thickness(0,0,0,12),Foreground=Brush("#2563EB")});
+        }
+        var alerts=OverviewCard(content,"Recomendaciones y avisos");
+        OverviewText(alerts,$"{state.Alerts.Length} avisos registrados · {state.AvailableUpdates.Length} actualizaciones en última consulta");
+        if(state.LastUpdateAttempt is not null)OverviewText(alerts,"Actualizaciones: "+state.UpdateReviewStatus+" · "+state.LastUpdateAttempt.Value.LocalDateTime.ToString("g"));
+        if(state.Alerts.Length==0)OverviewText(alerts,"No hay avisos registrados; esto no certifica la salud del equipo.");
+        foreach(var a in state.Alerts.Take(5))OverviewText(alerts,$"{a.Date.LocalDateTime:g} · {a.Kind}: {a.Message}");
+        var actions=new WrapPanel();content.Children.Add(actions);
+        foreach(var item in new[]{("Guardian y Gaming",5),("Programas",10),("Archivos",6),("Rendimiento",15)})
+        {
+            var button=new Button{Content=item.Item1,Padding=new Thickness(12,8,12,8),Margin=new Thickness(0,0,8,8)};
+            button.Click+=(_,_)=>menu.SelectedIndex=item.Item2-1;actions.Children.Add(button);
+        }
+        AddButton("Actualizar resumen",Render);
+        var setup=new Expander{Header="Configuración inicial y comprobaciones",IsExpanded=false,Margin=new Thickness(0,8,0,0)};
+        var guided=new StackPanel();int start=content.Children.Count;
+        GuidedSteps(volumes);
+        while(content.Children.Count>start){var child=content.Children[start];content.Children.RemoveAt(start);guided.Children.Add(child);}
+        setup.Content=guided;content.Children.Add(setup);
+    }
+}
