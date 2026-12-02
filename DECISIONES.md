@@ -73,3 +73,6 @@ Valoraciones locales por categoría y elemento (útil, no útil, reevaluar), má
 
 ### Bloque 2 — consulta diaria de actualizaciones
 Opción explícita desactivada por defecto: consulta WinGet de solo inventario una vez por fecha local, con CPU <50%, RAM <80%, disco <50%, sin perfil de juego/grabación ni batería baja. Presupuesto de 20 segundos, intento persistido antes de consultar, sin reintentos ese día, lista parcial de hasta 200 paquetes reconocidos y aviso agrupado. No instala; Store y detección de actividad iniciada durante la consulta pendientes. La consulta puede acceder a Internet y actualizar metadatos de fuente. Validación pendiente.
+
+### Bloque 2 — rendimiento avanzado
+Captura rápida incorpora diferencia de tiempo CPU por PID y hora de inicio, normalizada por procesadores lógicos, hasta ocho procesos observables. Consulta detallada opcional reutiliza contadores GPU de Windows y añade zonas térmicas ACPI si existen; no atribuye esas zonas a CPU/GPU ni suma motores gráficos. No añade vigilancia permanente. Las dos compilaciones anteriores aprobadas; esta pendiente.

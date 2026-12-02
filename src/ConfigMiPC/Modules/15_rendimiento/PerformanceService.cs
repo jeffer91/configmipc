@@ -60,6 +60,9 @@ Section 'GPU (motores individuales, no sumar porcentajes)' {
 Section 'Memoria GPU (bytes por adaptador)' {
   Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdapterMemory | Select-Object Name,DedicatedUsage,SharedUsage
 }
+Section 'Zonas térmicas ACPI (no equivalen necesariamente a CPU o GPU)' {
+  Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction Stop | Where-Object {$_.CurrentTemperature -gt 0} | Select-Object InstanceName,@{n='Celsius';e={[math]::Round($_.CurrentTemperature/10.0-273.15,1)}}
+}
 Section 'Batería' { Get-CimInstance Win32_Battery | Select-Object Name,EstimatedChargeRemaining,BatteryStatus }
 """,token);
     }

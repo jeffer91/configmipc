@@ -59,8 +59,12 @@ public sealed partial class MainWindow
         AddAsyncButton("Analizar rendimiento y guardar captura",async()=>await RunDiagnostic("Midiendo CPU, RAM y disco...",async token=>{
             var reading=await Task.Run(()=>PerformanceReview.Capture(token),token);
             var previous=PerformanceReview.History().Skip(1).FirstOrDefault();
-            performanceOutput.Text=string.Join(Environment.NewLine,reading.Findings.Concat(new[]{"Mayor memoria residente (no prueba de causalidad):"}).Concat(reading.Processes))+(previous is null?"":Environment.NewLine+Environment.NewLine+"Comparación con captura anterior:"+Environment.NewLine+PerformanceReview.Compare(previous,reading));
+            performanceOutput.Text=string.Join(Environment.NewLine,reading.Findings.Concat(new[]{"Mayor memoria residente (no prueba de causalidad):"}).Concat(reading.Processes).Concat(new[]{"Mayor CPU durante la captura (estimación):"}).Concat(reading.CpuProcesses??[]))+(previous is null?"":Environment.NewLine+Environment.NewLine+"Comparación con captura anterior:"+Environment.NewLine+PerformanceReview.Compare(previous,reading));
         }));
+        AddAsyncButton("Consultar GPU y sensores disponibles (detallado)",async()=>await RunDiagnostic("Consultando contadores y sensores de Windows...",async token=>{
+            performanceOutput.Text=await PerformanceService.Snapshot(token);
+        }));
+        AddText("La consulta detallada usa proveedores de Windows. Las zonas térmicas ACPI no identifican necesariamente la temperatura de CPU o GPU.");
         AddText("Historial de capturas: compara solo cargas de trabajo equivalentes.");
         content.Children.Add(MakeGrid(PerformanceReview.History(),[("Fecha","Date"),("CPU %","Cpu"),("RAM %","Memory"),("Disco C/D %","Disk")]));
         AddText("Inicio automático del usuario",19,true);

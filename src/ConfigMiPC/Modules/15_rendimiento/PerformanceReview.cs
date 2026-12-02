@@ -1,12 +1,14 @@
 using System.Diagnostics;
 using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
-internal sealed record PerformanceReading(DateTimeOffset Date,double? Cpu,double? Memory,double? Disk,string[] Findings,string[] Processes);
+internal sealed record PerformanceReading(DateTimeOffset Date,double? Cpu,double? Memory,double? Disk,string[] Findings,string[] Processes, string[]? CpuProcesses=null);
 internal static class PerformanceReview
 {
     internal static PerformanceReading[] History()=>LocalDatabase.Default.Read<PerformanceReading[]>("performance-review")??[];
     internal static async Task<PerformanceReading> Capture(CancellationToken token)
     {
+        var start=ProcessTimes();
+        var clock=Stopwatch.StartNew();
         using var disk=new DiskActivityProbe();
         var cpus=new List<double>();var memories=new List<double>();var disks=new List<double>();
         for(int i=0;i<3;i++)
@@ -16,6 +18,11 @@ internal static class PerformanceReview
             if(PerformanceService.MemoryLoad() is uint m)memories.Add(m);
             if(disk.Sample() is double d)disks.Add(d);
         }
+        var end=ProcessTimes();
+        var elapsed=clock.Elapsed.TotalSeconds;
+        var cpuProcesses=end.Where(x=>start.TryGetValue(x.Key,out var old)&&x.Value.Seconds>=old.Seconds)
+            .Select(x=>(x.Value.Name,Percent:100*(x.Value.Seconds-start[x.Key].Seconds)/Math.Max(0.001,elapsed)/Environment.ProcessorCount))
+            .OrderByDescending(x=>x.Percent).Take(8).Select(x=>$"{x.Name}: {Math.Clamp(x.Percent,0,100):N1}% CPU global aproximada").ToArray();
         var findings=new List<string>();
         void Evaluate(List<double> values,double threshold,string label,string advice)
         {
@@ -32,9 +39,18 @@ internal static class PerformanceReview
             using(p){try{processes.Add((p.ProcessName,p.WorkingSet64));}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}}
         }
         token.ThrowIfCancellationRequested();
-        var reading=new PerformanceReading(DateTimeOffset.Now,Mean(cpus),Mean(memories),Mean(disks),findings.ToArray(),processes.OrderByDescending(p=>p.Bytes).Take(8).Select(p=>$"{p.Name}: {p.Bytes/1048576d:N0} MB residentes").ToArray());
+        var reading=new PerformanceReading(DateTimeOffset.Now,Mean(cpus),Mean(memories),Mean(disks),findings.ToArray(),processes.OrderByDescending(p=>p.Bytes).Take(8).Select(p=>$"{p.Name}: {p.Bytes/1048576d:N0} MB residentes").ToArray(),cpuProcesses);
         LocalDatabase.Default.Write("performance-review",History().Prepend(reading).Take(60).ToArray());
         return reading;
+    }
+    private static Dictionary<(int Id,long Start),(string Name,double Seconds)> ProcessTimes()
+    {
+        var result=new Dictionary<(int,long),(string,double)>();
+        foreach(var p in Process.GetProcesses())
+        {
+            using(p){try{result[(p.Id,p.StartTime.ToUniversalTime().Ticks)]=(p.ProcessName,p.TotalProcessorTime.TotalSeconds);}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}catch(NotSupportedException){}}
+        }
+        return result;
     }
     internal static string Compare(PerformanceReading before,PerformanceReading after)
     {
