@@ -61,3 +61,6 @@ Inventario nativo bajo demanda de Run de la cuenta actual, copia local previa de
 
 ### Bloque 2 — actualizaciones agrupadas
 Se reutiliza la cola existente de WinGet/Store, con selección limitada a filas confirmadas como actualizables antes de la autorización. Comprobación de actividad antes de consultar la cola y antes de cada instalador: FC26, PokeMMO, OBS, batería baja, CPU >=75% o RAM >=85%, o medición no disponible. Se conserva la selección pendiente; no se interrumpe un instalador iniciado. Detección automática periódica y cobertura de otros juegos pendientes. Validación pendiente.
+
+### Bloque 2 — diagnóstico rápido
+Captura manual nativa de tres muestras de CPU, RAM y máximo de actividad de C/D; alerta preliminar si las tres superan 85%, lista de ocho procesos por memoria residente, historial de 60 capturas. No atribuye causalidad ni modifica procesos. Comparación manual bajo cargas equivalentes; GPU, temperatura y aprendizaje de resultados pendientes. Validación pendiente.

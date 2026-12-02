@@ -47,6 +47,16 @@ public sealed partial class MainWindow
         AddMutationButton("Desactivar y quitar inicio automático",()=>{GuardianStore.Disable();Render();status.Text="Desactivación solicitada.";});
         AddButton("Actualizar estado y avisos",Render);
         AddText($"Cambios pendientes en último registro: {state.PendingEvents.Length} · revisión semanal: {state.LastWeeklyReview:g} · mensual: {state.LastMonthlyReview:g}");
+        AddText("Diagnóstico rápido de rendimiento",19,true);
+        AddText("Captura bajo demanda de tres segundos. Una carga alta no demuestra por sí sola un cuello de botella.");
+        var performanceOutput=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,MinHeight=100,AcceptsReturn=true};
+        content.Children.Add(performanceOutput);
+        AddAsyncButton("Analizar rendimiento y guardar captura",async()=>await RunDiagnostic("Midiendo CPU, RAM y disco...",async token=>{
+            var reading=await Task.Run(()=>PerformanceReview.Capture(token),token);
+            performanceOutput.Text=string.Join(Environment.NewLine,reading.Findings.Concat(new[]{"Mayor memoria residente (no prueba de causalidad):"}).Concat(reading.Processes));
+        }));
+        AddText("Historial de capturas: compara solo cargas de trabajo equivalentes.");
+        content.Children.Add(MakeGrid(PerformanceReview.History(),[("Fecha","Date"),("CPU %","Cpu"),("RAM %","Memory"),("Disco C/D %","Disk")]));
         AddText("Inicio automático del usuario",19,true);
         AddText("Entradas Run de tu cuenta. Impacto no medido; revisa su función antes de deshabilitar. No se detienen procesos activos.");
         var startupGrid=MakeGrid(StartupReview.Read(),[("Programa","Name"),("Comando","Command")]);
