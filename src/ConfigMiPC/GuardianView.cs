@@ -80,6 +80,19 @@ public sealed partial class MainWindow
             if(row is null){status.Text="Selecciona un registro.";return;}
             var result=UninstallReview.Inspect(row.Record);Render();status.Text=result;
         });
+        AddAsyncButton("Buscar posibles residuos adicionales",async ()=>{
+            var row=uninstallRows.FirstOrDefault(x=>ReferenceEquals(x,uninstallGrid.SelectedItem));
+            if(row is null){status.Text="Selecciona un registro.";return;}
+            await RunDiagnostic("Revisando posibles residuos sin modificar Windows...",async token=>{
+                var candidates=await Task.Run(()=>{
+                    if(GuardianInventory.Read(token).Any(a=>a.Key==row.Record.App.Key||string.Equals(a.Name,row.Record.App.Name,StringComparison.OrdinalIgnoreCase)))
+                        throw new InvalidOperationException("El programa todavía figura en el inventario.");
+                    return ResidueReview.Scan(row.Record.App,token);
+                },token);
+                AddText("Posibles residuos: "+candidates.Length+" (no se confirma propiedad exclusiva)");
+                content.Children.Add(MakeGrid(candidates,[("Tipo","Kind"),("Ubicación","Location"),("Evidencia","Evidence")]));
+            });
+        });
         AddText("No se eliminan residuos automáticamente. La presencia de una carpeta no demuestra propiedad exclusiva.");
         AddText("Bandeja de recomendaciones (últimos 30 días; hasta 200)",19,true);
         var policy=RuleStore.Load();

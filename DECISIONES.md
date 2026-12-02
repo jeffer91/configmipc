@@ -46,3 +46,6 @@ Se utiliza DisplayIcon ejecutable como indicio exacto y único, además de la ub
 
 ### Bloque 2 — desinstalación oficial y seguimiento
 Flujo manual autorizado: registrar identidad actual del programa, abrir aplicaciones instaladas de Windows, confirmar allí la desinstalación, comprobar posteriormente el inventario y la carpeta declarada. No ejecutar cadenas de desinstalación del registro ni borrar carpetas. Detectar solapamientos con ubicaciones declaradas de otros programas; ausencia de solapamiento no prueba exclusividad. Pendientes atribución de servicios, tareas, registros, cachés y retiro verificado. Validación pendiente.
+
+### Bloque 2 — detección adicional de residuos
+Revisión bajo demanda y cancelable después de comprobar ausencia del inventario. Coincidencia exacta del nombre en AppData Local/Roaming, ProgramData y claves SOFTWARE; referencia inicial a ubicación declarada en Run/RunOnce y servicios. Hasta 200 candidatos, sin eliminación, sin recorrer contenido ni medir bytes. Coincidencias no demuestran propiedad; tareas programadas, cachés específicas y retiro verificado pendientes. Validación Windows pendiente.
