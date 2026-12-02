@@ -32,23 +32,22 @@ public sealed partial class MainWindow
         if(state.LastAudit is not null)AddText($"Última auditoría: {state.LastAudit:g}"+(state.AuditPartial?" (parcial)":""));
         if(!string.IsNullOrWhiteSpace(state.Error))AddText("Último error: "+state.Error);
         var notifications=new CheckBox { Content="Mostrar notificaciones agrupadas",IsChecked=s.Notifications,Margin=new Thickness(0,8,0,8) };
-        var startup=new CheckBox { Content="Iniciar Guardian con Windows y recuperar tras fallos",IsChecked=!s.Enabled||s.StartWithWindows,Margin=new Thickness(0,8,0,8) };
+        var startup=new CheckBox { Content="Iniciar Guardian con Windows y recuperar tras fallos",IsChecked=s.StartWithWindows,Margin=new Thickness(0,8,0,8) };
         content.Children.Add(notifications);content.Children.Add(startup);
         var dailyUpdates=new CheckBox{Content="Consultar actualizaciones WinGet una vez al día (usa Internet, no instala)",IsChecked=s.DailyUpdates,Margin=new Thickness(0,8,0,8)};
         content.Children.Add(dailyUpdates);
         AddText("Última consulta: "+(state.LastUpdateAttempt?.ToLocalTime().ToString("g")??"Sin registro")+" · "+state.UpdateReviewStatus);
         content.Children.Add(MakeGrid(state.AvailableUpdates,[("Programa","Name"),("Identificador","Id"),("Versión instalada","Version")]));
         AddText("Resultados de la última consulta reconocida; comprueba nuevamente en Programas antes de actualizar.");
-        var alert=new TextBox { Text=s.AlertGB.ToString(),Width=100,HorizontalAlignment=HorizontalAlignment.Left };
-        AddText("Umbral histórico en GB (20 a 100); la evaluación actual es adaptativa por capacidad");content.Children.Add(alert);
+        AddText("El espacio libre se evalúa automáticamente según la capacidad del disco.");
         var min=new TextBox { Text=s.MinimumFileMB.ToString(),Width=100,HorizontalAlignment=HorizontalAlignment.Left };
         AddText("Tamaño mínimo de archivo para recomendaciones, MB (10 a 10.000)");content.Children.Add(min);
         AddMutationButton("Habilitar / guardar ajustes",()=>{
-            if(!int.TryParse(alert.Text,out var gb)||gb<20||gb>100||!int.TryParse(min.Text,out var mb)||mb<10||mb>10000)throw new InvalidOperationException("Revisa los límites de las opciones.");
+            if(!int.TryParse(min.Text,out var mb)||mb<10||mb>10000)throw new InvalidOperationException("Revisa los límites de las opciones.");
             GuardianStore.Executable();
             if(startup.IsChecked==true && System.Windows.MessageBox.Show(this,"¿Autorizar el inicio de Guardian con Windows y hasta tres reintentos automáticos ante fallos? No se ejecutará como administrador.","Inicio de Guardian",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             GuardianStore.SetStartup(startup.IsChecked==true);
-            GuardianStore.SaveSettings(new(true,false,notifications.IsChecked==true,startup.IsChecked==true,gb,mb,dailyUpdates.IsChecked==true));
+            GuardianStore.SaveSettings(new(true,false,notifications.IsChecked==true,startup.IsChecked==true,s.AlertGB,mb,dailyUpdates.IsChecked==true));
             GuardianStore.Launch(true);Render();status.Text="Inicio solicitado. Actualiza para comprobar actividad.";
         });
         AddMutationButton(s.Paused?"Reanudar":"Pausar",()=>{
@@ -107,10 +106,10 @@ public sealed partial class MainWindow
         AddAsyncButton("Activar Gaming con una sola autorización",async()=>{
             if(gameGrid.SelectedItem is not GameIdentity game){status.Text="Selecciona un juego activo.";return;}
             if(profileGame.SelectedItem is not string selectedGame||GamingPreferences.Canonical(game.Name)!=selectedGame){status.Text="Selecciona el perfil correspondiente.";return;}
-            var preference=new GamingPreference(selectedGame,gamingEnergy.IsChecked==true,gamingPriority.IsChecked==true,gamingAutoRestore.IsChecked==true);
+            var preference=new GamingPreference(selectedGame,gamingEnergy.IsChecked==true,gamingPriority.IsChecked==true,gamingAutoRestore.IsChecked==true,AdaptiveReview:gamingAdaptive.IsChecked==true);
             var dialog=new Window{Owner=this,Title="Autorizar sesión Gaming",Width=560,Height=470,WindowStartupLocation=WindowStartupLocation.CenterOwner};
             var panel=new StackPanel{Margin=new Thickness(16)};
-            panel.Children.Add(new TextBlock{Text=$"Juego: {game.Name}\nPlan alto rendimiento: {(preference.Energy?"Sí":"No")}\nPrioridad superior a normal: {(preference.Priority?"Sí":"No")}\nRestauración: {(preference.AutoRestore?"Automática, con Guardian":"Manual")}\nSelecciona solo aplicaciones que puedas cerrar. Guarda primero tus documentos. No se forzará ningún cierre.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,12)});
+            panel.Children.Add(new TextBlock{Text=$"Juego: {game.Name}\nPlan alto rendimiento: {(preference.Energy?"Sí":"No")}\nPrioridad superior a normal: {(preference.Priority?"Sí":"No")}\nRestauración: {(preference.AutoRestore?"Automática, con Guardian":"Manual")}\nDiagnóstico periódico ligero: {(preference.AdaptiveReview?"Sí, requiere Guardian":"No")}\nSelecciona solo aplicaciones que puedas cerrar. Guarda primero tus documentos. No se forzará ningún cierre.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,12)});
             var suggestions=GamingPreferences.Load(game.Name).CloseSuggestions??[];
             bool Suggested(GamingApplication app)=>suggestions.Contains(app.Name,StringComparer.OrdinalIgnoreCase);
             var picks=GamingApplications.Read().OrderByDescending(Suggested).ThenByDescending(a=>a.MemoryMB).Take(20).Select(a=>(App:a,Box:new CheckBox{Content=$"{a.Name} · {a.MemoryMB} MB · PID {a.Id}"+(Suggested(a)?" · sugerencia recordada":""),Margin=new Thickness(0,4,0,4)})).ToArray();
@@ -138,9 +137,11 @@ public sealed partial class MainWindow
         });
         AddText("Recuperación de aplicaciones después de jugar",19,true);
         AddText("Historial de solicitudes de cierre. Verifica el proceso original y vuelve a abrir desde Inicio de Windows las aplicaciones que necesites. No se ejecutan rutas ni se recuperan documentos automáticamente.");
-        var closedGrid=MakeGrid(GamingClosureJournal.History().Take(40).ToArray(),[("Fecha","Date"),("Juego","Game.Name"),("Aplicación","App.Name"),("Estado","State")]);
+        var closures=GamingClosureJournal.ReviewOrder(GamingClosureJournal.History());
+        AddText($"{closures.Count(GamingClosureJournal.NeedsReview)} solicitudes pendientes de revisión. Se muestran primero las pendientes.");
+        var closedGrid=MakeGrid(closures,[("Fecha","Date"),("Juego","Game.Name"),("Aplicación","App.Name"),("Estado","State")]);
         content.Children.Add(closedGrid);
-        AddButton("Comprobar cierre seleccionado",()=>{if(closedGrid.SelectedItem is GamingClosure row)status.Text=GamingClosureJournal.Review(row);else status.Text="Selecciona un registro.";});
+        closedGrid.SelectionChanged+=(_,_)=>{if(closedGrid.SelectedItem is GamingClosure row)status.Text=GamingClosureJournal.Review(row);};
         AddMutationButton("Marcar reapertura revisada",()=>{
             if(closedGrid.SelectedItem is not GamingClosure row){status.Text="Selecciona un registro.";return;}
             if(System.Windows.MessageBox.Show(this,"¿Confirmas que ya revisaste si necesitas volver a abrir esta aplicación?","Recuperación Gaming",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
@@ -163,10 +164,7 @@ public sealed partial class MainWindow
             if(System.Windows.MessageBox.Show(this,"¿Solicitar el cierre normal de "+app.Name+"? Guarda tu trabajo. No se forzará el cierre.","Gaming",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             status.Text=GamingApplications.RequestClose(app);
         });
-        AddButton("Comprobar estado del proceso seleccionado",()=>{
-            if(secondaryGrid.SelectedItem is not GamingApplication app){status.Text="Selecciona una aplicación.";return;}
-            status.Text=GamingApplications.VerifyExit(app);
-        });
+        secondaryGrid.SelectionChanged+=(_,_)=>{if(secondaryGrid.SelectedItem is GamingApplication app)status.Text=GamingApplications.VerifyExit(app);};
     }
     private void PerformanceWorkspace()
     {

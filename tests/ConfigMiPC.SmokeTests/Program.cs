@@ -121,6 +121,12 @@ Assert(OptimizationOutcome.Valid(outcome,DateTimeOffset.Now)&&!OptimizationOutco
 var modes=GuardianTelemetry.Add([],"Gaming",TimeSpan.FromMilliseconds(200),TimeSpan.FromSeconds(10),4,25*1048576);
 modes=GuardianTelemetry.Add(modes,"Gaming",TimeSpan.FromMilliseconds(400),TimeSpan.FromSeconds(20),4,30*1048576);
 Assert(modes.Length==1&&Math.Abs(modes[0].AverageCpu!.Value-0.5)<0.001&&modes[0].PeakMB==30&&modes[0].Samples==2,"Consumo ponderado por tiempo y pico RAM por modo");
+var sessionIdentity=new GameIdentity("FC26",123,456);
+Assert(!new GamingAuthorization(sessionIdentity,DateTimeOffset.Now).AdaptiveReview,"Autorizaciones anteriores no habilitan medición periódica");
+var closureApp=new GamingApplication("brave",222,333,100);
+var pendingClosure=new GamingClosure(Guid.NewGuid(),sessionIdentity,closureApp,DateTimeOffset.Now.AddDays(-1),"Solicitud enviada; verificar estado");
+var reviewedClosure=pendingClosure with{Id=Guid.NewGuid(),Date=DateTimeOffset.Now,State="Reapertura revisada por usuario"};
+Assert(GamingClosureJournal.ReviewOrder([reviewedClosure,pendingClosure])[0]==pendingClosure,"Recuperaciones pendientes tienen prioridad sobre historial reciente");
 var folder=Path.Combine(Path.GetTempPath(),"ConfigMiPC-Smoke-"+Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(folder);
 try

@@ -110,10 +110,11 @@ internal sealed class GuardianHost : IDisposable
             }
             if(s.Paused){mode="Multimedia/pausa";timer!.Interval=30000;diskProbe?.Dispose();diskProbe=null;ClearWatchers();fileEvents.Clear();nextWatch=DateTimeOffset.MinValue;Interlocked.Exchange(ref dirty,1);return;}
             var game=GamingSession.Detect().FirstOrDefault();
-            var busy=game is not null||Busy();
+            bool recording=Recording();
+            var busy=game is not null||recording||GamingSession.KnownGameRunning();
             if(game!=lastGame)
             {
-                if(game is not null){if(s.Notifications&&!Recording())Notify("ConfigMiPC Gaming","Juego detectado: "+game.Name+". Abre ConfigMiPC para autorizar la sesión.");}
+                if(game is not null){if(s.Notifications&&!recording)Notify("ConfigMiPC Gaming","Juego detectado: "+game.Name+". Abre ConfigMiPC para autorizar la sesión.");}
                 else if(lastGame is not null&&GamingSession.Probe(lastGame)==GamingSession.IdentityStatus.Ended)Add("Gaming","Juego original finalizado. Guardian retomará las revisiones cuando la carga lo permita.");
                 lastGame=game;
             }
@@ -126,10 +127,10 @@ internal sealed class GuardianHost : IDisposable
                 Add("Vigilancia","Vigilancia de archivos suspendida durante juego o grabación; los cambios de ese intervalo pueden requerir revisión posterior.");
             }
             if(quiet&&diskProbe is not null){diskProbe.Dispose();diskProbe=null;}
-            if(game is not null&&now>=nextGamingReview&&!Recording()&&!OperationCoordinator.UserWaiting())
+            if(game is not null&&now>=nextGamingReview&&!recording&&!OperationCoordinator.UserWaiting())
             {
                 nextGamingReview=now.AddMinutes(2);
-                if(GamingSession.Current()?.Game==game&&GamingPreferences.Load(game.Name).AdaptiveReview)
+                if(GamingSession.Current() is {AdaptiveReview:true} authorized&&authorized.Game==game)
                 {
                     try{
                         await GamingReview.Capture(stop.Token,true);
@@ -149,7 +150,7 @@ internal sealed class GuardianHost : IDisposable
             state.DiskBusyPercent=disk;
             var cpu=quiet?null:await PerformanceService.Cpu(stop.Token,250);
             var memory=quiet?null:PerformanceService.MemoryLoad();
-            mode=game is not null&&!Recording()?"Gaming":quiet?"Multimedia/pausa":cpu is <10&&memory is <80&&disk is <10?"Reposo":cpu.HasValue&&memory.HasValue&&disk.HasValue?"Trabajo normal":"Mixto/no confirmado";
+            mode=game is not null&&!recording?"Gaming":quiet?"Multimedia/pausa":cpu is <10&&memory is <80&&disk is <10?"Reposo":cpu.HasValue&&memory.HasValue&&disk.HasValue?"Trabajo normal":"Mixto/no confirmado";
             state.Habits=GuardianHabits.Observe(state.Habits,now,quiet,cpu,memory,disk);
             highCpuSamples=cpu is >=85 ? Math.Min(3,highCpuSamples+1) : 0;
             if(busy || profile.Name is "Gaming" or "Multimedia" || PerformanceService.LowBattery() || highCpuSamples>=1 || memory is >=85 || disk is >=80)

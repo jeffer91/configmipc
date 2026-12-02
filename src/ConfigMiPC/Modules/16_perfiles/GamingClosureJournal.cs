@@ -13,6 +13,8 @@ internal static class GamingClosureJournal
         if(rows.Count>300){var i=rows.FindLastIndex(x=>x.State is "Reapertura revisada por usuario" or "Solicitud no enviada");if(i>=0)rows.RemoveAt(i);}
         db.Write("gaming-closures",rows.ToArray());
     }
+    internal static bool NeedsReview(GamingClosure row)=>row.State is not ("Reapertura revisada por usuario" or "Solicitud no enviada");
+    internal static GamingClosure[] ReviewOrder(GamingClosure[] rows)=>rows.OrderByDescending(NeedsReview).ThenByDescending(x=>x.Date).ToArray();
     internal static GamingClosure Begin(GameIdentity game,GamingApplication app)
     {
         var row=new GamingClosure(Guid.NewGuid(),game,app,DateTimeOffset.Now,"Solicitud pendiente de confirmar");Save(row);return row;

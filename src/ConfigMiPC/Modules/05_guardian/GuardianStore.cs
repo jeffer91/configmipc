@@ -125,6 +125,7 @@ internal static class GuardianStore
     }
     internal static void Disable()
     {
+        if(GamingTuning.Pending() is {AutoRestore:true})throw new InvalidOperationException("Restaura primero los ajustes Gaming pendientes; Guardian tiene autorizada su recuperación automática.");
         var s=Settings();
         SaveSettings(s with { Enabled=false, Paused=false, StartWithWindows=false });
         SetStartup(false);

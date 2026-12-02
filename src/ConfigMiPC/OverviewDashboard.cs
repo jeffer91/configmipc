@@ -43,6 +43,8 @@ public sealed partial class MainWindow
         OverviewText(gaming,games.Length==0?"Sin juego detectado":string.Join(", ",games.Select(g=>g.Name).Distinct()),20);
         OverviewText(gaming,authorization is not null&&games.Contains(authorization.Game)?"Sesión autorizada":"Sin sesión autorizada");
         if(GamingTuning.Pending() is not null)OverviewText(gaming,"Ajustes pendientes de restauración");
+        var pendingClosures=GamingClosureJournal.History().Count(GamingClosureJournal.NeedsReview);
+        if(pendingClosures>0)OverviewText(gaming,$"{pendingClosures} solicitudes de cierre por revisar en Gaming.");
         var storage=OverviewCard(content,"Unidades locales");
         var preferred=PreferenceStore.Load();
         foreach(var v in volumes)

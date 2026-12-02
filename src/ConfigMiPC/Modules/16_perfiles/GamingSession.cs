@@ -2,7 +2,7 @@ using System.Diagnostics;
 using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
 internal sealed record GameIdentity(string Name,int Id,long Started);
-internal sealed record GamingAuthorization(GameIdentity Game,DateTimeOffset Date);
+internal sealed record GamingAuthorization(GameIdentity Game,DateTimeOffset Date,bool AdaptiveReview=false);
 internal static class GamingSession
 {
     private static readonly string[] GameNames=["FC26","FC26Trial","PokeMMO"];
@@ -23,7 +23,8 @@ internal static class GamingSession
         }
         return found.ToArray();
     }
-    internal static bool KnownGameOrRecordingRunning()=>AnyRunning(GameNames)||RecordingRunning();
+    internal static bool KnownGameRunning()=>AnyRunning(GameNames);
+    internal static bool KnownGameOrRecordingRunning()=>KnownGameRunning()||RecordingRunning();
     internal enum IdentityStatus { Active,Ended,Unknown }
     internal static IdentityStatus Probe(GameIdentity game)
     {
@@ -38,12 +39,12 @@ internal static class GamingSession
         catch(System.ComponentModel.Win32Exception){return IdentityStatus.Unknown;}
     }
     internal static GamingAuthorization? Current()=>LocalDatabase.Default.Read<GamingAuthorization>("gaming-authorization");
-    internal static void Authorize(GameIdentity game)
+    internal static void Authorize(GameIdentity game,bool adaptiveReview=false)
     {
         if(GamingTuning.Pending() is { } pending&&pending.Game!=game)throw new InvalidOperationException("Restaura los ajustes de la sesión anterior antes de autorizar otro juego.");
         if(!Detect().Contains(game))throw new InvalidOperationException("El juego ya no está activo.");
-        LocalDatabase.Default.Write("gaming-authorization",new GamingAuthorization(game,DateTimeOffset.Now));
-        LocalHistory.Add("Gaming",game.Name,"Sesión autorizada; solo pausa de análisis");
+        LocalDatabase.Default.Write("gaming-authorization",new GamingAuthorization(game,DateTimeOffset.Now,adaptiveReview));
+        LocalHistory.Add("Gaming",game.Name,adaptiveReview?"Sesión autorizada; diagnóstico ligero autorizado.":"Sesión autorizada; sin diagnóstico periódico.");
     }
-    internal static bool Active()=>Current() is { } session&&Detect().Contains(session.Game);
+    internal static bool Active()=>Current() is { } session&&Probe(session.Game)==IdentityStatus.Active;
 }

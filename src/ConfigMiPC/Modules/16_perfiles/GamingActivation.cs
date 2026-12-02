@@ -12,8 +12,8 @@ internal static class GamingActivation
         if(apps.Length>20||apps.Select(a=>(a.Id,a.Started)).Distinct().Count()!=apps.Length||!apps.All(a=>currentApps.Any(current=>GamingApplications.SameProcess(current,a))))throw new IOException("Cambió la lista de aplicaciones; actualízala.");
         if((preference.Energy||preference.Priority)&&preference.AutoRestore&&(!GuardianStore.Settings().Enabled||!GuardianStore.State().IsRecent))throw new IOException("Activa Guardian y comprueba su actividad antes de autorizar restauración automática, o elige restauración manual.");
         token.ThrowIfCancellationRequested();
-        GamingSession.Authorize(game);
-        var result=new List<string>{"Sesión autorizada: "+game.Name};
+        GamingSession.Authorize(game,preference.AdaptiveReview);
+        var result=new List<string>{"Sesión autorizada: "+game.Name,preference.AdaptiveReview?"Diagnóstico ligero autorizado para esta sesión (requiere Guardian activo).":"Sin diagnóstico periódico autorizado para esta sesión."};
         if(preference.Energy||preference.Priority)
         {
             await GamingTuning.Apply(preference.Energy,preference.Priority,token,preference.AutoRestore);
