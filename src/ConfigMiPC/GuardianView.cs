@@ -202,9 +202,9 @@ public sealed partial class MainWindow
             if(row is null){status.Text="Selecciona una modificación de inicio.";return;}
             OptimizationFeedback.Set("Inicio",row.Name,verdict);Render();
         }
-        AddMutationButton("La optimización fue útil",()=>RateStartup("Útil"));
-        AddMutationButton("La optimización no fue útil",()=>RateStartup("No útil"));
-        AddMutationButton("Reevaluar optimización",()=>RateStartup("Reevaluar"));
+        var verdictPicker=new ComboBox{ItemsSource=new[]{"Útil","No útil","Reevaluar"},SelectedIndex=-1,Width=200,HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,4,0,4)};
+        System.Windows.Automation.AutomationProperties.SetName(verdictPicker,"Valoración de optimización");content.Children.Add(verdictPicker);
+        AddMutationButton("Guardar valoración",()=>{if(verdictPicker.SelectedItem is string verdict)RateStartup(verdict);else status.Text="Selecciona una valoración.";});
         AddMutationButton("Restaurar inicio seleccionado",()=>{
             var row=backupRows.FirstOrDefault(x=>ReferenceEquals(x,backupGrid.SelectedItem));
             if(row is null){status.Text="Selecciona una copia.";return;}
@@ -328,14 +328,40 @@ public sealed partial class MainWindow
         var showDismissed=new CheckBox{Content="Ver recomendaciones descartadas",Margin=new Thickness(0,4,0,4)};content.Children.Add(showDismissed);
         showDismissed.Checked+=(_,_)=>alertGrid.ItemsSource=state.Alerts.Where(a=>RecommendationPolicy.Dismissed(a,feedback)).ToArray();
         showDismissed.Unchecked+=(_,_)=>alertGrid.ItemsSource=alerts;
-        AddMutationButton("Descartar / volver a evaluar aviso seleccionado",()=>{
-            if(alertGrid.SelectedItem is not GuardianAlert a||!RecommendationPolicy.Optional(a)){status.Text="Selecciona una recomendación opcional; los avisos críticos no se ocultan.";return;}
-            bool dismiss=!RecommendationPolicy.Dismissed(a,OptimizationFeedback.Read());
-            RecommendationPolicy.Set(a,dismiss);Render();status.Text=dismiss?"Preferencia guardada; no se repetirá una recomendación idéntica.":"Recomendación habilitada para revisión.";
+        var reviewAction=new ComboBox{Width=340,MaxWidth=500,HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,4,0,8)};
+        System.Windows.Automation.AutomationProperties.SetName(reviewAction,"Acción para la recomendación");
+        content.Children.Add(reviewAction);
+        void UpdateActions()
+        {
+            var actions=new List<string>();
+            if(alertGrid.SelectedItem is GuardianAlert a)
+            {
+                if(a.Kind=="Archivo"&&a.Path is not null){actions.Add("Revisar traslado");actions.Add("Recordar regla de organización");actions.Add("Ignorar esta ruta");}
+                if(RecommendationPolicy.Optional(a))actions.Add(RecommendationPolicy.Dismissed(a,feedback)?"Volver a evaluar":"Descartar recomendación");
+            }
+            reviewAction.ItemsSource=actions;reviewAction.SelectedIndex=actions.Count>0?0:-1;
+        }
+        alertGrid.SelectionChanged+=(_,_)=>UpdateActions();UpdateActions();
+        AddAsyncButton("Continuar con la recomendación",async()=>{
+            if(alertGrid.SelectedItem is not GuardianAlert a||reviewAction.SelectedItem is not string action){status.Text="Selecciona una recomendación y una acción.";return;}
+            if(action=="Revisar traslado"&&a.Kind=="Archivo"&&a.Path is not null){migrationInput=a.Path;NavigateRoute(new("Traslados",7));return;}
+            if(System.Windows.MessageBox.Show(this,$"¿{action}?\\n{a.Message}\\n{a.Path??""}\\nNo autoriza mover ni eliminar archivos.","Confirmar preferencia",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            await RunDiagnostic("Guardando preferencia...",token=>{
+                token.ThrowIfCancellationRequested();
+                if(!GuardianStore.State().Alerts.Contains(a))throw new InvalidOperationException("La recomendación cambió; vuelve a revisar.");
+                if(action is "Descartar recomendación" or "Volver a evaluar")RecommendationPolicy.Set(a,action=="Descartar recomendación");
+                else if(a.Kind=="Archivo"&&a.Path is not null)
+                {
+                    if(action=="Ignorar esta ruta"){var p=RuleStore.ValidateScope(a.Path,false);RuleStore.Change(x=>x with{Exceptions=x.Exceptions!.Any(e=>e.Enabled&&string.Equals(e.Path,p,StringComparison.OrdinalIgnoreCase))?x.Exceptions:x.Exceptions.Append(new PersonalException(Guid.NewGuid(),p,false,true)).ToArray()});}
+                    else if(action=="Recordar regla de organización")
+                    {
+                        var r=RuleStore.NewRule(System.IO.Path.GetDirectoryName(a.Path)!,System.IO.Path.GetExtension(a.Path),Math.Max(1,a.Bytes/1048576L),0);
+                        RuleStore.Change(x=>x with{Rules=x.Rules!.Any(e=>e.Enabled&&string.Equals(e.Folder,r.Folder,StringComparison.OrdinalIgnoreCase)&&string.Equals(e.Extension,r.Extension,StringComparison.OrdinalIgnoreCase)&&e.MinimumMB==r.MinimumMB&&e.MinimumAgeDays==r.MinimumAgeDays)?x.Rules:x.Rules.Append(r).ToArray()});
+                    }
+                }
+                status.Text="Preferencia guardada; no se realizaron traslados ni retiros.";Render();return Task.CompletedTask;
+            });
         });
-        AddButton("Revisar archivo seleccionado en migrador",()=>{if(alertGrid.SelectedItem is not GuardianAlert a||a.Kind!="Archivo"||a.Path is null){status.Text="Selecciona una recomendación de archivo.";return;}migrationInput=a.Path;menu.SelectedIndex=6;});
-        AddMutationButton("Ignorar archivo seleccionado",()=>{if(alertGrid.SelectedItem is not GuardianAlert a||a.Kind!="Archivo"||a.Path is null)return;var p=RuleStore.ValidateScope(a.Path,false);RuleStore.Change(x=>x with{Exceptions=x.Exceptions!.Append(new PersonalException(Guid.NewGuid(),p,false,true)).ToArray()});Render();});
-        AddMutationButton("Recordar recomendación para carpeta y extensión",()=>{if(alertGrid.SelectedItem is not GuardianAlert a||a.Kind!="Archivo"||a.Path is null)return;var r=RuleStore.NewRule(System.IO.Path.GetDirectoryName(a.Path)!,System.IO.Path.GetExtension(a.Path),Math.Max(1,a.Bytes/1048576L),0);if(System.Windows.MessageBox.Show(this,$"¿Recordar recomendaciones para {r.Folder}, extensión {r.Extension}, mínimo {r.MinimumMB} MB? No autoriza traslados.","Guardar regla",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;RuleStore.Change(x=>x with{Rules=x.Rules!.Append(r).ToArray()});Render();});
         AddText("Las recomendaciones son preliminares, pueden quedar obsoletas y no equivalen a espacio recuperable. El migrador verificará las rutas y dependencias.");
         AddText("Espacio cada 5 min; inventario cada 30 min; revisión diaria limitada a 10 segundos con CPU, RAM y actividad de disco bajas. Eventos de archivos independientes. Se posponen tareas durante juegos conocidos/OBS.");
         AddText("Cola de hasta 2.048 cambios en carpetas elegibles; se revisan archivos estables por grupos, además de reconciliar los 200 mayores. La cola se conserva en SQLite al actualizar el estado; los eventos posteriores al último guardado pueden perderse ante un cierre brusco. El destino mostrado es una carpeta propuesta; el migrador determina el nombre final.");

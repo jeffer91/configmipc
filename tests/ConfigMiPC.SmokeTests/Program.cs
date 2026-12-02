@@ -95,6 +95,10 @@ Assert(!new GamingPreference("FC26",false,false,true).AdaptiveReview,"Muestreo a
 Assert(NavigationLayout.Areas.Length==6&&NavigationLayout.Areas.SelectMany(x=>x.Routes).Select(x=>x.Module).Distinct().Order().SequenceEqual(Enumerable.Range(1,24)),"Seis áreas conservan acceso a los 24 módulos");
 Assert(NavigationLayout.Areas.SelectMany(x=>x.Routes).Select(x=>(x.Module,x.Section)).Distinct().Count()==NavigationLayout.Areas.Sum(x=>x.Routes.Length),"Rutas de navegación no duplicadas");
 Assert(ResidueRecovery.CanReviewRestore("Copia verificada; retiro pendiente")&&!ResidueRecovery.CanReviewRestore("Copia pendiente; origen conservado"),"Recuperación de interrupciones exige copia verificada y revalidación");
+var wizardCatalog=WizardProgress.CatalogKey(["a","b"]);
+Assert(WizardProgress.Resume(new(wizardCatalog,2),wizardCatalog,3)==2,"Asistente recupera grupo guardado");
+Assert(WizardProgress.Resume(new(wizardCatalog,2),WizardProgress.CatalogKey(["b","a"]),3)==0,"Catálogo cambiado reinicia posición sin borrar selección");
+Assert(WizardProgress.Resume(new(wizardCatalog,9),wizardCatalog,3)==3,"Grupo guardado limitado al tamaño del catálogo");
 var folder=Path.Combine(Path.GetTempPath(),"ConfigMiPC-Smoke-"+Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(folder);
 try

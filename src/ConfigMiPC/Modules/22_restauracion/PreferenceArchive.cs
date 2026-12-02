@@ -63,7 +63,8 @@ internal static class PreferenceArchive
             ["gaming-preferences"]=JsonSerializer.Serialize(data.Games),
             ["guardian-usage-preferences"]=JsonSerializer.Serialize(data.Usage),
             ["optimization-feedback"]=JsonSerializer.Serialize(data.Feedback),
-            ["wizard-selected"]=JsonSerializer.Serialize(data.Selected)
+            ["wizard-selected"]=JsonSerializer.Serialize(data.Selected),
+            ["wizard-progress"]="null"
         });
         // The saved drive identity is informational; selecting it again is a separate authorized step.
         LocalHistory.Add("Respaldo","Preferencias",$"Importadas; {pending} reglas/excepciones sin validar quedaron deshabilitadas. Guardian desactivado y unidad pendiente de revisión.");

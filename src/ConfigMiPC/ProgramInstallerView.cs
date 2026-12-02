@@ -204,6 +204,8 @@ public sealed partial class MainWindow
         var advancedPanel=new StackPanel();
         var choices=new Dictionary<PackageItem,string>();
         int pages=(wizardRows.Length+4)/5;
+        var catalogKey=WizardProgress.CatalogKey(wizardRows.Select(r=>r.Entry.Id is null?"manual:"+r.Entry.Name+":"+r.Entry.Source:Key(r.Entry)));
+        page=WizardProgress.Resume(LocalDatabase.Default.Read<WizardCheckpoint>("wizard-progress"),catalogKey,pages);
         PackageItem[] Group()=>wizardRows.Skip(page*5).Take(5).ToArray();
         void ShowPage()
         {
@@ -211,47 +213,72 @@ public sealed partial class MainWindow
             pageLabel.Text=end?"Resumen del asistente":$"Grupo {page+1} de {pages} · elige hasta cinco programas";
             wizardButtons.Visibility=end?Visibility.Collapsed:Visibility.Visible;
             report.Visibility=end?Visibility.Visible:Visibility.Collapsed;
-            if(end)report.Text=string.Join(Environment.NewLine,wizardRows.Select(r=>r.Entry.Name+": "+(choices.TryGetValue(r,out var label)?label:"No revisado")+" · "+r.State.Text));
+            if(end)report.Text=string.Join(Environment.NewLine,wizardRows.Select(r=>r.Entry.Name+": "+(choices.TryGetValue(r,out var label)?label:r.Entry.Id is null?"Manual/web; sin verificar":remembered.Contains(Key(r.Entry))?"Selección guardada":"Sin selección guardada")+" · "+r.State.Text));
             Refresh();
         }
-        void Advance()
+        async Task SaveAndAdvance()
         {
+            var next=remembered.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach(var r in Group().Where(r=>r.Entry.Id is not null)){if(r.Pick.IsChecked==true)next.Add(Key(r.Entry));else next.Remove(Key(r.Entry));}
+            bool stored=false;
+            await RunDiagnostic("Guardando avance del asistente...",token=>{
+                token.ThrowIfCancellationRequested();WizardProgress.Save(catalogKey,page+1,next);stored=true;return Task.CompletedTask;
+            });
+            if(!stored)return;
             foreach(var r in Group())choices[r]=r.Entry.Id is null?"Acceso web o instalación manual; sin verificar":r.Pick.IsChecked==true?"Seleccionado":"Omitido por el usuario";
-            foreach(var r in Group().Where(r=>r.Entry.Id is not null)){if(r.Pick.IsChecked==true)remembered.Add(Key(r.Entry));else remembered.Remove(Key(r.Entry));}
-            LocalDatabase.Default.Write("wizard-selected",remembered.ToArray());
-            page++;ShowPage();
+            remembered=next;page++;ShowPage();
         }
         void WizardAsync(string label,Func<Task> action)
         {
             var b=new Button{Content=label,Margin=new Thickness(0,4,0,4),HorizontalAlignment=HorizontalAlignment.Left};
-            b.Click+=async(_,_)=>{if(diagnostic is not null)return;wizardButtons.IsEnabled=false;wizardSwitch.IsEnabled=false;list.IsEnabled=false;try{await action();}catch(Exception ex){status.Text=ex.Message;}finally{wizardButtons.IsEnabled=true;wizardSwitch.IsEnabled=true;list.IsEnabled=true;}};
+            b.Click+=async(_,_)=>{if(OperationActive)return;wizardButtons.IsEnabled=false;wizardSwitch.IsEnabled=false;list.IsEnabled=false;try{await action();}catch(Exception ex){status.Text=ex.Message;}finally{wizardButtons.IsEnabled=true;wizardSwitch.IsEnabled=true;list.IsEnabled=true;}};
             wizardButtons.Children.Add(b);
         }
         AddText("Marca los programas que quieres instalar. Los accesos web y manuales se abren desde su sitio oficial. Ningún programa se instala sin confirmación.");
         content.Children.Add(wizardSwitch);content.Children.Add(pageLabel);content.Children.Add(list);content.Children.Add(wizardButtons);content.Children.Add(report);
-        WizardAsync("Comprobar programas de este grupo",async()=>{
-            if(!Consent())return;
+        WizardAsync("Continuar con este grupo",async()=>{
+            if(Group().Any(r=>r.Pick.IsChecked==true&&r.Entry.Id is not null))
+            {
+                if(await RunQueue(false,false,Group()))await SaveAndAdvance();
+            }
+            else if(System.Windows.MessageBox.Show(this,"¿Continuar sin instalar programas de este grupo?","Confirmar",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes)await SaveAndAdvance();
+        });
+        var extras=new Expander{Header="Otras opciones de este grupo",Margin=new Thickness(0,6,0,8)};
+        var extraActions=new StackPanel{Margin=new Thickness(8)};
+        void Extra(string label,Func<Task> action)
+        {
+            var button=new Button{Content=label,HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,3,0,3)};
+            button.Click+=async(_,_)=>{if(OperationActive)return;wizardButtons.IsEnabled=false;extras.IsEnabled=false;list.IsEnabled=false;try{await action();}catch(Exception ex){status.Text=ex.Message;}finally{wizardButtons.IsEnabled=true;extras.IsEnabled=true;list.IsEnabled=true;}};
+            extraActions.Children.Add(button);
+        }
+        Extra("Comprobar programas del grupo",async()=>{
+            if(page>=pages||!Consent())return;
             await RunDiagnostic("Comprobando grupo...",async token=>{
                 foreach(var r in Group().Where(r=>r.Entry.Id is not null))
                 {
                     var presence=PackageCenter.Detect(await PackageCenter.Exact(r.Entry,token),r.Entry);
                     Set(r,presence==ProgramService.Presence.Installed?"installed":presence==ProgramService.Presence.Missing?"missing":"unknown",
                         presence==ProgramService.Presence.Installed?"Instalado":presence==ProgramService.Presence.Missing?"No localizado":"Sin confirmación");
-                    // Keep desired selections, including installed packages: the queue skips them.
                 }
                 Save();
-            });
+            },deferDuringGaming:true);
         });
-        WizardAsync("Instalar seleccionados y continuar",async()=>{
-            if(!Group().Any(r=>r.Pick.IsChecked==true&&r.Entry.Id is not null)){status.Text="No hay programas seleccionados. Usa Continuar sin instalar para avanzar.";return;}
-            if(await RunQueue(false,false,Group()))Advance();
+        Extra("Guardar selección sin instalar",async()=>{
+            if(page<pages&&System.Windows.MessageBox.Show(this,"¿Guardar la selección y continuar sin instalar?","Confirmar",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes)await SaveAndAdvance();
         });
-        WizardAsync("Continuar sin instalar (guardar selección)",()=>{
-            if(System.Windows.MessageBox.Show(this,"¿Continuar sin instalar y guardar la selección actual de este grupo?","Confirmar",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes)
-            {Advance();}
-            return Task.CompletedTask;
+        Extra("Volver al grupo anterior",async()=>{
+            if(page<=0||advancedMode)return;
+            bool stored=false;
+            await RunDiagnostic("Guardando posición...",token=>{token.ThrowIfCancellationRequested();WizardProgress.Save(catalogKey,page-1,remembered);stored=true;return Task.CompletedTask;});
+            if(stored){page--;ShowPage();}
         });
-        AddButton("Volver al grupo anterior",()=>{if(diagnostic is null&&!advancedMode&&page>0){page--;ShowPage();}});
+        Extra("Volver al primer grupo",async()=>{
+            if(advancedMode)return;
+            bool stored=false;
+            await RunDiagnostic("Guardando posición...",token=>{token.ThrowIfCancellationRequested();WizardProgress.Save(catalogKey,0,remembered);stored=true;return Task.CompletedTask;});
+            if(stored){page=0;ShowPage();}
+        });
+        extras.Content=extraActions;content.Children.Add(extras);
         int advancedStart=content.Children.Count;
         AddText("Las actualizaciones se limitan a los paquetes confirmados y autorizados. Se aplazan si se detectan juegos conocidos, OBS, batería baja o carga elevada; la selección se conserva.");
         AddText("Destino: programas tradicionales en el destino nativo del instalador (preferencia C:); paquetes Store en el volumen administrado por Windows.");
@@ -289,7 +316,7 @@ public sealed partial class MainWindow
         AddButton("Recuperar selección de actualización pendiente",()=>{var pending=LocalDatabase.Default.Read<string[]>("upgrade-remaining")??[];Select(r=>r.Entry.Id is not null&&pending.Contains(Key(r.Entry)));});
         AddButton("Abrir registros de ConfigMiPC",()=>{Directory.CreateDirectory(PackageCenter.LogFolder);System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(PackageCenter.LogFolder){UseShellExecute=true});});
         AddButton("Abrir registros nativos de WinGet",()=>{if(!Directory.Exists(PackageCenter.WingetLogFolder))throw new IOException("No hay registros en la ruta predeterminada. Consulta winget --info.");System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(PackageCenter.WingetLogFolder){UseShellExecute=true});});
-        AddButton("Cancelar cola después del instalador actual",()=>diagnostic?.Cancel());
+        AddText("Para cancelar, utiliza el control de operación de la barra inferior; el instalador activo termina normalmente.");
         content.Children.Add(summary);
         AddText("Buscar nuevos programas en WinGet y Microsoft Store",19,true);
         var query=RuleInput("Nombre del programa");
@@ -313,8 +340,8 @@ public sealed partial class MainWindow
         AddText("Los servicios web y juegos guiados no se cuentan como instalaciones automáticas. Las ubicaciones declaradas no prueban todos los componentes. Microsoft Store gestiona sus actualizaciones según sus preferencias.");
         while(content.Children.Count>advancedStart){var child=content.Children[advancedStart];content.Children.RemoveAt(advancedStart);advancedPanel.Children.Add(child);}
         content.Children.Add(advancedPanel);advancedPanel.Visibility=Visibility.Collapsed;
-        wizardSwitch.Checked+=(_,_)=>{if(diagnostic is not null){wizardSwitch.IsChecked=false;return;}advancedMode=true;advancedPanel.Visibility=Visibility.Visible;pageLabel.Visibility=Visibility.Collapsed;wizardButtons.Visibility=Visibility.Collapsed;report.Visibility=Visibility.Collapsed;Refresh();};
-        wizardSwitch.Unchecked+=(_,_)=>{advancedMode=false;advancedPanel.Visibility=Visibility.Collapsed;pageLabel.Visibility=Visibility.Visible;ShowPage();};
+        wizardSwitch.Checked+=(_,_)=>{if(diagnostic is not null){wizardSwitch.IsChecked=false;return;}advancedMode=true;extras.Visibility=Visibility.Collapsed;advancedPanel.Visibility=Visibility.Visible;pageLabel.Visibility=Visibility.Collapsed;wizardButtons.Visibility=Visibility.Collapsed;report.Visibility=Visibility.Collapsed;Refresh();};
+        wizardSwitch.Unchecked+=(_,_)=>{advancedMode=false;extras.Visibility=Visibility.Visible;advancedPanel.Visibility=Visibility.Collapsed;pageLabel.Visibility=Visibility.Visible;ShowPage();};
         ShowPage();
     }
 }

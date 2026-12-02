@@ -61,7 +61,7 @@ public sealed partial class MainWindow
         OverviewText(alerts,$"{visibleAlerts.Length} avisos vigentes según reglas · {state.AvailableUpdates.Length} actualizaciones en última consulta");
         if(state.LastUpdateAttempt is not null)OverviewText(alerts,"Actualizaciones: "+state.UpdateReviewStatus+" · "+state.LastUpdateAttempt.Value.LocalDateTime.ToString("g"));
         if(visibleAlerts.Length==0)OverviewText(alerts,"No hay avisos registrados; esto no certifica la salud del equipo.");
-        foreach(var a in visibleAlerts.Take(5))OverviewText(alerts,$"{a.Date.LocalDateTime:g} · {a.Kind}: {a.Message}");
+        foreach(var a in visibleAlerts.OrderByDescending(a=>a.Kind=="Almacenamiento"||a.Kind=="Gaming"&&a.Message.Contains("pendiente",StringComparison.OrdinalIgnoreCase)).ThenByDescending(a=>a.Date).Take(3))OverviewText(alerts,$"{a.Date.LocalDateTime:g} · {a.Kind}: {a.Message}");
         AddButton("Revisar recomendaciones",()=>NavigateRoute(new("Recomendaciones",5,"alerts")));
         AddButton("Actualizar resumen",Render);
         var setup=new Expander{Header="Configuración inicial y comprobaciones",IsExpanded=false,Margin=new Thickness(0,8,0,0)};

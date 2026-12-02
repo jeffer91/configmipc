@@ -119,8 +119,7 @@ public sealed partial class MainWindow
         });
         var target=PreferenceStore.Load();var rules=RuleStore.Load();var profile=ProfileService.Load();var guardian=GuardianStore.Settings();
         AddText($"Unidad preferida: {target?.Root??"Sin seleccionar"} · Nivel: {rules.Level} · Perfil: {profile.Name}\nGuardian: {(guardian.Enabled?"Habilitado":"Desactivado")} · Inicio con Windows: {(guardian.StartWithWindows?"Sí":"No")}");
-        foreach(var pair in new[]{(3,"Unidad preferida"),(5,"Guardian"),(8,"Reglas"),(9,"Excepciones"),(16,"Perfiles"),(20,"Respaldos"),(23,"Actualizaciones")})
-        {var index=pair.Item1-1;AddButton("Configurar "+pair.Item2,()=>menu.SelectedIndex=index);}
+        AddText("Usa el selector superior de Ajustes para configurar Guardian, reglas, unidad, respaldos y actualizaciones. Los perfiles de energía están en Gaming.");
         AddText("Configuraciones y registros en el perfil local de Windows. No se envían archivos personales a servicios externos. La consulta de actualizaciones y WinGet requieren internet.");
     }
 }
