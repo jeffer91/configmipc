@@ -22,7 +22,7 @@ jobs:
         run: dotnet publish src/ConfigMiPC/ConfigMiPC.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -p:SourceRevisionId=${{ github.sha }} -o artifacts
       - name: Incorporar lanzador portable
         shell: pwsh
-        run: Copy-Item Abrir-ConfigMiPC.cmd artifacts/
+        run: Copy-Item Abrir-ConfigMiPC.cmd,PRIMER-USO.md artifacts/
       - name: Probar navegación del ejecutable autocontenido
         shell: pwsh
         run: |
@@ -65,7 +65,7 @@ jobs:
       - name: Crear paquete de distribución
         shell: pwsh
         run: |
-          if (!(Test-Path artifacts/ConfigMiPC.exe) -or !(Test-Path artifacts/SHA256.txt)) { throw "Paquete incompleto" }
+          if (!(Test-Path artifacts/ConfigMiPC.exe) -or !(Test-Path artifacts/SHA256.txt) -or !(Test-Path artifacts/PRIMER-USO.md) -or !(Test-Path artifacts/Abrir-ConfigMiPC.cmd)) { throw "Paquete incompleto" }
           Compress-Archive -Path artifacts/* -DestinationPath ConfigMiPC-win-x64.zip
           (Get-FileHash ConfigMiPC-win-x64.zip -Algorithm SHA256).Hash + "  ConfigMiPC-win-x64.zip" | Set-Content SHA256-package.txt -Encoding ascii
       - name: Publicar compilación exacta del commit

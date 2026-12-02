@@ -123,6 +123,8 @@ modes=GuardianTelemetry.Add(modes,"Gaming",TimeSpan.FromMilliseconds(400),TimeSp
 Assert(modes.Length==1&&Math.Abs(modes[0].AverageCpu!.Value-0.5)<0.001&&modes[0].PeakMB==30&&modes[0].Samples==2,"Consumo ponderado por tiempo y pico RAM por modo");
 var sessionIdentity=new GameIdentity("FC26",123,456);
 Assert(!new GamingAuthorization(sessionIdentity,DateTimeOffset.Now).AdaptiveReview,"Autorizaciones anteriores no habilitan medición periódica");
+var manualAuth=new GamingAuthorization(sessionIdentity,DateTimeOffset.Now);
+Assert(!GamingReview.SamplingAllowed(null,false)&&GamingReview.SamplingAllowed(manualAuth,false)&&!GamingReview.SamplingAllowed(manualAuth,true)&&GamingReview.SamplingAllowed(manualAuth with{AdaptiveReview=true},true),"Muestreo periódico exige autorización específica, incluso en el servicio");
 var closureApp=new GamingApplication("brave",222,333,100);
 var pendingClosure=new GamingClosure(Guid.NewGuid(),sessionIdentity,closureApp,DateTimeOffset.Now.AddDays(-1),"Solicitud enviada; verificar estado");
 var reviewedClosure=pendingClosure with{Id=Guid.NewGuid(),Date=DateTimeOffset.Now,State="Reapertura revisada por usuario"};

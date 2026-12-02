@@ -1,0 +1,28 @@
+# ConfigMiPC — candidato para pruebas en Windows 11 x64
+
+## Abrir sin modificar el equipo
+1. Descarga ConfigMiPC-win-x64.zip y SHA256-package.txt de la misma publicación de GitHub. Comprueba el hash del ZIP con PowerShell: Get-FileHash .\ConfigMiPC-win-x64.zip -Algorithm SHA256. Compara con el hash publicado.
+2. Restaura cualquier ajuste Gaming pendiente y detén Guardian anterior desde su pantalla. Cierra ConfigMiPC. Conserva la versión anterior.
+3. Extrae el ZIP completo en una carpeta local nueva, con permisos de escritura. Abre Abrir-ConfigMiPC.cmd. No requiere instalar .NET ni Git. No desactives las protecciones de Windows: el candidato no tiene firma digital. El hash no sustituye una firma.
+4. En Inicio confirma qué unidades corresponden a Windows y a archivos personales. Revisa los seis accesos, copia de texto y selección de herramientas. No habilites retiros ni cambies rutas al principio.
+
+## Primera ronda de aceptación
+| Caso | Resultado esperado | Evidencia |
+| --- | --- | --- |
+| Inicio y navegación | Seis áreas, controles legibles, texto copiable | Captura y resolución/escalado |
+| Archivos | Identifica unidades sin mover nada | Resumen copiado |
+| Programas | Detecta paquetes y conserva selección y grupo; no instala sin autorización | Resultado de detección |
+| Operación activa | Consultas de solo lectura, regreso al resultado original | Captura de barra de progreso |
+| Guardian | Activación optativa, funciona al cerrar ventana | Estado y telemetría |
+| Gaming FC26/PokeMMO | Detecta identidad, solicita autorización, aplaza mantenimiento, restaura energía/prioridad | Estado antes/después |
+| Respaldo | Exporta preferencias y aprendizaje; importar no ejecuta cambios Windows | Resultado en entorno de prueba |
+
+Mide Guardian 30 minutos en reposo y 30 minutos durante un juego con el Administrador de tareas y Ajustes / Guardian. Objetivos orientativos: CPU promedio normal <=0,5 %, Gaming <=0,2 %, RAM residente <=50 MB. Los intervalos mixtos no se atribuyen a un único modo. No hay mediciones físicas confirmadas.
+
+Para copias, residuos, recuperación, actualización y cambios de inicio, utiliza datos desechables o un entorno aislado. No formatees para probar. Revisa VALIDACION.md en el repositorio para la aceptación completa.
+
+## Límites del candidato
+No es una versión estable. No elimina todos los residuos de programas, no acredita propiedad exclusiva de servicios/registro, no reabre aplicaciones automáticamente, no mide FPS ni certifica CPU/GPU compatibles. La cola general es un diario de solicitudes con bloqueo y colas específicas, no un ejecutor universal persistente. La navegación durante operaciones es de consulta. No garantiza todas las interferencias externas ni el consumo objetivo. La prueba automatizada no sustituye la física.
+
+## Cómo reportar un problema
+Indica commit de la publicación, pantalla, acción, resultado esperado, resultado observado, mensajes copiados, si había juego/OBS y si Guardian estaba activo. No compartas rutas personales, credenciales ni archivos privados. Prioriza fallos de pérdida de datos, recuperación, autorización y bloqueo. No incorporar nuevas funciones hasta revisar los resultados de aceptación.

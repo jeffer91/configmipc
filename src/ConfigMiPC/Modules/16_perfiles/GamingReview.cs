@@ -26,10 +26,11 @@ internal static class GamingReview
         if(samples.All(x=>x.Disk>=80))sustained.Add("disco");
         return sustained.Count==0?"No se confirmó presión persistente en las tres capturas; no intensificar ajustes solo por estas mediciones.":"Presión repetida en "+string.Join(", ",sustained)+". Revisa aplicaciones autorizadas y rendimiento real; no se aplicaron cambios.";
     }
+    internal static bool SamplingAllowed(GamingAuthorization? session,bool lightweight)=>session is not null&&(!lightweight||session.AdaptiveReview);
     internal static async Task<string> Capture(CancellationToken token,bool lightweight=false)
     {
         var session=GamingSession.Current();
-        if(session is null||GamingSession.Probe(session.Game)!=GamingSession.IdentityStatus.Active)throw new IOException("Autoriza una sesión activa.");
+        if(session is null||!SamplingAllowed(session,lightweight)||GamingSession.Probe(session.Game)!=GamingSession.IdentityStatus.Active)throw new IOException("Autoriza una sesión activa y, para el muestreo periódico, su diagnóstico ligero.");
         var phase=GamingTuning.Pending() is null?"Sin ajuste registrado":"Con ajuste registrado (puede ser parcial)";
         using var disk=lightweight?null:new DiskActivityProbe();
         disk?.Sample();
@@ -37,7 +38,7 @@ internal static class GamingReview
         double? memory=PerformanceService.MemoryLoad();
         var activity=disk?.Sample();
         token.ThrowIfCancellationRequested();
-        if(GamingSession.Probe(session.Game)!=GamingSession.IdentityStatus.Active||GamingSession.Current()!=session)throw new IOException("La sesión cambió durante la medición.");
+        if(GamingSession.Probe(session.Game)!=GamingSession.IdentityStatus.Active||GamingSession.Current()!=session||lightweight&&GamingSession.RecordingRunning())throw new IOException("La sesión cambió o comenzó OBS durante la medición; muestra descartada.");
         var history=History();
         var previous=history.FirstOrDefault(x=>x.Game==session.Game&&x.Lightweight==lightweight);
         var reading=new GamingReading(session.Game,DateTimeOffset.Now,cpu,memory,activity,phase,Recommend(cpu,memory,activity),lightweight);

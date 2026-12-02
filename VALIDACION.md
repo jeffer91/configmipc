@@ -55,3 +55,6 @@ El workflow en main genera artefacto candidato y SHA-256 únicamente si compila 
 - Detectar un archivo de prueba mediante evento y auditoría, mismo destino/tamaño/fecha: no duplicar. Modificar contenido y fecha conservando tamaño: permitir reevaluar. Rechazar una propuesta y confirmar que avisos críticos siguen visibles.
 - Consultar Archivos durante operación con historial largo: mostrar últimas mediciones por unidad, no todas las muestras.
 - Verificar hábitos con carga baja seguida de juego dentro de una media hora: el intervalo no se recomienda como baja actividad.
+
+## Puerta de aceptación del candidato
+El paquete debe contener ConfigMiPC.exe, Abrir-ConfigMiPC.cmd, SHA256.txt y PRIMER-USO.md; verificar ZIP con SHA256-package.txt. CI compila, ejecuta smoke, prueba navegación y prepara publicación exacta. No es certificación de funcionamiento físico. Medir modos de Guardian con telemetría actual y Administrador de tareas; verificar diagnóstico Gaming optativo por sesión y ausencia de muestreo cuando no está autorizado. Primera ronda sin cambios destructivos. No publicar como estable hasta verificar aceptación y resolver incidencias críticas. Ver PRIMER-USO.md.
