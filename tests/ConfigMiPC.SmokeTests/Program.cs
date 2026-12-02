@@ -90,6 +90,8 @@ var denied=new OptimizationRating("Recomendación",RecommendationPolicy.Key(opti
 Assert(RecommendationPolicy.Dismissed(optionalAlert,[denied])&&!RecommendationPolicy.Dismissed(optionalAlert with{Bytes=456},[denied]),"Aprendizaje conserva rechazo solo para evidencia equivalente");
 var criticalAlert=optionalAlert with{Kind="Almacenamiento"};
 Assert(!RecommendationPolicy.Dismissed(criticalAlert,[denied with{Subject=RecommendationPolicy.Key(criticalAlert)}]),"No se ocultan avisos de almacenamiento");
+Assert(ResidueRecovery.EligibleName("cache.TMP")&&!ResidueRecovery.EligibleName("document.docx")&&!ResidueRecovery.EligibleName("settings.json"),"Retiro recuperable limitado a temporales");
+Assert(!new GamingPreference("FC26",false,false,true).AdaptiveReview,"Muestreo automático Gaming desactivado de fábrica");
 var folder=Path.Combine(Path.GetTempPath(),"ConfigMiPC-Smoke-"+Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(folder);
 try

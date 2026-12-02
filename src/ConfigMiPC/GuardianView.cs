@@ -71,21 +71,22 @@ public sealed partial class MainWindow
         var gamingEnergy=new CheckBox{Content="Usar plan Alto rendimiento existente"};
         var gamingPriority=new CheckBox{Content="Elevar prioridad normal del juego a superior a normal"};
         var gamingAutoRestore=new CheckBox{Content="Autorizar restauración automática al finalizar los juegos (requiere Guardian)",IsChecked=true};
-        content.Children.Add(gamingEnergy);content.Children.Add(gamingPriority);content.Children.Add(gamingAutoRestore);
+        var gamingAdaptive=new CheckBox{Content="Diagnóstico ligero automático cada dos minutos durante sesiones autorizadas"};
+        content.Children.Add(gamingEnergy);content.Children.Add(gamingPriority);content.Children.Add(gamingAutoRestore);content.Children.Add(gamingAdaptive);
         var profileGame=new ComboBox{ItemsSource=new[]{"FC26","PokeMMO"},SelectedIndex=0};
         content.Children.Add(profileGame);
         void LoadGamePreference()
         {
             if(profileGame.SelectedItem is not string name)return;
             var pref=GamingPreferences.Load(name);
-            gamingEnergy.IsChecked=pref.Energy;gamingPriority.IsChecked=pref.Priority;gamingAutoRestore.IsChecked=pref.AutoRestore;
+            gamingEnergy.IsChecked=pref.Energy;gamingPriority.IsChecked=pref.Priority;gamingAutoRestore.IsChecked=pref.AutoRestore;gamingAdaptive.IsChecked=pref.AdaptiveReview;
         }
         profileGame.SelectionChanged+=(_,_)=>LoadGamePreference();
         if(GamingSession.Active()&&GamingSession.Current() is { } current)profileGame.SelectedItem=GamingPreferences.Canonical(current.Game.Name);
         LoadGamePreference();
         AddMutationButton("Guardar preferencias del videojuego",()=>{
             if(profileGame.SelectedItem is not string name)return;
-            GamingPreferences.Save(name,gamingEnergy.IsChecked==true,gamingPriority.IsChecked==true,gamingAutoRestore.IsChecked==true);
+            GamingPreferences.Save(name,gamingEnergy.IsChecked==true,gamingPriority.IsChecked==true,gamingAutoRestore.IsChecked==true,gamingAdaptive.IsChecked==true);
             status.Text="Preferencias guardadas. No se aplicaron ajustes.";
         });
         AddText(GamingTuning.Pending() is null?"Sin ajustes Gaming pendientes de restaurar.":"Hay ajustes Gaming pendientes de restaurar.");
@@ -267,6 +268,33 @@ public sealed partial class MainWindow
                 await Task.Run(()=>ResidueRetirement.RemoveEmptyInstallFolder(row.Record,token),token);
                 Render();status.Text="Carpeta vacía retirada y registrada.";
             });
+        });
+        AddText("Temporales residuales recuperables",19,true);
+        AddText("Solo archivos .tmp antiguos y directos en AppData local, con evidencia previa. No se garantiza propiedad exclusiva. Se conserva copia verificada en otra unidad; no se elimina ninguna carpeta completa.");
+        var recoverableGrid=MakeGrid(Array.Empty<ReviewFile>(),[("Archivo","Path"),("MB","SizeMB"),("Modificado","ModifiedUtc")]);
+        content.Children.Add(recoverableGrid);
+        UninstallReviewRecord? scannedRecord=null;
+        AddAsyncButton("Buscar temporales residuales recuperables",async()=>{
+            var row=uninstallRows.FirstOrDefault(x=>ReferenceEquals(x,uninstallGrid.SelectedItem));
+            if(row is null){status.Text="Selecciona una desinstalación.";return;}
+            scannedRecord=null;recoverableGrid.ItemsSource=Array.Empty<ReviewFile>();
+            await RunDiagnostic("Revisando temporales residuales...",async token=>{
+                recoverableGrid.ItemsSource=await Task.Run(()=>ResidueRecovery.Scan(row.Record,token),token);scannedRecord=row.Record;
+                status.Text="Revisión limitada; selecciona únicamente un temporal que ya no necesites.";
+            },deferDuringGaming:true);
+        });
+        AddAsyncButton("Retirar temporal con copia recuperable",async()=>{
+            if(scannedRecord is not { } record||recoverableGrid.SelectedItem is not ReviewFile file){status.Text="Selecciona un temporal revisado.";return;}
+            if(System.Windows.MessageBox.Show(this,$"¿Copiar y retirar {file.Path}? Puede afectar datos de una aplicación. Se conserva una copia en la unidad secundaria; no se garantizan permisos originales.","Confirmar retiro recuperable",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            await RunDiagnostic("Copiando y revalidando temporal...",async token=>{
+                var result=await Task.Run(()=>ResidueRecovery.Retire(record,file,token),token);status.Text=result.State;Render();
+            },deferDuringGaming:true);
+        });
+        var recoveryGrid=MakeGrid(ResidueRecovery.History(),[("Programa","Program"),("Copia","Backup"),("Estado","State")]);content.Children.Add(recoveryGrid);
+        AddAsyncButton("Recuperar temporal seleccionado",async()=>{
+            if(recoveryGrid.SelectedItem is not ResidueCopy row)return;
+            if(System.Windows.MessageBox.Show(this,$"¿Recuperar {row.File.Path} sin sobrescribir y conservando la copia?","Recuperación",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            await RunDiagnostic("Recuperando temporal...",async token=>{await Task.Run(()=>ResidueRecovery.Restore(row,token),token);status.Text="Recuperado; copia conservada.";Render();},deferDuringGaming:true);
         });
         AddText("Historial de retiro de carpetas vacías",19,true);
         content.Children.Add(MakeGrid(ResidueRetirement.History(),[("Fecha","Date"),("Programa","Program"),("Ruta","Path"),("Estado","State")]));

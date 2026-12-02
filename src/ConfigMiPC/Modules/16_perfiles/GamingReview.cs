@@ -26,18 +26,18 @@ internal static class GamingReview
         if(samples.All(x=>x.Disk>=80))sustained.Add("disco");
         return sustained.Count==0?"No se confirmó presión persistente en las tres capturas; no intensificar ajustes solo por estas mediciones.":"Presión repetida en "+string.Join(", ",sustained)+". Revisa aplicaciones autorizadas y rendimiento real; no se aplicaron cambios.";
     }
-    internal static async Task<string> Capture(CancellationToken token)
+    internal static async Task<string> Capture(CancellationToken token,bool lightweight=false)
     {
         var session=GamingSession.Current();
-        if(session is null||!GamingSession.Active())throw new IOException("Autoriza una sesión activa.");
+        if(session is null||GamingSession.Probe(session.Game)!=GamingSession.IdentityStatus.Active)throw new IOException("Autoriza una sesión activa.");
         var phase=GamingTuning.Pending() is null?"Sin ajuste registrado":"Con ajuste registrado (puede ser parcial)";
-        using var disk=new DiskActivityProbe();
-        disk.Sample();
-        var cpu=await PerformanceService.Cpu(token,1000);
+        using var disk=lightweight?null:new DiskActivityProbe();
+        disk?.Sample();
+        var cpu=await PerformanceService.Cpu(token,lightweight?250:1000);
         double? memory=PerformanceService.MemoryLoad();
-        var activity=disk.Sample();
+        var activity=disk?.Sample();
         token.ThrowIfCancellationRequested();
-        if(!GamingSession.Active()||GamingSession.Current()!=session)throw new IOException("La sesión cambió durante la medición.");
+        if(GamingSession.Probe(session.Game)!=GamingSession.IdentityStatus.Active||GamingSession.Current()!=session)throw new IOException("La sesión cambió durante la medición.");
         var history=History();
         var previous=history.FirstOrDefault(x=>x.Game==session.Game);
         var reading=new GamingReading(session.Game,DateTimeOffset.Now,cpu,memory,activity,phase,Recommend(cpu,memory,activity));

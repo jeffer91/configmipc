@@ -1,6 +1,6 @@
 using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
-internal sealed record GamingPreference(string Game,bool Energy,bool Priority,bool AutoRestore,string[]? CloseSuggestions=null);
+internal sealed record GamingPreference(string Game,bool Energy,bool Priority,bool AutoRestore,string[]? CloseSuggestions=null,bool AdaptiveReview=false);
 internal static class GamingPreferences
 {
     private const string Key="gaming-preferences";
@@ -23,11 +23,11 @@ internal static class GamingPreferences
         LocalDatabase.Default.Write(Key,rows.Where(x=>x.Game!=pref.Game).Append(pref with{CloseSuggestions=NormalizeSuggestions(names)}).ToArray());
         LocalHistory.Add("Gaming",pref.Game,"Sugerencias de cierre recordadas; requieren autorización en cada sesión.");
     }
-    internal static void Save(string game,bool energy,bool priority,bool autoRestore)
+    internal static void Save(string game,bool energy,bool priority,bool autoRestore,bool adaptiveReview=false)
     {
         var key=Canonical(game);
         var rows=LocalDatabase.Default.Read<GamingPreference[]>(Key)??[];
-        LocalDatabase.Default.Write(Key,rows.Where(x=>x.Game!=key).Append(new GamingPreference(key,energy,priority,autoRestore,Load(key).CloseSuggestions)).ToArray());
+        LocalDatabase.Default.Write(Key,rows.Where(x=>x.Game!=key).Append(new GamingPreference(key,energy,priority,autoRestore,Load(key).CloseSuggestions,adaptiveReview)).ToArray());
         LocalHistory.Add("Gaming",key,"Preferencias guardadas; no se aplicaron ajustes.");
     }
 }

@@ -52,6 +52,7 @@ internal static class LocalHistory
         items.AddRange(UninstallReview.History().Select(x=>new HistoryItem(x.Date,"Desinstalación",x.App.Name,x.State,x.App.Location)));
         items.AddRange(PerformanceReview.History().Select(x=>new HistoryItem(x.Date,"Rendimiento","Captura manual","Medición",string.Join("; ",x.Findings))));
         items.AddRange(StartupReview.History().Select(x=>new HistoryItem(x.Date,"Inicio de Windows",x.Entry.Name,x.State)));
+        items.AddRange(ResidueRecovery.History().Select(x=>new HistoryItem(x.Date,"Residuo recuperable",x.File.Path,x.State,x.Backup)));
         items.AddRange(ResidueRetirement.History().Select(x=>new HistoryItem(x.Date,"Retiro de carpeta",x.Program,x.State,x.Path)));
         items.AddRange(OptimizationFeedback.Read().Select(x=>new HistoryItem(x.Date,"Valoración / "+x.Category,x.Subject,x.Verdict)));
         return items.OrderByDescending(x=>x.Date).Take(1000).ToArray();

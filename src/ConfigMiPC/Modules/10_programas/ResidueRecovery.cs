@@ -1,0 +1,96 @@
+using System.IO;
+using ConfigMiPC.Core;
+namespace ConfigMiPC.Modules;
+internal sealed record ResidueCopy(Guid Id,DateTimeOffset Date,string Program,ReviewFile File,string Backup,string BackupVolume,DateTime CreatedUtc,string State);
+internal static class ResidueRecovery
+{
+    private const string Key="residue-recovery";
+    internal static ResidueCopy[] History()=>LocalDatabase.Default.Read<ResidueCopy[]>(Key)??[];
+    private static void Save(ResidueCopy row)
+    {
+        var old=History();
+        if(old.Length>=500&&!old.Any(x=>x.Id==row.Id))throw new IOException("Registro de recuperación lleno; no se descartan copias anteriores automáticamente.");
+        LocalDatabase.Default.Write(Key,old.Where(x=>x.Id!=row.Id).Prepend(row).ToArray());
+    }
+    internal static bool EligibleName(string path)=>string.Equals(Path.GetExtension(path),".tmp",StringComparison.OrdinalIgnoreCase);
+    private static void CheckFolder(UninstallReviewRecord record,string folder,CancellationToken token)
+    {
+        if(!UninstallReview.History().Contains(record))throw new IOException("Registro no vigente.");
+        var name=record.App.Name.Trim();
+        if(name.Length<3||name.IndexOfAny(Path.GetInvalidFileNameChars())>=0||name is "." or "..")throw new IOException("Nombre no elegible.");
+        var local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var expected=Path.Combine(local,name);
+        if(!string.Equals(folder,expected,StringComparison.OrdinalIgnoreCase)||string.Equals(folder,Path.Combine(local,"ConfigMiPC"),StringComparison.OrdinalIgnoreCase))throw new IOException("Solo carpeta local AppData de nombre exacto; no incluye otras ubicaciones.");
+        if(!(ResidueEvidence.History().FirstOrDefault(x=>x.Id==record.Id)?.Candidates.Any(x=>x.Kind=="Carpeta"&&string.Equals(x.Location,folder,StringComparison.OrdinalIgnoreCase))??false))throw new IOException("No existe evidencia previa de la carpeta.");
+        var apps=GuardianInventory.Read(token);
+        if(apps.Any(a=>a.Key==record.App.Key||string.Equals(a.Name,record.App.Name,StringComparison.OrdinalIgnoreCase)||ResidueEvidence.Overlaps(a.Location,folder)))throw new IOException("Programa instalado o posible ubicación compartida.");
+        PreferredPaths.CheckDirectory(folder);RuleStore.AssertAllowed(folder);
+        if(new DriveInfo(Path.GetPathRoot(folder)!).DriveFormat!="NTFS")throw new IOException("Origen no NTFS.");
+    }
+    private static void CheckFile(string path,string folder)
+    {
+        if(!string.Equals(Path.GetDirectoryName(path),folder,StringComparison.OrdinalIgnoreCase)||!EligibleName(path)||File.GetLastWriteTimeUtc(path)>DateTime.UtcNow.AddDays(-7))throw new IOException("Solo temporales directos de más de siete días.");
+        RuleStore.AssertAllowed(path);
+    }
+    internal static ReviewFile[] Scan(UninstallReviewRecord record,CancellationToken token)
+    {
+        var folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),record.App.Name.Trim());
+        CheckFolder(record,folder,token);
+        var list=new List<ReviewFile>();long total=0;
+        foreach(var path in Directory.EnumerateFiles(folder,"*.tmp",SearchOption.TopDirectoryOnly).Take(100))
+        {
+            token.ThrowIfCancellationRequested();
+            try{CheckFile(path,folder);using var f=MigrationNative.OpenReadLocked(path);if(f.Length>32L*1048576||total+f.Length>128L*1048576)continue;total+=f.Length;list.Add(CleanupService.ReadLocked(path,f,token,true));}
+            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){}
+        }
+        return list.ToArray();
+    }
+    private static void CopyVerified(FileStream source,string destination,string hash,DateTime created,DateTime modified,CancellationToken token)
+    {
+        using var output=new FileStream(destination,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.Read,131072,FileOptions.WriteThrough);
+        MigrationNative.Check(output.SafeFileHandle,destination);
+        source.Position=0;var buffer=new byte[131072];int n;
+        while((n=source.Read(buffer))>0){token.ThrowIfCancellationRequested();output.Write(buffer,0,n);}
+        output.Flush(true);
+        if(output.Length!=source.Length||CleanupService.Hash(output,token)!=hash||CleanupService.Hash(source,token)!=hash)throw new IOException("Copia no verificada; origen conservado.");
+        MigrationNative.CopyTimes(output,created,modified);output.Flush(true);
+    }
+    internal static ResidueCopy Retire(UninstallReviewRecord record,ReviewFile file,CancellationToken token)=>CleanupService.Exclusive(()=>{
+        var folder=Path.GetDirectoryName(file.Path)!;CheckFolder(record,folder,token);CheckFile(file.Path,folder);
+        SafetyGate.RequireRetirement();
+        using var source=MigrationNative.OpenReadLocked(file.Path,true);
+        CleanupService.Revalidate(file,source,token);
+        if(file.Bytes>32L*1048576||file.Hash.Length!=64)throw new IOException("Archivo fuera de límites.");
+        var target=PreferredPaths.Target();var volume=MigrationNative.VolumeId(target.Root);
+        if(volume==file.Volume)throw new IOException("Se requiere otra unidad.");
+        var dir=Path.Combine(target.Root,"ConfigMiPC-Residuos");PreferredPaths.EnsureSafeDirectory(dir,target);
+        var id=Guid.NewGuid();var backup=Path.Combine(dir,id.ToString("N")+".tmp");
+        var row=new ResidueCopy(id,DateTimeOffset.Now,record.App.Name,file,backup,volume,File.GetCreationTimeUtc(file.Path),"Copia pendiente; origen conservado");
+        Save(row);
+        CopyVerified(source,backup,file.Hash,row.CreatedUtc,file.ModifiedUtc,token);
+        using var verified=MigrationNative.OpenReadLocked(backup);
+        if(CleanupService.Hash(verified,token)!=file.Hash||MigrationNative.VolumeId(target.Root)!=volume)throw new IOException("Respaldo no confirmado.");
+        Save(row with{State="Copia verificada; retiro pendiente"});
+        CheckFolder(record,folder,token);CheckFile(file.Path,folder);CleanupService.Revalidate(file,source,token);
+        token.ThrowIfCancellationRequested();SafetyGate.RequireRetirement();
+        if(MigrationNative.VolumeId(target.Root)!=volume)throw new IOException("Cambió unidad de respaldo.");
+        MigrationNative.MarkDelete(source);source.Dispose();
+        if(File.Exists(file.Path))throw new IOException("Retiro no confirmado; conserva copia.");
+        row=row with{State="Retiro verificado; copia conservada"};Save(row);return row;
+    });
+    internal static void Restore(ResidueCopy row,CancellationToken token)=>CleanupService.Exclusive(()=>{
+        if(!History().Contains(row)||row.State!="Retiro verificado; copia conservada")throw new IOException("Registro no recuperable automáticamente; revisar copias pendientes.");
+        var folder=Path.GetDirectoryName(row.File.Path)!;
+        var expected=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),row.Program.Trim());
+        if(!string.Equals(folder,expected,StringComparison.OrdinalIgnoreCase)||!EligibleName(row.File.Path))throw new IOException("Ruta original no válida.");
+        PreferredPaths.CheckDirectory(folder);RuleStore.AssertAllowed(row.File.Path);
+        if(MigrationNative.VolumeId(Path.GetPathRoot(row.File.Path)!)!=row.File.Volume||MigrationNative.VolumeId(Path.GetPathRoot(row.Backup)!)!=row.BackupVolume)throw new IOException("Identidad de volumen cambió.");
+        PreferredPaths.CheckDirectory(Path.GetDirectoryName(row.Backup)!);
+        using var source=MigrationNative.OpenReadLocked(row.Backup);
+        if(source.Length!=row.File.Bytes||CleanupService.Hash(source,token)!=row.File.Hash)throw new IOException("Copia alterada.");
+        if(File.Exists(row.File.Path))throw new IOException("Origen ocupado; no se sobrescribe.");
+        Save(row with{State="Recuperación pendiente; copia conservada"});
+        CopyVerified(source,row.File.Path,row.File.Hash,row.CreatedUtc,row.File.ModifiedUtc,token);
+        Save(row with{State="Recuperado; copia conservada"});return true;
+    });
+}

@@ -29,7 +29,7 @@ internal sealed class GuardianHost : IDisposable
     private bool running,disposed,ownsMutex;
     private GameIdentity? lastGame;
     private OptimizationRating[]? cycleFeedback;
-    private DateTimeOffset nextGamingRecovery=DateTimeOffset.MinValue;
+    private DateTimeOffset nextGamingRecovery=DateTimeOffset.MinValue,nextGamingReview=DateTimeOffset.MinValue;
     private Dictionary<string,AuditItem> pending=new(StringComparer.OrdinalIgnoreCase);
     internal GuardianHost(Action<int> shutdown) => this.shutdown=shutdown;
     internal void Start()
@@ -122,6 +122,18 @@ internal sealed class GuardianHost : IDisposable
                 Add("Vigilancia","Vigilancia de archivos suspendida durante juego o grabación; los cambios de ese intervalo pueden requerir revisión posterior.");
             }
             if(quiet&&diskProbe is not null){diskProbe.Dispose();diskProbe=null;}
+            if(game is not null&&now>=nextGamingReview&&!Recording()&&!OperationCoordinator.UserWaiting())
+            {
+                nextGamingReview=now.AddMinutes(2);
+                if(GamingSession.Current()?.Game==game&&GamingPreferences.Load(game.Name).AdaptiveReview)
+                {
+                    try{
+                        await GamingReview.Capture(stop.Token,true);
+                        var readings=GamingReview.History();var latest=readings.FirstOrDefault();
+                        if(latest is not null&&latest.Game==game){var advice=GamingReview.PersistentPressure(readings,latest);if(advice.StartsWith("Presión repetida",StringComparison.Ordinal))Add("Gaming rendimiento",advice);}
+                    }catch(Exception ex) when(ex is not OperationCanceledException){state.Error="Captura Gaming no confirmada: "+ex.Message;}
+                }
+            }
             if(!quiet && !OperationCoordinator.UserWaiting() && now>=nextUsage)
             {
                 nextUsage=now.AddSeconds(30);
