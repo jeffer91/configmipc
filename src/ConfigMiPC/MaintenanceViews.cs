@@ -70,7 +70,7 @@ public sealed partial class MainWindow
             SettingsRecovery.Restore(change);Render();status.Text="Ajuste restaurado y comprobado.";
         });
         AddButton("Ir a perfiles para restaurar energía",()=>menu.SelectedIndex=15);
-        AddText("La recuperación de carpetas personales exige ubicaciones convencionales vacías y el volumen original identificado. Registros antiguos sin identidad requieren recuperación manual. No se reconstruyen archivos eliminados por limpieza.");
+        AddText("La recuperación de rutas que conservaron archivos no mueve ni borra datos. Los registros antiguos exigen carpetas vacías y volumen identificado; sin identidad se requiere recuperación manual. No se reconstruyen archivos eliminados por limpieza.");
     }
     private void UpdateView()
     {

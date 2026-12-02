@@ -66,3 +66,5 @@ El usuario confirmó inicio de RC5 en Windows 11 y reportó timeout de hardware 
 Actualizador portable: detección automática, autorización, descarga con progreso, verificación de ZIP y EXE, proceso auxiliar tras cierre, prueba de navegación en equipo y copia anterior. La instalación de RC5 a RC6 requiere descarga manual. No hay firma digital; la integridad se basa en el digest oficial. El flujo de sustitución y reinicio aún necesita prueba física. Guardian debe estar desactivado; no se modifica su configuración sin consentimiento.
 
 Se añade cancelación global para consultas, tiempo transcurrido y estimación de descarga a partir de bytes medidos; no se atribuye un ETA a consultas heterogéneas. El cancelado de descarga no inicia el proceso auxiliar. Se conserva la versión anterior y se actualiza el manifiesto cuando es posible.
+
+Prueba física: estructura D creada correctamente. Se reportó bloqueo de Descargas no vacía. Se incorpora redirección no destructiva con conservación de contenidos en origen y destino, aviso explícito, omisión de rutas correctas y recuperación de ruta. No se certifica traslado masivo ni migración a Electron. Validación física pendiente.

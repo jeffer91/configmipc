@@ -86,32 +86,60 @@ public sealed partial class MainWindow
     }
     private void DownloadsView()
     {
-        AddText("Redirección oficial de seis carpetas de Windows. Solo se cambian ubicaciones convencionales vacías; no se mueven ni eliminan datos.");
+        AddText("Configura las seis carpetas personales de Windows. Los archivos existentes se conservan exactamente donde están. Las aplicaciones abiertas pueden necesitar reiniciarse.");
+        var targetAvailable=false;
+        try{_=ConfigMiPC.Core.PreferredPaths.Target();targetAvailable=true;}catch(Exception ex){AddText("Primero configura la unidad preferida: "+ex.Message);}
         foreach(var route in DownloadService.Routes)
         {
             try
             {
                 var old=DownloadService.Current(route.Name);
                 AddText(route.Label+": "+old,17,true);
-                AddMutationButton("Configurar "+route.Label+" en unidad preferida",()=>{
+                var legacy=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),route.Name);
+                if(targetAvailable)
+                {
                     var next=DownloadService.Destination(route.Name);
-                    if(System.Windows.MessageBox.Show(this,$"¿Cambiar {route.Label} de {old} a {next}? Ambas carpetas deben estar vacías. No se moverán archivos.","Confirmar",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-                    DownloadService.RedirectEmpty(old,next,route.Name);Render();status.Text="Ubicación verificada. Reinicia las aplicaciones abiertas.";
-                });
+                    if(string.Equals(old,next,StringComparison.OrdinalIgnoreCase))AddText("Correcto: ya usa la unidad preferida.");
+                    else
+                    {
+                        AddText("Destino propuesto: "+next);
+                        AddMutationButton("Redirigir "+route.Label+" sin eliminar archivos",()=>{
+                            if(System.Windows.MessageBox.Show(this,$"¿Configurar {route.Label} en {next}? Los archivos que ya existen en {old} se quedarán allí; los nuevos archivos podrán guardarse en la nueva ubicación. No se sobrescribe ni elimina nada. Cierra las aplicaciones que usan esa carpeta antes de continuar.","Confirmar redirección",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+                            DownloadService.RedirectKeepingFiles(old,next,route.Name);Render();status.Text="Ubicación comprobada. Archivos anteriores conservados.";
+                        });
+                    }
+                }
+                if(System.IO.Directory.Exists(legacy))
+                {
+                    try
+                    {
+                        int count=System.IO.Directory.EnumerateFileSystemEntries(legacy).Take(101).Count();
+                        if(count>0)
+                        {
+                            AddText("Ubicación anterior: "+legacy+" · "+(count>100?"Más de 100":count.ToString())+" elementos directos (incluidos posibles archivos de configuración). No se han trasladado.");
+                            AddButton("Abrir carpeta anterior de "+route.Label,()=>System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe"){UseShellExecute=true,Arguments="\""+legacy+"\""}));
+                        }
+                    }catch(Exception ex){AddText("Contenido anterior no comprobado: "+ex.Message);}
+                }
             }
             catch(Exception ex){AddText(route.Label+": no disponible. "+ex.Message);}
         }
-        AddMutationButton("Configurar todas las carpetas vacías",()=>{
+        if(targetAvailable)AddMutationButton("Configurar todas las rutas pendientes conservando archivos",()=>{
             var target=ConfigMiPC.Core.PreferredPaths.Target();
-            if(System.Windows.MessageBox.Show(this,$"¿Redirigir las seis carpetas personales a {target.Root}? Solo se cambiarán carpetas convencionales vacías. Las demás se omiten sin borrar nada.","Confirmar",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            if(System.Windows.MessageBox.Show(this,$"¿Redirigir las carpetas convencionales pendientes a {target.Root}? Los archivos existentes permanecen en sus ubicaciones. Se omiten rutas ya configuradas y ubicaciones no compatibles. Cierra las aplicaciones que las utilizan.","Confirmar",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             var results=new List<string>();
             foreach(var route in DownloadService.Routes)
             {
-                try{DownloadService.RedirectEmpty(DownloadService.Current(route.Name),DownloadService.Destination(route.Name),route.Name);results.Add(route.Label+": verificada");}
-                catch(Exception ex){results.Add(route.Label+": omitida / revisar — "+ex.Message);}
+                try{
+                    var old=DownloadService.Current(route.Name);var dest=DownloadService.Destination(route.Name);
+                    if(string.Equals(old,dest,StringComparison.OrdinalIgnoreCase)){results.Add(route.Label+": ya configurada");continue;}
+                    DownloadService.RedirectKeepingFiles(old,dest,route.Name);
+                    results.Add(route.Label+": redirigida; archivos anteriores conservados");
+                }catch(Exception ex){results.Add(route.Label+": omitida / revisar — "+ex.Message);}
             }
             Render();AddText(string.Join(Environment.NewLine,results));status.Text="Revisa el resultado individual.";
         });
+        AddText("Si necesitas trasladar archivos existentes, abre la carpeta anterior y copia los archivos a la nueva ubicación. Verifica que abran antes de eliminar originales. No se eliminan automáticamente descargas ni accesos de escritorio.");
         AddText("Configuración guiada por aplicación",19,true);
         foreach(var text in new[]{"Brave: Configuración > Descargas; elegir Descargas de la unidad secundaria. ChatGPT/Claude web dependen de esa configuración.","Telegram y WhatsApp: revisar opciones de descarga y guardado de archivos.","GitHub Desktop: elegir carpeta Proyectos al clonar repositorios.","VS Code: abrir proyectos guardados en la unidad secundaria.","OBS: Ajustes > Salida > Ruta de grabación; elegir Videos/OBS.","EA App/Steam/PokeMMO: elegir biblioteca de Juegos mediante las opciones oficiales."})AddText(text);
         AddText("Las rutas particulares de las aplicaciones no se modifican ni se verifican automáticamente en esta entrega.");

@@ -24,8 +24,8 @@ internal static class SettingsRecovery
         }
         else if(selected.Kind=="download-history")
         {
-            if(selected.State!="Verificado"||selected.Old is null)throw new IOException("Registro no confirmado o ya revertido.");
-            DownloadService.RestoreEmpty(selected.New,selected.Old,selected.Variable??"Downloads",selected.Volume);
+            if(selected.State is not ("Verificado" or "Verificado; archivos conservados")||selected.Old is null)throw new IOException("Registro no confirmado o ya revertido.");
+            DownloadService.RestoreEmpty(selected.New,selected.Old,selected.Variable??"Downloads",selected.Volume,selected.State=="Verificado; archivos conservados");
         }
         else throw new IOException("Ajuste no compatible.");
         var temp=selected.File+"."+Guid.NewGuid().ToString("N")+".tmp";

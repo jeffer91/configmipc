@@ -36,7 +36,7 @@ internal static class DownloadService
         var id=Route(name).Id;Marshal.ThrowExceptionForHR(SHSetKnownFolderPath(ref id,0,IntPtr.Zero,path));
         if(!Same(Current(name),path))throw new IOException("No se verificó la ubicación resultante.");
     }
-    internal static void RestoreEmpty(string expectedCurrent,string previous,string name="Downloads",string? volume=null)
+    internal static void RestoreEmpty(string expectedCurrent,string previous,string name="Downloads",string? volume=null,bool preserveContents=false)
     {
         var route=Route(name);
         if(!Same(Current(name),expectedCurrent))throw new IOException("La ubicación cambió desde la operación original.");
@@ -46,12 +46,15 @@ internal static class DownloadService
         var root=Path.GetPathRoot(expectedCurrent)!;
         if(volume is null||!Same(MigrationNative.VolumeId(root),volume))throw new IOException("No se ha podido acreditar la identidad del destino anterior; recuperación manual.");
         if(!Same(expectedCurrent,Path.Combine(root,route.DestinationName)))throw new IOException("Destino anterior no reconocido.");
-        Empty(previous);Empty(expectedCurrent);
+        if(preserveContents){PreferredPaths.CheckDirectory(previous);PreferredPaths.CheckDirectory(expectedCurrent);}
+        else{Empty(previous);Empty(expectedCurrent);}
         if(!Same(Current(name),expectedCurrent)||!Same(MigrationNative.VolumeId(root),volume))throw new IOException("La ubicación o volumen cambió.");
         Set(name,previous);
     }
     internal static string Destination(string name="Downloads")=>Path.Combine(PreferredPaths.Target().Root,Route(name).DestinationName);
-    internal static void RedirectEmpty(string expectedOld,string expectedNew,string name="Downloads")
+    internal static void RedirectEmpty(string expectedOld,string expectedNew,string name="Downloads")=>Redirect(expectedOld,expectedNew,name,false);
+    internal static void RedirectKeepingFiles(string expectedOld,string expectedNew,string name="Downloads")=>Redirect(expectedOld,expectedNew,name,true);
+    private static void Redirect(string expectedOld,string expectedNew,string name,bool preserveContents)
     {
         var route=Route(name);
         var old=Current(name);var target=PreferredPaths.Target();var dest=Path.Combine(target.Root,route.DestinationName);
@@ -60,7 +63,8 @@ internal static class DownloadService
         var profile=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if(!Same(old,Path.Combine(profile,route.Name))||!AuditService.AllowedPath(old,profile))throw new IOException("Ubicación no convencional, sincronizada o no elegible. Usa la interfaz de Windows.");
         var volume=MigrationNative.VolumeId(target.Root);
-        Empty(old);PreferredPaths.EnsureSafeDirectory(dest,target);Empty(dest);
+        PreferredPaths.CheckDirectory(old);PreferredPaths.EnsureSafeDirectory(dest,target);PreferredPaths.CheckDirectory(dest);
+        if(!preserveContents){Empty(old);Empty(dest);}
         var local=Path.Combine(LocalDatabase.DataFolder,"download-history");Directory.CreateDirectory(local);
         var record=Path.Combine(local,Guid.NewGuid().ToString("N")+".json");
         void Save(string state)
@@ -71,9 +75,10 @@ internal static class DownloadService
             File.Move(temp,record,true);
         }
         Save("Cambio solicitado");
-        Empty(old);Empty(dest);
+        PreferredPaths.CheckDirectory(old);PreferredPaths.CheckDirectory(dest);
+        if(!preserveContents){Empty(old);Empty(dest);}
         if(!Same(Current(name),old)||!Same(MigrationNative.VolumeId(target.Root),volume))throw new IOException("Las carpetas o volumen cambiaron.");
         Set(name,dest);
-        Save("Verificado");
+        Save(preserveContents?"Verificado; archivos conservados":"Verificado");
     }
 }
