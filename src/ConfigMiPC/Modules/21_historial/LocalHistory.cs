@@ -3,7 +3,7 @@ using System.Text.Json;
 using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
 internal sealed record HistoryItem(DateTimeOffset Date,string Kind,string Subject,string State,string? Detail=null);
-internal sealed record SettingChange(string File,string Kind,DateTimeOffset Date,string? Old,string New,string State,string? Variable=null)
+internal sealed record SettingChange(string File,string Kind,DateTimeOffset Date,string? Old,string New,string State,string? Variable=null,string? Volume=null)
 {
     public string Subject=>Variable??Kind;
 }
@@ -30,7 +30,7 @@ internal static class LocalHistory
                     using var doc=JsonDocument.Parse(File.ReadAllText(p));var d=doc.RootElement;
                     var old=d.GetProperty("Old").GetString();
                     var next=d.GetProperty("New").GetString();if(next is null)continue;
-                    list.Add(new(p,kind,d.GetProperty("Date").GetDateTimeOffset(),old,next,d.GetProperty("State").GetString()??"",d.TryGetProperty("Variable",out var v)?v.GetString():null));
+                    list.Add(new(p,kind,d.GetProperty("Date").GetDateTimeOffset(),old,next,d.GetProperty("State").GetString()??"",d.TryGetProperty("Variable",out var v)?v.GetString():null,d.TryGetProperty("Volume",out var volume)?volume.GetString():null));
                 }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException){}
             }
         }

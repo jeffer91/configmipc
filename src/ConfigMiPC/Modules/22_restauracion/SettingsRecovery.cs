@@ -25,14 +25,14 @@ internal static class SettingsRecovery
         else if(selected.Kind=="download-history")
         {
             if(selected.State!="Verificado"||selected.Old is null)throw new IOException("Registro no confirmado o ya revertido.");
-            DownloadService.RestoreEmpty(selected.New,selected.Old);
+            DownloadService.RestoreEmpty(selected.New,selected.Old,selected.Variable??"Downloads",selected.Volume);
         }
         else throw new IOException("Ajuste no compatible.");
         var temp=selected.File+"."+Guid.NewGuid().ToString("N")+".tmp";
         try
         {
             using(var file=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
-            {JsonSerializer.Serialize(file,new{selected.Old,selected.New,selected.Date,selected.Variable,State="Restaurado"});file.Flush(true);}
+            {JsonSerializer.Serialize(file,new{selected.Old,selected.New,selected.Date,selected.Variable,selected.Volume,State="Restaurado"});file.Flush(true);}
             File.Move(temp,selected.File,true);
         }
         finally{if(File.Exists(temp))File.Delete(temp);}

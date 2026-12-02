@@ -24,8 +24,8 @@ public sealed partial class MainWindow
             await RunDiagnostic("Preparando estructura...",async token=>{grid.ItemsSource=await Task.Run(()=>SetupService.Create(r,v,web,token),token);});
         });
         AddButton("Cancelar",()=>diagnostic?.Cancel());
-        foreach(var step in new[]{(11,"3. Revisar rutas de descargas"),(10,"4. Instalar programas seleccionados"),(12,"5. Configurar caché compatible"),(5,"6. Activar Guardian"),(20,"7. Crear respaldo"),(19,"8. Revisar seguridad")})
+        foreach(var step in new[]{(11,"3. Configurar carpetas personales y descargas"),(10,"4. Instalar programas seleccionados"),(12,"5. Configurar caché compatible"),(5,"6. Activar Guardian"),(20,"7. Crear respaldo"),(19,"8. Revisar seguridad")})
         {var i=step.Item1-1;AddButton(step.Item2,()=>menu.SelectedIndex=i);}
-        AddText("Las carpetas creadas no redirigen automáticamente Escritorio, Documentos, Imágenes, Música o Videos. Revisa sus propiedades de ubicación en Windows. No instales todo sin revisar espacio y compatibilidad.");
+        AddText("Tras crear la estructura, abre el paso 3 para redirigir las seis carpetas personales vacías. Las no vacías o sincronizadas requieren Propiedades > Ubicación y respaldo previo.");
     }
 }

@@ -53,7 +53,7 @@ public sealed partial class MainWindow
     }
     private void SettingsRecoveryView()
     {
-        AddText("Restauración de descargas y variables de caché",19,true);
+        AddText("Restauración de carpetas personales y variables de caché",19,true);
         var grid=MakeGrid(LocalHistory.Changes(),[("Fecha","Date"),("Ajuste","Subject"),("Anterior","Old"),("Nuevo","New"),("Estado","State")]);content.Children.Add(grid);
         AddMutationButton("Restaurar ajuste seleccionado",()=>{
             if(grid.SelectedItem is not SettingChange change){status.Text="Selecciona un ajuste.";return;}
@@ -61,7 +61,7 @@ public sealed partial class MainWindow
             SettingsRecovery.Restore(change);Render();status.Text="Ajuste restaurado y comprobado.";
         });
         AddButton("Ir a perfiles para restaurar energía",()=>menu.SelectedIndex=15);
-        AddText("La recuperación de descargas se limita a la carpeta convencional de la cuenta y exige ambas carpetas vacías. No se reconstruyen archivos eliminados por limpieza.");
+        AddText("La recuperación de carpetas personales exige ubicaciones convencionales vacías y el volumen original identificado. Registros antiguos sin identidad requieren recuperación manual. No se reconstruyen archivos eliminados por limpieza.");
     }
     private void UpdateView()
     {

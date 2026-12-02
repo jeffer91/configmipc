@@ -160,12 +160,25 @@ internal sealed class GuardianHost : IDisposable
     }
     private void ReviewRoutes()
     {
-        var download=DownloadService.Current();
+        var paths=new Dictionary<string,string>();
+        foreach(var route in DownloadService.Routes)
+        {
+            try
+            {
+                var path=DownloadService.Current(route.Name);
+                paths[route.Name]=path;
+                if(state.KnownPaths?.TryGetValue(route.Name,out var previous)==true&&!string.Equals(previous,path,StringComparison.OrdinalIgnoreCase))
+                    Add("Rutas","Cambió la carpeta "+route.Label+". Revisar ubicación.",path);
+            }
+            catch(Exception ex){Add("Rutas","No se pudo comprobar "+route.Label+": "+ex.Message);}
+        }
+        state.KnownPaths=paths;
+        var download=paths.GetValueOrDefault("Downloads");
         var npm=CacheService.Current("npm");
         var pip=CacheService.Current("pip");
         if(state.PathsInitialized)
         {
-            if(!string.Equals(download,state.DownloadPath,StringComparison.OrdinalIgnoreCase))Add("Rutas","Cambió la carpeta Descargas de Windows. Revisar ubicación.",download);
+            
             if(!string.Equals(npm,state.NpmCache,StringComparison.OrdinalIgnoreCase))Add("Caché","Cambió la variable de caché npm.",npm);
             if(!string.Equals(pip,state.PipCache,StringComparison.OrdinalIgnoreCase))Add("Caché","Cambió la variable de caché pip.",pip);
         }

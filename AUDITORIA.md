@@ -51,3 +51,5 @@ Persistencia de cola Guardian en el snapshot SQLite, restauración de entradas n
 
 ## RC5: coordinación y arranque
 Se añade exclusión entre operaciones de interfaz y ciclos de Guardian por un archivo abierto en exclusiva, instancia única de interfaz por sesión, bloqueo de cierre durante operaciones, comprobación posterior de instalación por ID y mejor registro de cambios de energía. CI ejecuta el binario autocontenido y recorre 24 pantallas sin pulsar acciones; no prueba cambios reales. Se mantiene el bloqueo de retiros por defecto. La administración de discos sigue siendo asistida. Pendientes: probar CI y PC físico, redirecciones, respaldos masivos, adaptadores de aplicaciones y actualizador.
+
+Redirección de seis carpetas conocidas mediante API oficial, con destinos convencionales vacíos, confirmación, diario con identidad de volumen y restauración restringida. No toca datos existentes ni AppData. Guardian compara las seis rutas. Las carpetas con desktop.ini u otros elementos se omiten y requieren configuración manual. Los registros antiguos sin GUID no se restauran automáticamente.

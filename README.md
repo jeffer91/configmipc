@@ -28,3 +28,5 @@ SQLite guarda reglas, estado de Guardian, capturas e historial local. Los JSON a
 Guardian conserva la cola de cambios en cada checkpoint, detecta cambios de Descargas y variables npm/pip y genera recordatorios semanales y mensuales. Programas permite listar, actualizar, reparar y desinstalar por ID exacto de WinGet con autorización individual.
 
 RC5 coordina operaciones de la interfaz y Guardian por una exclusión local y permite una sola ventana por sesión de usuario. Si una operación está activa, reintenta al terminar. La administración de un disco sin particiones se abre mediante Windows, sin formateo automático.
+
+El módulo Descargas permite configurar las seis carpetas personales de Windows en destinos vacíos del disco preferido. No mueve datos ni modifica carpetas sincronizadas. Las no vacías se omiten; revisa el resultado individual.

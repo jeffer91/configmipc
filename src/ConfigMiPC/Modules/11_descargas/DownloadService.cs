@@ -3,49 +3,77 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
+internal sealed record KnownRoute(string Name,string Label,string DestinationName,Guid Id);
 internal static class DownloadService
 {
-    private static readonly Guid Downloads=new("374DE290-123F-4565-9164-39C4925E467B");
+    internal static readonly KnownRoute[] Routes=[
+        new("Downloads","Descargas","Descargas",new("374DE290-123F-4565-9164-39C4925E467B")),
+        new("Desktop","Escritorio","Escritorio",new("B4BFCC3A-DB2C-424C-B029-7FE99A87C641")),
+        new("Documents","Documentos","Documentos",new("FDD39AD0-238F-46AF-ADB4-6C85480369C7")),
+        new("Pictures","Imágenes","Imagenes",new("33E28130-4E1E-4676-835A-98395C3BC3BB")),
+        new("Music","Música","Musica",new("4BD8D571-6D19-48D3-BE97-422220080E43")),
+        new("Videos","Videos","Videos",new("18989B1D-99B5-455B-841C-AB7C74E4DDFC"))
+    ];
+    internal static KnownRoute Route(string name)=>Routes.SingleOrDefault(r=>r.Name==name)??throw new IOException("Carpeta de Windows no admitida.");
     [DllImport("shell32.dll")]private static extern int SHGetKnownFolderPath(ref Guid id,uint flags,IntPtr token,out IntPtr path);
     [DllImport("shell32.dll",CharSet=CharSet.Unicode)]private static extern int SHSetKnownFolderPath(ref Guid id,uint flags,IntPtr token,string path);
-    internal static string Current()
+    internal static string Current(string name="Downloads")
     {
-        var id=Downloads;var hr=SHGetKnownFolderPath(ref id,0,IntPtr.Zero,out var p);
+        var id=Route(name).Id;var hr=SHGetKnownFolderPath(ref id,0,IntPtr.Zero,out var p);
         try{Marshal.ThrowExceptionForHR(hr);return Marshal.PtrToStringUni(p)??throw new IOException("Ruta no disponible.");}
         finally{if(p!=IntPtr.Zero)Marshal.FreeCoTaskMem(p);}
     }
-    internal static void RestoreEmpty(string expectedCurrent,string previous)
+    private static bool Same(string a,string b)=>string.Equals(a,b,StringComparison.OrdinalIgnoreCase);
+    private static void Empty(string path)
     {
-        if(!string.Equals(Current(),expectedCurrent,StringComparison.OrdinalIgnoreCase))throw new IOException("Descargas cambió desde la operación original.");
+        PreferredPaths.CheckDirectory(path);
+        // A default Desktop may contain a harmless desktop.ini, but do not
+        // discard or ignore any existing item. Use Windows Location UI instead.
+        if(Directory.EnumerateFileSystemEntries(path).Any())throw new IOException("Carpeta no vacía: "+path+". Usa Propiedades > Ubicación después de respaldar.");
+    }
+    private static void Set(string name,string path)
+    {
+        var id=Route(name).Id;Marshal.ThrowExceptionForHR(SHSetKnownFolderPath(ref id,0,IntPtr.Zero,path));
+        if(!Same(Current(name),path))throw new IOException("No se verificó la ubicación resultante.");
+    }
+    internal static void RestoreEmpty(string expectedCurrent,string previous,string name="Downloads",string? volume=null)
+    {
+        var route=Route(name);
+        if(!Same(Current(name),expectedCurrent))throw new IOException("La ubicación cambió desde la operación original.");
         BackupService.LocalPath(previous);BackupService.LocalPath(expectedCurrent);
         var profile=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        // Restrict reversal to the conventional Downloads folder in the current account.
-        if(!string.Equals(previous,Path.Combine(profile,"Downloads"),StringComparison.OrdinalIgnoreCase)||!AuditService.AllowedPath(previous,profile))throw new IOException("La ubicación anterior requiere recuperación manual.");
-        if(!string.Equals(expectedCurrent,Path.Combine(Path.GetPathRoot(expectedCurrent)!,"Descargas"),StringComparison.OrdinalIgnoreCase))throw new IOException("Destino anterior no reconocido.");
-        PreferredPaths.CheckDirectory(previous);PreferredPaths.CheckDirectory(expectedCurrent);
-        if(Directory.EnumerateFileSystemEntries(previous).Any()||Directory.EnumerateFileSystemEntries(expectedCurrent).Any())throw new IOException("Ambas carpetas deben estar vacías. No se trasladan archivos.");
-        if(Current()!=expectedCurrent)throw new IOException("La ubicación cambió.");
-        var id=Downloads;Marshal.ThrowExceptionForHR(SHSetKnownFolderPath(ref id,0,IntPtr.Zero,previous));
-        if(!string.Equals(Current(),previous,StringComparison.OrdinalIgnoreCase))throw new IOException("No se verificó la ubicación restaurada.");
+        if(!Same(previous,Path.Combine(profile,route.Name))||!AuditService.AllowedPath(previous,profile))throw new IOException("La ubicación anterior requiere recuperación manual.");
+        var root=Path.GetPathRoot(expectedCurrent)!;
+        if(volume is null||!Same(MigrationNative.VolumeId(root),volume))throw new IOException("No se ha podido acreditar la identidad del destino anterior; recuperación manual.");
+        if(!Same(expectedCurrent,Path.Combine(root,route.DestinationName)))throw new IOException("Destino anterior no reconocido.");
+        Empty(previous);Empty(expectedCurrent);
+        if(!Same(Current(name),expectedCurrent)||!Same(MigrationNative.VolumeId(root),volume))throw new IOException("La ubicación o volumen cambió.");
+        Set(name,previous);
     }
-    internal static string Destination()=>Path.Combine(PreferredPaths.Target().Root,"Descargas");
-    internal static void RedirectEmpty(string expectedOld,string expectedNew)
+    internal static string Destination(string name="Downloads")=>Path.Combine(PreferredPaths.Target().Root,Route(name).DestinationName);
+    internal static void RedirectEmpty(string expectedOld,string expectedNew,string name="Downloads")
     {
-        var old=Current();var target=PreferredPaths.Target();var dest=Destination();
-        if(!string.Equals(old,expectedOld,StringComparison.OrdinalIgnoreCase)||!string.Equals(dest,expectedNew,StringComparison.OrdinalIgnoreCase))throw new IOException("Las rutas cambiaron desde la vista previa.");
-        if(string.Equals(old,dest,StringComparison.OrdinalIgnoreCase))return;
+        var route=Route(name);
+        var old=Current(name);var target=PreferredPaths.Target();var dest=Path.Combine(target.Root,route.DestinationName);
+        if(!Same(old,expectedOld)||!Same(dest,expectedNew))throw new IOException("Las rutas cambiaron desde la vista previa.");
+        if(Same(old,dest))return;
         var profile=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        if(!AuditService.AllowedPath(old,profile)||!AuditService.WatchRoots(CancellationToken.None).Contains(old,StringComparer.OrdinalIgnoreCase))throw new IOException("Descargas está fuera del alcance personal elegible.");
-        PreferredPaths.CheckDirectory(old);
-        if(Directory.EnumerateFileSystemEntries(old).Any())throw new IOException("La carpeta original contiene elementos. Usa Propiedades > Ubicación tras respaldarlos.");
-        PreferredPaths.EnsureSafeDirectory(dest,target);
-        if(Directory.EnumerateFileSystemEntries(dest).Any())throw new IOException("El destino no está vacío.");
-        var local=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ConfigMiPC","download-history");Directory.CreateDirectory(local);
+        if(!Same(old,Path.Combine(profile,route.Name))||!AuditService.AllowedPath(old,profile))throw new IOException("Ubicación no convencional, sincronizada o no elegible. Usa la interfaz de Windows.");
+        var volume=MigrationNative.VolumeId(target.Root);
+        Empty(old);PreferredPaths.EnsureSafeDirectory(dest,target);Empty(dest);
+        var local=Path.Combine(LocalDatabase.DataFolder,"download-history");Directory.CreateDirectory(local);
         var record=Path.Combine(local,Guid.NewGuid().ToString("N")+".json");
-        File.WriteAllText(record,JsonSerializer.Serialize(new{Old=old,New=dest,Date=DateTimeOffset.Now,State="Cambio solicitado"}));
-        if(Directory.EnumerateFileSystemEntries(old).Any()||Directory.EnumerateFileSystemEntries(dest).Any()||Current()!=old)throw new IOException("Las carpetas cambiaron.");
-        var id=Downloads;Marshal.ThrowExceptionForHR(SHSetKnownFolderPath(ref id,0,IntPtr.Zero,dest));
-        if(!string.Equals(Current(),dest,StringComparison.OrdinalIgnoreCase))throw new IOException("No se pudo verificar la nueva ubicación.");
-        File.WriteAllText(record,JsonSerializer.Serialize(new{Old=old,New=dest,Date=DateTimeOffset.Now,State="Verificado"}));
+        void Save(string state)
+        {
+            var temp=record+"."+Guid.NewGuid().ToString("N")+".tmp";
+            using(var file=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+            {JsonSerializer.Serialize(file,new{Old=old,New=dest,Date=DateTimeOffset.Now,State=state,Variable=name,Volume=volume});file.Flush(true);}
+            File.Move(temp,record,true);
+        }
+        Save("Cambio solicitado");
+        Empty(old);Empty(dest);
+        if(!Same(Current(name),old)||!Same(MigrationNative.VolumeId(target.Root),volume))throw new IOException("Las carpetas o volumen cambiaron.");
+        Set(name,dest);
+        Save("Verificado");
     }
 }

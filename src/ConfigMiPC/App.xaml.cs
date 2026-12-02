@@ -20,7 +20,7 @@ public partial class App : System.Windows.Application
         var sid=WindowsIdentity.GetCurrent().User?.Value??throw new InvalidOperationException("Cuenta no identificada.");
         uiMutex=new Mutex(false,@"Local\ConfigMiPC.UI."+sid);
         try{ownsUi=uiMutex.WaitOne(0);}catch(AbandonedMutexException){ownsUi=true;}
-        if(!ownsUi){Shutdown(0);return;}
+        if(!ownsUi){if(!e.Args.Contains("--verify-ui"))System.Windows.MessageBox.Show("ConfigMiPC ya está abierto en esta sesión.","ConfigMiPC");Shutdown(e.Args.Contains("--verify-ui")?1:0);return;}
         if(e.Args.Contains("--verify-ui",StringComparer.Ordinal))
         {
             // CI only: navigate all screens without clicking mutation buttons.

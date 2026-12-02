@@ -63,12 +63,31 @@ public sealed partial class MainWindow
     }
     private void DownloadsView()
     {
-        var old=DownloadService.Current();AddText("Descargas de Windows: "+old,17,true);
-        AddText("La redirección oficial solo se permite si ambas carpetas están vacías, son locales y no están enlazadas. No mueve archivos existentes.");
-        AddButton("Vista previa y redirigir Descargas",()=>{
-            var next=DownloadService.Destination();
-            if(System.Windows.MessageBox.Show(this,$"¿Cambiar Descargas de {old} a {next}? No se moverán archivos. Se registrará la ubicación anterior.","Confirmar",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-            DownloadService.RedirectEmpty(old,next);Render();status.Text="Ubicación verificada. Algunas aplicaciones requieren reinicio.";
+        AddText("Redirección oficial de seis carpetas de Windows. Solo se cambian ubicaciones convencionales vacías; no se mueven ni eliminan datos.");
+        foreach(var route in DownloadService.Routes)
+        {
+            try
+            {
+                var old=DownloadService.Current(route.Name);
+                AddText(route.Label+": "+old,17,true);
+                AddMutationButton("Configurar "+route.Label+" en unidad preferida",()=>{
+                    var next=DownloadService.Destination(route.Name);
+                    if(System.Windows.MessageBox.Show(this,$"¿Cambiar {route.Label} de {old} a {next}? Ambas carpetas deben estar vacías. No se moverán archivos.","Confirmar",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+                    DownloadService.RedirectEmpty(old,next,route.Name);Render();status.Text="Ubicación verificada. Reinicia las aplicaciones abiertas.";
+                });
+            }
+            catch(Exception ex){AddText(route.Label+": no disponible. "+ex.Message);}
+        }
+        AddMutationButton("Configurar todas las carpetas vacías",()=>{
+            var target=ConfigMiPC.Core.PreferredPaths.Target();
+            if(System.Windows.MessageBox.Show(this,$"¿Redirigir las seis carpetas personales a {target.Root}? Solo se cambiarán carpetas convencionales vacías. Las demás se omiten sin borrar nada.","Confirmar",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            var results=new List<string>();
+            foreach(var route in DownloadService.Routes)
+            {
+                try{DownloadService.RedirectEmpty(DownloadService.Current(route.Name),DownloadService.Destination(route.Name),route.Name);results.Add(route.Label+": verificada");}
+                catch(Exception ex){results.Add(route.Label+": omitida / revisar — "+ex.Message);}
+            }
+            Render();AddText(string.Join(Environment.NewLine,results));status.Text="Revisa el resultado individual.";
         });
         AddText("Configuración guiada por aplicación",19,true);
         foreach(var text in new[]{"Brave: Configuración > Descargas; elegir Descargas de la unidad secundaria. ChatGPT/Claude web dependen de esa configuración.","Telegram y WhatsApp: revisar opciones de descarga y guardado de archivos.","GitHub Desktop: elegir carpeta Proyectos al clonar repositorios.","VS Code: abrir proyectos guardados en la unidad secundaria.","OBS: Ajustes > Salida > Ruta de grabación; elegir Videos/OBS.","EA App/Steam/PokeMMO: elegir biblioteca de Juegos mediante las opciones oficiales."})AddText(text);
@@ -82,7 +101,7 @@ public sealed partial class MainWindow
             var name=tool;
             AddText(name+" · "+CacheService.Variable(name),19,true);
             AddText("Valor de usuario: "+(CacheService.Current(name)??"No configurado"));
-            AddButton("Configurar caché "+name,()=>{
+            AddMutationButton("Configurar caché "+name,()=>{
                 var dest=CacheService.Destination(name);
                 if(System.Windows.MessageBox.Show(this,$"¿Configurar {CacheService.Variable(name)} en {dest}? Se conserva la caché anterior.","Confirmar",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
                 CacheService.Configure(name,dest);Render();status.Text="Variable verificada; reinicia la terminal y comprueba la herramienta.";

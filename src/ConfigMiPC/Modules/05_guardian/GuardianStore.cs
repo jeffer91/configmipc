@@ -27,6 +27,7 @@ internal sealed class GuardianState
     public KeyValuePair<string,DateTimeOffset>[] PendingEvents { get; set; } = [];
     public string[]? LastAuditRoots { get; set; }
     public string? DownloadPath { get; set; }
+    public Dictionary<string,string>? KnownPaths { get; set; }
     public string? NpmCache { get; set; }
     public string? PipCache { get; set; }
     public DateTimeOffset? LastWeeklyReview { get; set; }
