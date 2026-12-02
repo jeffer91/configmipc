@@ -74,7 +74,7 @@ public sealed partial class MainWindow
     }
     private void UpdateView()
     {
-        AddText("Consulta el paquete portable publicado para el commit actual de main. Consulta también al iniciar y cada diez minutos; solo instala con autorización.");
+        AddText("Consulta el paquete portable publicado para el commit actual de main. Consulta también al iniciar y cada dos minutos; solo instala con autorización.");
         var output=QueryBox();ReleaseCheck? release=null;
         AddAsyncButton("Buscar actualización",async()=>{
             release=null;

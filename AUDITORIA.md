@@ -68,3 +68,6 @@ Actualizador portable: detección automática, autorización, descarga con progr
 Se añade cancelación global para consultas, tiempo transcurrido y estimación de descarga a partir de bytes medidos; no se atribuye un ETA a consultas heterogéneas. El cancelado de descarga no inicia el proceso auxiliar. Se conserva la versión anterior y se actualiza el manifiesto cuando es posible.
 
 Prueba física: estructura D creada correctamente. Se reportó bloqueo de Descargas no vacía. Se incorpora redirección no destructiva con conservación de contenidos en origen y destino, aviso explícito, omisión de rutas correctas y recuperación de ruta. No se certifica traslado masivo ni migración a Electron. Validación física pendiente.
+
+## RC7: segunda prueba física
+RC6 registró timeout en las seis primeras consultas tras 149 segundos. Se incorpora consulta rápida sin PowerShell/WMI mediante registro y API de Windows, memoria física, adaptadores de pantalla, unidades lógicas y batería. Consultas avanzadas opcionales con límite de 10 segundos y corte tras dos timeouts consecutivos. Prueba CI ejecuta diagnóstico nativo real con límite de 15 segundos. Se reduce intervalo de comprobación de actualización a dos minutos en RC7. No se altera el mecanismo de redirección ni se modifican datos del usuario. Pendiente prueba física del diagnóstico y actualización RC6 a RC7.

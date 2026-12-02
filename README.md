@@ -40,3 +40,5 @@ RC6 añade comprobación automática de actualización al abrir la ventana y cad
 
 ### Corrección de carpetas con archivos
 Se permite redirigir ubicaciones personales convencionales aunque contengan archivos, con confirmación explícita y sin mover ni borrar datos. Se muestran las ubicaciones anteriores y un recuento acotado de elementos. Las rutas correctas se omiten. Se puede restaurar la ubicación de los cambios nuevos sin tocar archivos. No se trasladan automáticamente los contenidos existentes. La aplicación sigue siendo WPF; la migración a Electron requiere una interfaz y puente de operaciones independientes.
+
+RC7: consulta rápida nativa, sin PowerShell ni WMI. Datos detallados opcionales, límites por sección y corte cuando los proveedores no responden. Actualizaciones se comprueban cada dos minutos desde RC7.

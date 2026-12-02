@@ -13,7 +13,7 @@ public sealed partial class MainWindow
     {
         updateNotice.Click+=async(_,_)=>{try{if(availableUpdate is not null)await InstallUpdate(availableUpdate);}catch(Exception ex){status.Text="Actualización no completada: "+ex.Message;}};
         Loaded+=async(_,_)=>{
-            updateTimer=new DispatcherTimer{Interval=TimeSpan.FromMinutes(10)};
+            updateTimer=new DispatcherTimer{Interval=TimeSpan.FromMinutes(2)};
             updateTimer.Tick+=async(_,_)=>await CheckUpdateInBackground();
             updateTimer.Start();await CheckUpdateInBackground();
         };

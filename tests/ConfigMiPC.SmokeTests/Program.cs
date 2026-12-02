@@ -4,6 +4,11 @@ using ConfigMiPC.Core;
 using ConfigMiPC.Modules;
 static void Assert(bool ok,string message){if(!ok)throw new Exception(message);Console.WriteLine("PASS: "+message);}
 static void Reject(Action work,string message){try{work();}catch(Exception){Console.WriteLine("PASS: "+message);return;}throw new Exception(message);}
+var nativeWatch=System.Diagnostics.Stopwatch.StartNew();
+var native=await Task.Run(()=>NativeHardware.Read(CancellationToken.None)).WaitAsync(TimeSpan.FromSeconds(15));
+Assert(native.Contains("PROCESADOR")&&native.Contains("MEMORIA")&&native.Contains("UNIDADES")&&native.Contains("WINDOWS"),"Diagnóstico nativo incluye componentes esenciales");
+Assert(native.Contains("RAM instalada:")&&native.Contains("RAM física utilizable:")&&native.Contains("Procesadores lógicos activos:"),"API nativa de memoria y procesador responde");
+Console.WriteLine("Diagnóstico nativo: "+nativeWatch.ElapsedMilliseconds+" ms");
 Assert(ModuleCatalog.All.Select(x=>x.Id).SequenceEqual(Enumerable.Range(1,24)),"24 módulos consecutivos");
 Assert(AuditService.Classify(".MP4").Category=="Videos","Clasificación de video");
 Assert(!AuditService.Classify(".exe").Assessment.StartsWith("Revisar posible traslado"),"Ejecutable fuera del migrador");

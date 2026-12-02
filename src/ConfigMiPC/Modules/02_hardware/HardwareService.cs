@@ -35,9 +35,10 @@ $result | ConvertTo-Json -Depth 6 -Compress
         var lines=Script.Split('\n').Select(x=>x.TrimEnd('\r')).ToArray();
         var first=Array.FindIndex(lines,x=>x.StartsWith("Collect '",StringComparison.Ordinal));
         var prefix=string.Join("\n",lines.Take(first));
-        var groups=lines.Where(x=>x.StartsWith("Collect '",StringComparison.Ordinal)).ToArray();
+        var names=new[]{"Memoria","Ranuras de memoria","Gráficos","Discos físicos","Temperaturas de almacenamiento","Activación"};
+        var groups=lines.Where(x=>x.StartsWith("Collect '",StringComparison.Ordinal)&&names.Contains(x.Split('\'')[1])).ToArray();
         var result=new StringBuilder();
-        var failures=0;
+        var failures=0;var consecutiveTimeouts=0;
         for(int i=0;i<groups.Length;i++)
         {
             token.ThrowIfCancellationRequested();
@@ -46,10 +47,12 @@ $result | ConvertTo-Json -Depth 6 -Compress
             try
             {
                 result.Append(await ReadGroup(prefix+"\n"+groups[i]+"\n$result | ConvertTo-Json -Depth 6 -Compress",token));
+                consecutiveTimeouts=0;
             }
             catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
-            catch(Exception ex){failures++;result.AppendLine(name.ToUpperInvariant());result.AppendLine("  Consulta no disponible: "+ex.Message);result.AppendLine();}
+            catch(Exception ex){failures++;consecutiveTimeouts=ex is TimeoutException?consecutiveTimeouts+1:0;result.AppendLine(name.ToUpperInvariant());result.AppendLine("  Consulta no disponible: "+ex.Message);result.AppendLine();}
             progress?.Report(new(i+1,groups.Length,name,result.ToString()));
+            if(consecutiveTimeouts>=2){result.AppendLine($"Se omitieron {groups.Length-i-1} consultas adicionales: proveedor de Windows no responde. Revisa Windows Update y diagnóstico nativo.");failures+=groups.Length-i-1;break;}
         }
         result.AppendLine(failures==0?"Consultas terminadas; los proveedores pueden reportar datos no disponibles.":$"Resultado parcial: {failures} de {groups.Length} consultas no completadas.");
         result.AppendLine("Temperaturas CPU/GPU y memoria gráfica exacta no verificadas. LicenseStatus 1 indica entrada con licencia.");
@@ -61,15 +64,15 @@ $result | ConvertTo-Json -Depth 6 -Compress
         var psi = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8 };
         foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(script)) }) psi.ArgumentList.Add(arg);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-        timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
         using var process = Process.Start(psi) ?? throw new InvalidOperationException("No se pudo iniciar el diagnóstico.");
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();
         try
         {
             await process.WaitForExitAsync(timeout.Token);
-            var json = await output;
-            var stderr = await error;
+            var json = await output.WaitAsync(timeout.Token);
+            var stderr = await error.WaitAsync(timeout.Token);
             if (process.ExitCode != 0) throw new InvalidOperationException("Consulta de Windows fallida: " + stderr);
             using var doc = JsonDocument.Parse(json);
             var sb = new StringBuilder();
@@ -92,7 +95,7 @@ $result | ConvertTo-Json -Depth 6 -Compress
         catch (OperationCanceledException)
         {
             try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }
-            if (!token.IsCancellationRequested) throw new TimeoutException("Esta sección superó 20 segundos. Se continúa con las demás.");
+            if (!token.IsCancellationRequested) throw new TimeoutException("Esta sección superó 10 segundos.");
             throw;
         }
     }

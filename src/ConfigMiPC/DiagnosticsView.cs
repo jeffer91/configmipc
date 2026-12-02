@@ -24,16 +24,24 @@ public sealed partial class MainWindow
     }
     private void Hardware()
     {
-        AddText("Consulta de Windows de solo lectura. Los sensores o datos no disponibles se indican como tales.");
+        AddText("Diagnóstico rápido mediante funciones nativas de Windows, sin PowerShell ni WMI. El diagnóstico detallado es opcional y se interrumpe si los proveedores no responden.");
         var output = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MinHeight = 150, MaxHeight = 500, Margin = new Thickness(0,12,0,0) };
-        AddAsyncButton("Consultar hardware",async () => await RunDiagnostic("Consultando hardware...", async token =>
+        AddAsyncButton("Consultar hardware (rápido)",async () => await RunDiagnostic("Consultando hardware nativo...", async token =>
         {
             var progress=new Progress<HardwareService.ProgressInfo>(p=>{
                 if(!token.IsCancellationRequested){output.Text=p.Output;ReportProgress(p.Completed,p.Total,p.Stage);}
             });
-            output.Text = await HardwareService.ReadAsync(token,progress);
+            output.Text = await Task.Run(()=>NativeHardware.Read(token,progress),token);
             hardwareReviewed=true;
         }));
+        AddAsyncButton("Consultar detalles adicionales (opcional)",async()=>await RunDiagnostic("Consultando proveedores de Windows...",async token=>{
+            var progress=new Progress<HardwareService.ProgressInfo>(p=>{
+                if(!token.IsCancellationRequested){output.Text=p.Output;ReportProgress(p.Completed,p.Total,p.Stage);}
+            });
+            output.Text=await HardwareService.ReadAsync(token,progress);
+        }));
+        AddButton("Abrir información del sistema de Windows",()=>WindowsQuery.Open("ms-settings:about"));
+        AddButton("Abrir activación de Windows",()=>WindowsQuery.Open("ms-settings:activation"));
         AddButton("Cancelar consulta", () => diagnostic?.Cancel());
         content.Children.Add(output);
     }
