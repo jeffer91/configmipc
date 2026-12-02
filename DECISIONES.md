@@ -34,3 +34,6 @@ Se incorpora tarea de inicio por usuario interactivo, sin elevación, sin límit
 
 ### Carga de disco y acumulaciones
 Consulta PDH nativa de actividad lógica C:/D: sin PowerShell. Revisión diaria solo con CPU <50%, RAM <80% y disco <50%; si no hay muestra de disco se aplaza. Se detectan ráfagas de al menos 50 rutas nuevas distintas por carpeta en ventanas de cinco minutos, con memoria acotada. Es una señal preliminar, no atribuye causa ni elimina nada. Umbrales provisionales; validar en Windows. Motor WPF aún pendiente de separación.
+
+### Separación de arranque y lotes
+Entrada propia del ejecutable: Guardian usa bucle de mensajes WinForms sin crear App WPF; se conserva un único ejecutable portable y la bandeja. No es aún un binario independiente ni se ha medido RAM. Copia asistida de hasta 50 archivos con vista previa y autorización agrupada; retiro de originales sigue siendo individual. Un fallo detiene el lote y conserva las copias ya verificadas. Validación Windows pendiente.

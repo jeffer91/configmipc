@@ -32,6 +32,19 @@ public sealed partial class MainWindow
             };
             planPanel.Children.Add(copy);
         });
+        AddAsyncButton("Seleccionar varios archivos para copiar",async ()=>{
+            var dlg=new Microsoft.Win32.OpenFileDialog{CheckFileExists=true,Multiselect=true};
+            if(dlg.ShowDialog(this)!=true)return;
+            if(dlg.FileNames.Length>50){status.Text="Selecciona hasta 50 archivos por lote.";return;}
+            var plans=dlg.FileNames.Select(MigrationService.Preview).ToArray();
+            var details=string.Join("\n",plans.Select(p=>$"{p.Source} → {p.Destination}"));
+            if(System.Windows.MessageBox.Show(this,$"¿Autorizar copia de {plans.Length} archivos, {plans.Sum(p=>p.Bytes)/1048576d:N1} MB? Se conservan todos los originales.\n"+details,"Autorizar lote",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            await RunDiagnostic("Copiando lote y verificando SHA-256...",async token=>{
+                int done=0;
+                foreach(var plan in plans){token.ThrowIfCancellationRequested();await Task.Run(()=>MigrationService.CopyVerified(plan,token),token);done++;status.Text=$"Copias verificadas: {done}/{plans.Length}";}
+            });
+            Render();
+        });
         AddButton("Cancelar operación",()=>diagnostic?.Cancel());
         AddText("Registro de operaciones",19,true);MigrationRecords(false);
     }

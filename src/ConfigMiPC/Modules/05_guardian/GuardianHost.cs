@@ -2,19 +2,18 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
-using System.Windows.Threading;
 using ConfigMiPC.Core;
 using Forms = System.Windows.Forms;
 namespace ConfigMiPC.Modules;
 
 internal sealed class GuardianHost : IDisposable
 {
-    private readonly System.Windows.Application app;
+    private readonly Action<int> shutdown;
     private readonly CancellationTokenSource stop=new();
     private readonly List<FileSystemWatcher> watchers=[];
     private Mutex? mutex;
     private Forms.NotifyIcon? tray;
-    private DispatcherTimer? timer;
+    private Forms.Timer? timer;
     private GuardianState state=new();
     private DateTimeOffset nextDisk=DateTimeOffset.MinValue,nextApps=DateTimeOffset.MinValue,nextAudit=DateTimeOffset.MinValue,nextWatch=DateTimeOffset.MinValue;
     private int dirty=1,highCpuSamples;
@@ -28,7 +27,7 @@ internal sealed class GuardianHost : IDisposable
     private bool running,disposed,ownsMutex;
     private Dictionary<string,AuditItem> pending=new(StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> BusyNames=new(StringComparer.OrdinalIgnoreCase){"FC26","FC26Trial","PokeMMO","obs64","obs32"};
-    internal GuardianHost(System.Windows.Application app) => this.app=app;
+    internal GuardianHost(Action<int> shutdown) => this.shutdown=shutdown;
     internal void Start()
     {
         try
@@ -36,27 +35,27 @@ internal sealed class GuardianHost : IDisposable
             var sid=WindowsIdentity.GetCurrent().User?.Value ?? throw new InvalidOperationException("Cuenta no identificada.");
             mutex=new Mutex(false,@"Local\ConfigMiPC.Guardian."+sid);
             try { ownsMutex=mutex.WaitOne(0); } catch(AbandonedMutexException){ ownsMutex=true; }
-            if(!ownsMutex || !GuardianStore.Settings().Enabled){app.Shutdown();return;}
+            if(!ownsMutex || !GuardianStore.Settings().Enabled){shutdown(0);return;}
             state=GuardianStore.State();
             lastAuditedRoots=state.LastAuditRoots;
             fileEvents.Restore(state.PendingEvents,DateTimeOffset.UtcNow);
             tray=new Forms.NotifyIcon { Icon=System.Drawing.SystemIcons.Shield, Text="ConfigMiPC Guardian", Visible=true };
             var menu=new Forms.ContextMenuStrip();
-            menu.Items.Add("Abrir ConfigMiPC",null,(_,_)=>app.Dispatcher.BeginInvoke(new Action(()=>Safe(()=>GuardianStore.Launch(false)))));
-            menu.Items.Add("Pausar / reanudar",null,(_,_)=>app.Dispatcher.BeginInvoke(new Action(()=>Safe(()=>{
+            menu.Items.Add("Abrir ConfigMiPC",null,(_,_)=>Safe(()=>GuardianStore.Launch(false)));
+            menu.Items.Add("Pausar / reanudar",null,(_,_)=>Safe(()=>{
                 using var lease=OperationGate.Enter();var s=GuardianStore.Settings();GuardianStore.SaveSettings(s with { Paused=!s.Paused });
-            }))));
-            menu.Items.Add("Desactivar Guardian",null,(_,_)=>app.Dispatcher.BeginInvoke(new Action(()=>Safe(()=>{
-                using var lease=OperationGate.Enter();GuardianStore.Disable();app.Shutdown();
-            }))));
+            }));
+            menu.Items.Add("Desactivar Guardian",null,(_,_)=>Safe(()=>{
+                using var lease=OperationGate.Enter();GuardianStore.Disable();shutdown(0);
+            }));
             tray.ContextMenuStrip=menu;
-            tray.DoubleClick+=(_,_)=>app.Dispatcher.BeginInvoke(new Action(()=>Safe(()=>GuardianStore.Launch(false))));
-            timer=new DispatcherTimer { Interval=TimeSpan.FromSeconds(10) };
+            tray.DoubleClick+=(_,_)=>Safe(()=>GuardianStore.Launch(false));
+            timer=new Forms.Timer { Interval=10000 };
             timer.Tick+=async (_,_)=>await Tick();
             timer.Start();
             _=Tick();
         }
-        catch(Exception ex){try{state.Error=ex.Message;state.Status="No iniciado";state.Heartbeat=DateTimeOffset.MinValue;if(ownsMutex)GuardianStore.SaveState(state);}catch{}app.Shutdown(1);}
+        catch(Exception ex){try{state.Error=ex.Message;state.Status="No iniciado";state.Heartbeat=DateTimeOffset.MinValue;if(ownsMutex)GuardianStore.SaveState(state);}catch{}shutdown(1);}
     }
     private void Safe(Action action){try{action();}catch(Exception ex){Notify("Guardian",ex.Message);}}
     private void Notify(string title,string body)
@@ -81,7 +80,7 @@ internal sealed class GuardianHost : IDisposable
         try
         {
             var s=GuardianStore.Settings();
-            if(!s.Enabled){app.Shutdown();return;}
+            if(!s.Enabled){shutdown(0);return;}
             var now=DateTimeOffset.Now;
             var previous=state.Alerts.FirstOrDefault();
             if(now>=nextMaintenance){state.Alerts=state.Alerts.Where(a=>a.Date>now.AddDays(-30)).Take(200).ToArray();nextMaintenance=now.AddHours(1);}
@@ -91,7 +90,7 @@ internal sealed class GuardianHost : IDisposable
             var busy=Busy();
             var profile=ProfileService.Load();
             var quiet=busy || profile.Name is "Gaming" or "Multimedia";
-            timer!.Interval=TimeSpan.FromSeconds(quiet?30:10);
+            timer!.Interval=quiet?30000:10000;
             if(!quiet && now>=nextDisk)
             {
                 nextDisk=now.AddMinutes(5);
@@ -318,7 +317,7 @@ internal sealed class GuardianHost : IDisposable
     public void Dispose()
     {
         if(disposed)return;disposed=true;
-        stop.Cancel();timer?.Stop();ClearWatchers();diskProbe?.Dispose();
+        stop.Cancel();timer?.Stop();timer?.Dispose();ClearWatchers();diskProbe?.Dispose();
         if(tray is not null){tray.Visible=false;tray.ContextMenuStrip?.Dispose();tray.Dispose();}
         if(ownsMutex){try{state.PendingEvents=fileEvents.Snapshot();state.Heartbeat=DateTimeOffset.MinValue;state.Status="Detenido";GuardianStore.SaveState(state);}catch{}mutex?.ReleaseMutex();}
         mutex?.Dispose();

@@ -4,7 +4,6 @@ using ConfigMiPC.Modules;
 namespace ConfigMiPC;
 public partial class App : System.Windows.Application
 {
-    private GuardianHost? guardian;
     private Mutex? uiMutex;
     private bool ownsUi;
     protected override void OnStartup(StartupEventArgs e)
@@ -21,13 +20,6 @@ public partial class App : System.Windows.Application
         {
             System.Windows.MessageBox.Show("Este es un ejecutable temporal o renombrado. Abre ConfigMiPC.exe o Abrir-ConfigMiPC.cmd en la carpeta principal. No se ha modificado ningún archivo.","ConfigMiPC");
             Shutdown(1);return;
-        }
-        if (e.Args.Contains("--guardian", StringComparer.Ordinal))
-        {
-            ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            guardian = new GuardianHost(this);
-            guardian.Start();
-            return;
         }
         var sid=WindowsIdentity.GetCurrent().User?.Value??throw new InvalidOperationException("Cuenta no identificada.");
         uiMutex=new Mutex(false,@"Local\ConfigMiPC.UI."+sid);
@@ -47,7 +39,6 @@ public partial class App : System.Windows.Application
     }
     protected override void OnExit(ExitEventArgs e)
     {
-        guardian?.Dispose();
         if(ownsUi)uiMutex?.ReleaseMutex();
         uiMutex?.Dispose();
         base.OnExit(e);
