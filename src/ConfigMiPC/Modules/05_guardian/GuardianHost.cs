@@ -149,7 +149,7 @@ internal sealed class GuardianHost : IDisposable
                     }
                     state.Apps=found;state.LastInventory=DateTimeOffset.Now;
                 }
-                var intervalDue=state.LastAudit is null||now-state.LastAudit.Value.Date<now.Date;
+                var intervalDue=state.LastAudit is null||state.LastAudit.Value.LocalDateTime.Date<now.LocalDateTime.Date;
                 if(now>=nextAudit && intervalDue && cpu is < 50 && memory is < 80 && disk is < 50)
                 {
                     nextAudit=now.AddMinutes(5);

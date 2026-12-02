@@ -14,7 +14,7 @@ internal static class EntryPoint
         return RunUi();
     }
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int RunUi(){var app=new App();app.InitializeComponent();return app.Run();}
+    private static int RunUi(){var app=new App();return app.Run();}
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int RunGuardian()
     {
