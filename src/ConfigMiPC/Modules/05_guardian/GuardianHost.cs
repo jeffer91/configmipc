@@ -21,6 +21,7 @@ internal sealed class GuardianHost : IDisposable
     private TimeSpan? previousCpu;
     private DateTimeOffset previousCpuTime;
     private readonly GuardianEvents fileEvents=new();
+    private DiskActivityProbe? diskProbe;
     private DateTimeOffset nextEventReview=DateTimeOffset.MinValue;
     private DateTimeOffset nextMaintenance=DateTimeOffset.MinValue,nextCheckpoint=DateTimeOffset.MinValue;
     private string[]? lastAuditedRoots;
@@ -109,10 +110,13 @@ internal sealed class GuardianHost : IDisposable
                     Add("Rutas","Ubicaciones personales vigiladas actualizadas.");
                 }
             }
+            if(!quiet)diskProbe??=new DiskActivityProbe();
+            var disk=quiet?null:diskProbe?.Sample();
+            state.DiskBusyPercent=disk;
             var cpu=quiet?null:await PerformanceService.Cpu(stop.Token,250);
             var memory=quiet?null:PerformanceService.MemoryLoad();
             highCpuSamples=cpu is >=85 ? Math.Min(3,highCpuSamples+1) : 0;
-            if(busy || profile.Name is "Gaming" or "Multimedia" || PerformanceService.LowBattery() || highCpuSamples>=1 || memory is >=85)
+            if(busy || profile.Name is "Gaming" or "Multimedia" || PerformanceService.LowBattery() || highCpuSamples>=1 || memory is >=85 || disk is >=80)
             {
                 state.Status="Activo · análisis intensivo pospuesto por perfil, juego, grabación, batería o carga alta";
             }
@@ -122,6 +126,8 @@ internal sealed class GuardianHost : IDisposable
                 {
                     nextEventReview=now.AddSeconds(30);
                     if(fileEvents.TakeOverflow()){Interlocked.Exchange(ref dirty,1);Add("Vigilancia","Cola de cambios llena; se realizará reconciliación limitada.");}
+                    foreach(var burst in fileEvents.TakeBursts(DateTimeOffset.UtcNow))
+                        Add("Acumulación posible",$"Se observaron {burst.Value} rutas nuevas distintas en una carpeta en cinco minutos. Revisar origen; no implica malware.",burst.Key);
                     var policy=RuleStore.Load();
                     var changes=await Task.Run(()=>fileEvents.Review(state.Roots,policy,s.MinimumFileMB,DateTimeOffset.UtcNow,stop.Token),stop.Token);
                     foreach(var item in changes) Recommend(item,policy,"Archivo nuevo o modificado detectado por evento");
@@ -145,7 +151,7 @@ internal sealed class GuardianHost : IDisposable
                     state.Apps=found;state.LastInventory=DateTimeOffset.Now;
                 }
                 var intervalDue=state.LastAudit is null||now-state.LastAudit.Value.Date<now.Date;
-                if(now>=nextAudit && intervalDue && cpu is < 50 && memory is < 80)
+                if(now>=nextAudit && intervalDue && cpu is < 50 && memory is < 80 && disk is < 50)
                 {
                     nextAudit=now.AddMinutes(5);
                     Interlocked.Exchange(ref dirty,0);
@@ -298,7 +304,7 @@ internal sealed class GuardianHost : IDisposable
             try
             {
                 w=new FileSystemWatcher(root){IncludeSubdirectories=true,NotifyFilter=NotifyFilters.FileName|NotifyFilters.DirectoryName|NotifyFilters.LastWrite|NotifyFilters.Size};
-                w.Created+=(_,e)=>{fileEvents.Signal(e.FullPath);Interlocked.Exchange(ref dirty,1);};
+                w.Created+=(_,e)=>{fileEvents.Created(e.FullPath);fileEvents.Signal(e.FullPath);Interlocked.Exchange(ref dirty,1);};
                 w.Changed+=(_,e)=>{fileEvents.Signal(e.FullPath);Interlocked.Exchange(ref dirty,1);};
                 w.Deleted+=(_,_)=>Interlocked.Exchange(ref dirty,1);
                 w.Renamed+=(_,e)=>{fileEvents.Signal(e.FullPath);Interlocked.Exchange(ref dirty,1);};
@@ -312,7 +318,7 @@ internal sealed class GuardianHost : IDisposable
     public void Dispose()
     {
         if(disposed)return;disposed=true;
-        stop.Cancel();timer?.Stop();ClearWatchers();
+        stop.Cancel();timer?.Stop();ClearWatchers();diskProbe?.Dispose();
         if(tray is not null){tray.Visible=false;tray.ContextMenuStrip?.Dispose();tray.Dispose();}
         if(ownsMutex){try{state.PendingEvents=fileEvents.Snapshot();state.Heartbeat=DateTimeOffset.MinValue;state.Status="Detenido";GuardianStore.SaveState(state);}catch{}mutex?.ReleaseMutex();}
         mutex?.Dispose();

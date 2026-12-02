@@ -10,6 +10,28 @@ internal sealed class GuardianEvents
     private readonly ConcurrentDictionary<string,DateTimeOffset> events=new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string,AuditItem> previous=new(StringComparer.OrdinalIgnoreCase);
     private int overflow;
+    private readonly object burstGate=new();
+    private readonly Dictionary<string,HashSet<string>> created=new(StringComparer.OrdinalIgnoreCase);
+    private DateTimeOffset burstStart=DateTimeOffset.UtcNow;
+    internal void Created(string path)
+    {
+        var parent=Path.GetDirectoryName(path);if(string.IsNullOrEmpty(parent))return;
+        lock(burstGate)
+        {
+            if(DateTimeOffset.UtcNow-burstStart>=TimeSpan.FromMinutes(5))return;
+            if(!created.TryGetValue(parent,out var paths)){if(created.Count>=64)return;created[parent]=paths=new(StringComparer.OrdinalIgnoreCase);}
+            if(paths.Count<100)paths.Add(path);
+        }
+    }
+    internal KeyValuePair<string,int>[] TakeBursts(DateTimeOffset now)
+    {
+        lock(burstGate)
+        {
+            if(now-burstStart<TimeSpan.FromMinutes(5))return [];
+            var result=created.Where(x=>x.Value.Count>=50).Select(x=>new KeyValuePair<string,int>(x.Key,x.Value.Count)).ToArray();
+            created.Clear();burstStart=now;return result;
+        }
+    }
     internal int Count=>events.Count;
     internal KeyValuePair<string,DateTimeOffset>[] Snapshot()=>events.ToArray().OrderByDescending(x=>x.Value).Take(Capacity).ToArray();
     internal void Restore(IEnumerable<KeyValuePair<string,DateTimeOffset>>? snapshot,DateTimeOffset now)
@@ -26,7 +48,7 @@ internal sealed class GuardianEvents
         if(events.Count>=Capacity&&!events.ContainsKey(path)){Interlocked.Exchange(ref overflow,1);return;}
         events[path]=DateTimeOffset.UtcNow;
     }
-    internal void Clear(){events.Clear();previous.Clear();Interlocked.Exchange(ref overflow,0);}
+    internal void Clear(){events.Clear();previous.Clear();Interlocked.Exchange(ref overflow,0);lock(burstGate){created.Clear();burstStart=DateTimeOffset.UtcNow;}}
     internal static string? ProposedFolder(TargetPreference? preference)
     {
         if(preference?.VolumeGuid is null)return null;

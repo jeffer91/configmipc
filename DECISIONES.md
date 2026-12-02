@@ -31,3 +31,6 @@ Trabajar directamente en main, sin ramas adicionales.
 
 ### Recuperación de Guardian
 Se incorpora tarea de inicio por usuario interactivo, sin elevación, sin límite de ejecución y con tres reintentos separados por un minuto ante salida con error. Se elimina el inicio duplicado por registro al guardar ajustes. Requiere autorización y validación en Windows. No detecta bloqueos sin salida ni garantiza recuperación tras cierre manual. El motor todavía utiliza WPF.
+
+### Carga de disco y acumulaciones
+Consulta PDH nativa de actividad lógica C:/D: sin PowerShell. Revisión diaria solo con CPU <50%, RAM <80% y disco <50%; si no hay muestra de disco se aplaza. Se detectan ráfagas de al menos 50 rutas nuevas distintas por carpeta en ventanas de cinco minutos, con memoria acotada. Es una señal preliminar, no atribuye causa ni elimina nada. Umbrales provisionales; validar en Windows. Motor WPF aún pendiente de separación.

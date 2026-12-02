@@ -15,6 +15,7 @@ internal sealed class GuardianState
     public DateTimeOffset Heartbeat { get; set; }
     public bool NotificationPending { get; set; }
     public double? GuardianCpuPercent { get; set; }
+    public double? DiskBusyPercent { get; set; }
     public long GuardianWorkingSetBytes { get; set; }
     public DateTimeOffset? LastAudit { get; set; }
     public DateTimeOffset? LastInventory { get; set; }
