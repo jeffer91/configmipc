@@ -68,6 +68,7 @@ internal static class BackupService
         foreach(var source in sources.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             token.ThrowIfCancellationRequested();
+            if(GamingSession.KnownGameOrRecordingRunning()){results.Add("Resto aplazado por juego o grabación; los originales se conservan.");break;}
             var output=Path.Combine(destination,Path.GetFileName(source));
             try{CopyPersonal(source,output,token);results.Add("Verificado: "+output);}
             catch(OperationCanceledException){throw;}

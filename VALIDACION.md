@@ -42,3 +42,9 @@ El workflow en main genera artefacto candidato y SHA-256 únicamente si compila 
 5. Comprobar un paquete ya instalado y otro voluntario, sin forzar ubicación; revisar residuos solo en lectura y arranque histórico. No borrar archivos no desechables.
 6. Exportar e importar preferencias en entorno de prueba, revalidar reglas y rutas, comprobar versión previa/actualización. No formatear para probar.
 7. Registrar incidencias y cambios antes de etiquetar estable. Criterio de aceptación: funciones autorizadas ejecutadas y verificadas sin efectos no deseados, consumo dentro de metas o explicación y corrección, recuperación reproducible. Último CI de base 9f44082 aprobado; nuevo CI y pruebas físicas pendientes.
+
+## Reestructuración: concurrencia y experiencia
+- Ejecutar una consulta larga de prueba, visitar las seis áreas durante la operación; deben ser resúmenes sin acciones de modificación, mantener el progreso y regresar al resultado original. Probar copiar texto de la consulta.
+- Probar espera cancelada y vencida con bloqueo tomado; nunca ejecutar otro cambio ni liberar el bloqueo ajeno (casos añadidos a smoke).
+- En Ajustes / Recuperación probar los tres tipos de restauración con datos desechables; comprobar que no se sobrescribe y que las copias permanecen. Probar entrada de inicio solo en entorno aislado. Preferencias en Ajustes / Respaldos.
+- Iniciar juego/OBS durante respaldo de varios archivos: terminar copia actual y aplazar restantes. Revisión de recuperación antes de reintentar. Medición física y accesibilidad pendientes.

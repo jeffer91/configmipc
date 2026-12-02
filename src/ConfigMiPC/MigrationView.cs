@@ -50,9 +50,23 @@ public sealed partial class MainWindow
     }
     private void MigrationRecoveryView()
     {
-        AddText("Recuperación de archivos trasladados con verificación SHA-256. No sobrescribe el origen y conserva la copia secundaria. También puedes revisar cambios compatibles de descargas, caché y energía.");
-        MigrationRecords(true);
-        SettingsRecoveryView();
+        AddText("Centro de recuperación",22,true);
+        AddText("Elige qué necesitas recuperar. No se realizan cambios al abrir una herramienta.");
+        var choice=new ComboBox{ItemsSource=new[]{"Archivos trasladados","Temporales residuales","Rutas de descargas y cachés"},SelectedIndex=0,HorizontalAlignment=HorizontalAlignment.Left,MinWidth=260};
+        content.Children.Add(choice);
+        var panel=new StackPanel();content.Children.Add(panel);
+        void ShowRecovery()
+        {
+            if(OperationActive)return;
+            panel.Children.Clear();int start=content.Children.Count;
+            try{switch(choice.SelectedIndex){case 0:MigrationRecords(true);break;case 1:ResidueRecoveryWorkspace();break;case 2:SettingsRecoveryView();break;}}
+            catch(Exception ex){OverviewText(panel,"No se pudo consultar: "+ex.Message);}
+            finally{while(content.Children.Count>start){var child=content.Children[start];content.Children.RemoveAt(start);panel.Children.Add(child);}}
+        }
+        choice.SelectionChanged+=(_,_)=>ShowRecovery();ShowRecovery();
+        AddButton("Recuperar preferencias de ConfigMiPC",()=>NavigateRoute(new("Respaldos",20)));
+        AddButton("Restaurar ajustes Gaming",()=>NavigateRoute(new("Sesión y requisitos",5,"gaming")));
+        AddButton("Restaurar inicio de Windows",()=>NavigateRoute(new("Inicio de Windows",5,"startup")));
     }
     private void MigrationRecords(bool restore)
     {
@@ -68,9 +82,8 @@ public sealed partial class MainWindow
                 var result=await Task.Run(()=>restore?MigrationService.Restore(r.Id,token):MigrationService.RemoveOriginal(r.Id,token),token);
                 grid.ItemsSource=MigrationService.Records();
                 status.Text=result.Stage;
-            });
+            },deferDuringGaming:true);
         });
-        AddButton("Cancelar operación",()=>diagnostic?.Cancel());
         AddText("Las operaciones interrumpidas quedan registradas para revisión. No se borran automáticamente archivos parciales.");
     }
 }

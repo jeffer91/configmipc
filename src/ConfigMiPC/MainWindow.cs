@@ -51,7 +51,8 @@ public sealed partial class MainWindow : Window
             }
             Render();
         };
-        root.Children.Add(new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        workspaceScroll.Content=content;previewScroll.Content=previewPanel;
+        var workspaceHost=new Grid();workspaceHost.Children.Add(workspaceScroll);workspaceHost.Children.Add(previewScroll);root.Children.Add(workspaceHost);
         Closing += (_,e)=>{if(diagnostic is not null||externalOperation){e.Cancel=true;status.Text="Hay una operación activa. Cancela la consulta o termina el instalador antes de cerrar.";}};
         Closed += (_, _) => CancelDiagnostic();
         Content = root; menu.SelectedIndex = 0;
@@ -83,10 +84,18 @@ public sealed partial class MainWindow : Window
             NavigateRoute(route);
             if(renderError is not null)throw new InvalidOperationException($"{area.Label} / {route.Label}: {renderError}");
         }
+        NavigateRoute(new("Resumen",1));
+        var original=content.Children.Cast<UIElement>().ToArray();var index=renderedIndex;
+        externalOperation=true;
+        try{
+            foreach(var area in NavigationLayout.Areas){NavigateRoute(area.Routes[0]);if(!PreviewVisible||renderedIndex!=index||!original.SequenceEqual(content.Children.Cast<UIElement>()))throw new InvalidOperationException("La consulta alteró la pantalla de la operación.");}
+            CloseOperationPreview();if(PreviewVisible)throw new InvalidOperationException("No se recuperó la vista original.");
+        }finally{externalOperation=false;CloseOperationPreview();}
     }
     private void NavigateRoute(NavigationRoute route)
     {
-        if(OperationActive){deferredRoute=route;requestedIndex=-1;status.Text="Se abrirá "+route.Label+" cuando finalice la operación; no se cancelará.";return;}
+        if(OperationActive){ShowOperationPreview(route);return;}
+        if(PreviewVisible)CloseOperationPreview();
         choosingRoute=true;
         try{guardianSection=route.Module==5?route.Section:"";if(menu.SelectedIndex==route.Module-1)Render();else menu.SelectedIndex=route.Module-1;}
         finally{choosingRoute=false;}
@@ -94,7 +103,7 @@ public sealed partial class MainWindow : Window
     private void AddWorkspaceNavigation(int module)
     {
         var area=NavigationLayout.AreaFor(module,guardianSection);
-        foreach(var pair in areaButtons){pair.Value.Background=Brush(pair.Key==area.Label?"#E0EAFF":"#FFFFFF");pair.Value.FontWeight=pair.Key==area.Label?FontWeights.SemiBold:FontWeights.Normal;}
+        HighlightArea(area);
         if(area.Routes.Length<2)return;
         var selector=new ComboBox{ItemsSource=area.Routes,DisplayMemberPath="Label",SelectedItem=area.Routes.FirstOrDefault(r=>r.Module==module&&r.Section==guardianSection),MinWidth=240,MaxWidth=420,HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,0,16)};
         System.Windows.Automation.AutomationProperties.SetName(selector,"Herramientas de "+area.Label);
@@ -164,6 +173,7 @@ public sealed partial class MainWindow : Window
     private void ApplyDeferredNavigation()
     {
         if(OperationActive)return;
+        if(PreviewVisible)CloseOperationPreview();
         var route=deferredRoute;deferredRoute=null;
         var next=requestedIndex;requestedIndex=-1;
         bool refresh=refreshDeferred;refreshDeferred=false;

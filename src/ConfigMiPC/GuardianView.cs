@@ -307,15 +307,20 @@ public sealed partial class MainWindow
                 var result=await Task.Run(()=>ResidueRecovery.Retire(record,file,token),token);status.Text=result.State;Render();
             },deferDuringGaming:true);
         });
+        AddButton("Consultar y recuperar copias",()=>NavigateRoute(new("Recuperación",22)));
+        AddText("Historial de retiro de carpetas vacías",19,true);
+        content.Children.Add(MakeGrid(ResidueRetirement.History(),[("Fecha","Date"),("Programa","Program"),("Ruta","Path"),("Estado","State")]));
+        AddText("No se eliminan residuos automáticamente. La presencia de una carpeta no demuestra propiedad exclusiva.");
+    }
+    private void ResidueRecoveryWorkspace()
+    {
+        AddText("Temporales con copia recuperable",19,true);
         var recoveryGrid=MakeGrid(ResidueRecovery.History(),[("Programa","Program"),("Copia","Backup"),("Estado","State")]);content.Children.Add(recoveryGrid);
         AddAsyncButton("Recuperar temporal seleccionado",async()=>{
             if(recoveryGrid.SelectedItem is not ResidueCopy row)return;
             if(System.Windows.MessageBox.Show(this,$"¿Recuperar {row.File.Path} sin sobrescribir y conservando la copia?","Recuperación",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             await RunDiagnostic("Recuperando temporal...",async token=>{await Task.Run(()=>ResidueRecovery.Restore(row,token),token);status.Text="Recuperado; copia conservada.";Render();},deferDuringGaming:true);
         });
-        AddText("Historial de retiro de carpetas vacías",19,true);
-        content.Children.Add(MakeGrid(ResidueRetirement.History(),[("Fecha","Date"),("Programa","Program"),("Ruta","Path"),("Estado","State")]));
-        AddText("No se eliminan residuos automáticamente. La presencia de una carpeta no demuestra propiedad exclusiva.");
     }
     private void RecommendationWorkspace()
     {

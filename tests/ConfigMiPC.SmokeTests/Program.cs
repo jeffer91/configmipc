@@ -128,7 +128,21 @@ try
         Assert(OperationCoordinator.TryBeginBackground(priorityFolder) is null,"Guardian respeta turno de usuario");
     }
     using(var resumed=OperationCoordinator.TryBeginBackground(priorityFolder)){Assert(resumed is not null,"Guardian reanuda tras liberar turno");}
-    var journalDb=new LocalDatabase(Path.Combine(folder,"journal.db"));
+    using(var blocked=OperationCoordinator.TryBeginBackground(priorityFolder))
+    using(var request=OperationCoordinator.TryBeginUser(priorityFolder))
+    using(var cancelled=new CancellationTokenSource())
+    {
+        cancelled.Cancel();
+        bool wasCancelled=false;
+        try{using var unexpected=OperationCoordinator.AcquireUser(cancelled.Token,TimeSpan.FromSeconds(1),priorityFolder).GetAwaiter().GetResult();}
+        catch(OperationCanceledException){wasCancelled=true;}
+        Assert(wasCancelled&&blocked is not null&&request is not null,"Cancelar espera no interrumpe el titular del bloqueo");
+        bool timedOut=false;
+        try{using var unexpected=OperationCoordinator.AcquireUser(CancellationToken.None,TimeSpan.Zero,priorityFolder).GetAwaiter().GetResult();}
+        catch(TimeoutException){timedOut=true;}
+        Assert(timedOut&&OperationGate.TryEnter(priorityFolder) is null,"Espera vencida no inicia operación ni libera bloqueo ajeno");
+    }
+        var journalDb=new LocalDatabase(Path.Combine(folder,"journal.db"));
     var first=OperationJournal.Begin("Primera",journalDb);
     OperationJournal.Set(first.Id,"En ejecución","Prueba",journalDb);
     var second=OperationJournal.Begin("Segunda",journalDb);

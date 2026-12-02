@@ -6,8 +6,27 @@ using ConfigMiPC.Modules;
 namespace ConfigMiPC;
 public sealed partial class MainWindow
 {
+    private void PreferenceBackupActions()
+    {
+        AddText("Preferencias locales",19,true);
+        AddText("Respalda preferencias en la unidad secundaria antes de formatear. Importar no instala programas ni reactiva Guardian.");
+        AddMutationButton("Exportar preferencias a unidad secundaria",()=>{
+            if(System.Windows.MessageBox.Show(this,"¿Guardar una copia local de tus preferencias y valoraciones?","Respaldo",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            status.Text=PreferenceArchive.Export();
+        });
+        AddMutationButton("Recuperar preferencias desde archivo",()=>{
+            var picker=new Microsoft.Win32.OpenFileDialog{Filter="Preferencias ConfigMiPC|*.json"};
+            if(picker.ShowDialog(this)!=true)return;
+            var archive=PreferenceArchive.Read(picker.FileName);
+            var pending=PreferenceArchive.ValidateRules(archive.Rules).Pending;
+            if(System.Windows.MessageBox.Show(this,$"¿Reemplazar preferencias locales con el respaldo del {archive.Date:g}? Unidad anterior: {archive.Target?.Root??"Sin seleccionar"}. No se cambian rutas de Windows ni se instalan programas; Guardian quedará desactivado. Reglas/excepciones sin validar que quedarán deshabilitadas: {pending}. Revísalas antes de usar el migrador.","Recuperación",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            var disabled=PreferenceArchive.Import(archive);Render();status.Text=$"Preferencias recuperadas. {disabled} reglas/excepciones pendientes de revisión. Revisa unidad y activa Guardian si lo deseas.";
+        });
+    }
     private void BackupView()
     {
+        PreferenceBackupActions();
+        AddText("Inventario y reglas (formato anterior)",19,true);
         AddText("Exporta preferencias, inventario y reglas en un archivo con SHA-256. Contiene rutas locales y datos del equipo: guárdalo de forma privada. Otro volumen no garantiza otro disco físico; utiliza un dispositivo independiente para respaldos importantes.");
         var output=QueryBox();
         AddAsyncButton("Exportar configuración e inventario",async()=>{
@@ -31,23 +50,14 @@ public sealed partial class MainWindow
             BackupService.ImportRules(reviewed);output.Text="Preferencias compatibles incorporadas.";
         });
         AddText("Copia personal verificada",19,true);
-        AddAsyncButton("Respaldar archivo individual en otro volumen",async()=>{
-            var open=new Microsoft.Win32.OpenFileDialog{CheckFileExists=true,Multiselect=false};
-            if(open.ShowDialog(this)!=true)return;
-            var save=new Microsoft.Win32.SaveFileDialog{FileName=Path.GetFileName(open.FileName),OverwritePrompt=true};
-            if(save.ShowDialog(this)!=true)return;
-            if(System.Windows.MessageBox.Show(this,$"¿Copiar {open.FileName} a {save.FileName}? Se conserva el original y no se sobrescribe ningún archivo.","Autorizar respaldo",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-            await RunDiagnostic("Copiando respaldo...",async token=>{await Task.Run(()=>BackupService.CopyPersonal(open.FileName,save.FileName,token),token);output.Text="Copia verificada mediante SHA-256.";});
-        });
-        AddButton("Cancelar consulta u operación",()=>diagnostic?.Cancel());
-        AddAsyncButton("Respaldar varios archivos seleccionados",async()=>{
+        AddAsyncButton("Respaldar archivos seleccionados",async()=>{
             var open=new Microsoft.Win32.OpenFileDialog{CheckFileExists=true,Multiselect=true};
             if(open.ShowDialog(this)!=true)return;
             using var folder=new System.Windows.Forms.FolderBrowserDialog{Description="Selecciona una carpeta existente en otro volumen"};
             if(folder.ShowDialog()!=System.Windows.Forms.DialogResult.OK)return;
             var files=open.FileNames;var dest=folder.SelectedPath;
             if(System.Windows.MessageBox.Show(this,$"¿Copiar {files.Length} archivos a {dest}? No se sobrescriben archivos. Los originales se conservan.","Confirmar respaldo",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-            await RunDiagnostic("Respaldando selección...",async token=>{output.Text=string.Join(Environment.NewLine,await Task.Run(()=>BackupService.CopyMany(files,dest,token),token));});
+            await RunDiagnostic("Respaldando selección...",async token=>{output.Text=string.Join(Environment.NewLine,await Task.Run(()=>BackupService.CopyMany(files,dest,token),token));},deferDuringGaming:true);
         });
         AddText("Las copias interrumpidas pueden dejar un archivo .configmipc-partial; no se publica como copia terminada ni se elimina automáticamente. No es una imagen del sistema ni un respaldo recursivo de carpetas.");
     }
@@ -98,19 +108,7 @@ public sealed partial class MainWindow
     private void SettingsView()
     {
         AddText("Preferencias locales",19,true);
-        AddText("Respalda preferencias en la unidad secundaria antes de formatear. Importar no instala programas ni reactiva Guardian.");
-        AddMutationButton("Exportar preferencias a unidad secundaria",()=>{
-            if(System.Windows.MessageBox.Show(this,"¿Guardar una copia local de tus preferencias y valoraciones?","Respaldo",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-            status.Text=PreferenceArchive.Export();
-        });
-        AddMutationButton("Recuperar preferencias desde archivo",()=>{
-            var picker=new Microsoft.Win32.OpenFileDialog{Filter="Preferencias ConfigMiPC|*.json"};
-            if(picker.ShowDialog(this)!=true)return;
-            var archive=PreferenceArchive.Read(picker.FileName);
-            var pending=PreferenceArchive.ValidateRules(archive.Rules).Pending;
-            if(System.Windows.MessageBox.Show(this,$"¿Reemplazar preferencias locales con el respaldo del {archive.Date:g}? Unidad anterior: {archive.Target?.Root??"Sin seleccionar"}. No se cambian rutas de Windows ni se instalan programas; Guardian quedará desactivado. Reglas/excepciones sin validar que quedarán deshabilitadas: {pending}. Revísalas antes de usar el migrador.","Recuperación",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-            var disabled=PreferenceArchive.Import(archive);Render();status.Text=$"Preferencias recuperadas. {disabled} reglas/excepciones pendientes de revisión. Revisa unidad y activa Guardian si lo deseas.";
-        });
+        AddButton("Respaldar o recuperar preferencias",()=>NavigateRoute(new("Respaldos",20)));
         AddText("Retiros de archivos: "+(SafetyGate.RetirementEnabled?"Habilitados para esta sesión":"Bloqueados por seguridad"));
         AddButton(SafetyGate.RetirementEnabled?"Bloquear retiros":"Habilitar retiros para pruebas de esta sesión",()=>{
             if(SafetyGate.RetirementEnabled)SafetyGate.RetirementEnabled=false;
