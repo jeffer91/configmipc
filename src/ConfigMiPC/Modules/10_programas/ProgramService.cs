@@ -107,29 +107,24 @@ internal static class ProgramService
         return Presence.Unknown;
     }
     internal static async Task<Presence> Detect(string id,CancellationToken token)=>InterpretList(await ListExact(id,token),id);
-    internal static string ProposedFolder(string id)
+    internal static string? ProposedFolder(string id)
     {
         ValidateId(id);
-        return Path.Combine(PreferredPaths.Target().Root,"Programas",id);
+        return null; // Native installer defaults on the system drive; never force D:.
     }
     private static int installing;
-    internal static async Task<string> Install(string id,string expectedFolder)
+    internal static async Task<string> Install(string id,string? expectedFolder)
     {
         ValidateId(id);
         if(Interlocked.Exchange(ref installing,1)!=0)throw new IOException("Ya hay una instalación en curso.");
         try{
-            var target=PreferredPaths.Target();
             var folder=ProposedFolder(id);
             if(!string.Equals(folder,expectedFolder,StringComparison.OrdinalIgnoreCase))throw new IOException("El destino preferido cambió.");
-            PreferredPaths.EnsureSafeDirectory(Path.GetDirectoryName(folder)!,target);
-            if(Directory.Exists(folder))PreferredPaths.CheckDirectory(folder);
-            if(File.Exists(folder))throw new IOException("La ruta está ocupada por un archivo.");
-            using var p=Process.Start(Info(["install","--id",id,"--exact","--source","winget","--location",folder,"--interactive"],true))??throw new IOException("No se pudo iniciar WinGet.");
+            using var p=Process.Start(Info(["install","--id",id,"--exact","--source","winget","--interactive"],true))??throw new IOException("No se pudo iniciar WinGet.");
             await p.WaitForExitAsync();
             if(p.ExitCode!=0)throw new IOException("WinGet terminó con código "+p.ExitCode+". Revisa el instalador; no se confirma la instalación.");
-            var inventory=GuardianInventory.Read(CancellationToken.None);
             var check=await ListExact(id,CancellationToken.None);
-            var matches=inventory.Where(a=>!string.IsNullOrWhiteSpace(a.Location)&&a.Location.TrimEnd('\\').Equals(folder.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase)).Select(a=>a.Name).Distinct().ToArray();
+            var matches=Array.Empty<string>();
             return $"WinGet terminó con código {p.ExitCode}. "+(matches.Length==0?"Ruta real no confirmada; revisa inventario e instalador.":"Ruta declarada coincidente: "+string.Join(", ",matches)+". No verifica todos los componentes.")+"\nComprobación posterior:\n"+check;
         }finally{Interlocked.Exchange(ref installing,0);}
     }

@@ -93,9 +93,7 @@ internal static class PackageCenter
         {
             var expected=ProgramService.ProposedFolder(p.Id!);
             if(!string.Equals(expected,folder,StringComparison.OrdinalIgnoreCase))throw new IOException("Cambió el destino.");
-            var target=PreferredPaths.Target();PreferredPaths.EnsureSafeDirectory(Path.GetDirectoryName(expected)!,target);
-            if(Directory.Exists(expected))PreferredPaths.CheckDirectory(expected);
-            if(File.Exists(expected))throw new IOException("Destino ocupado por un archivo.");
+
         }
         var path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Microsoft","WindowsApps","winget.exe");
         if(!File.Exists(path))throw new IOException("WinGet no disponible.");
@@ -130,12 +128,12 @@ internal static class PackageCenter
         var script="$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; ";
         if(setRoot is not null)
         {
-            var target=PreferredPaths.Target();
-            if(!string.Equals(target.Root,setRoot,StringComparison.OrdinalIgnoreCase)||!Regex.IsMatch(setRoot,@"\A[A-Za-z]:\\\z"))throw new IOException("Unidad preferida inválida.");
-            var volume=MigrationNative.VolumeId(target.Root);
+            var root=Path.GetPathRoot(Environment.SystemDirectory)!;
+            if(!string.Equals(root,setRoot,StringComparison.OrdinalIgnoreCase)||!Regex.IsMatch(setRoot,@"\A[A-Za-z]:\\\z"))throw new IOException("Unidad preferida inválida.");
+            var volume=MigrationNative.VolumeId(root);
             // Existing registered package volumes only; Windows Settings creates a missing volume.
             script+="$v=Get-AppxVolume | Where-Object { $_.PackageStorePath -and $_.PackageStorePath.StartsWith('"+setRoot+"',[StringComparison]::OrdinalIgnoreCase) -and -not $_.IsOffline }; if (@($v).Count -ne 1) { throw 'Configura primero la unidad en Almacenamiento de Windows' }; Set-AppxDefaultVolume -Volume $v; ";
-            if(MigrationNative.VolumeId(target.Root)!=volume)throw new IOException("Cambió la unidad.");
+            if(MigrationNative.VolumeId(root)!=volume)throw new IOException("Cambió la unidad.");
         }
         script+="(Get-AppxDefaultVolume).PackageStorePath";
         var psi=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"WindowsPowerShell","v1.0","powershell.exe")){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};

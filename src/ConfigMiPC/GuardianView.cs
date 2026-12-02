@@ -23,10 +23,10 @@ public sealed partial class MainWindow
         if(state.LastAudit is not null)AddText($"Última auditoría: {state.LastAudit:g}"+(state.AuditPartial?" (parcial)":""));
         if(!string.IsNullOrWhiteSpace(state.Error))AddText("Último error: "+state.Error);
         var notifications=new CheckBox { Content="Mostrar notificaciones agrupadas",IsChecked=s.Notifications,Margin=new Thickness(0,8,0,8) };
-        var startup=new CheckBox { Content="Iniciar Guardian al iniciar sesión en Windows",IsChecked=s.StartWithWindows,Margin=new Thickness(0,8,0,8) };
+        var startup=new CheckBox { Content="Iniciar Guardian al iniciar sesión en Windows",IsChecked=!s.Enabled||s.StartWithWindows,Margin=new Thickness(0,8,0,8) };
         content.Children.Add(notifications);content.Children.Add(startup);
         var alert=new TextBox { Text=s.AlertGB.ToString(),Width=100,HorizontalAlignment=HorizontalAlignment.Left };
-        AddText("Umbral de precaución en GB (20 a 100)");content.Children.Add(alert);
+        AddText("Umbral histórico en GB (20 a 100); la evaluación actual es adaptativa por capacidad");content.Children.Add(alert);
         var min=new TextBox { Text=s.MinimumFileMB.ToString(),Width=100,HorizontalAlignment=HorizontalAlignment.Left };
         AddText("Tamaño mínimo de archivo para recomendaciones, MB (10 a 10.000)");content.Children.Add(min);
         AddMutationButton("Habilitar / guardar ajustes",()=>{
@@ -53,7 +53,7 @@ public sealed partial class MainWindow
         AddMutationButton("Ignorar archivo seleccionado",()=>{if(alertGrid.SelectedItem is not GuardianAlert a||a.Kind!="Archivo"||a.Path is null)return;var p=RuleStore.ValidateScope(a.Path,false);RuleStore.Change(x=>x with{Exceptions=x.Exceptions!.Append(new PersonalException(Guid.NewGuid(),p,false,true)).ToArray()});Render();});
         AddMutationButton("Recordar recomendación para carpeta y extensión",()=>{if(alertGrid.SelectedItem is not GuardianAlert a||a.Kind!="Archivo"||a.Path is null)return;var r=RuleStore.NewRule(System.IO.Path.GetDirectoryName(a.Path)!,System.IO.Path.GetExtension(a.Path),Math.Max(1,a.Bytes/1048576L),0);if(System.Windows.MessageBox.Show(this,$"¿Recordar recomendaciones para {r.Folder}, extensión {r.Extension}, mínimo {r.MinimumMB} MB? No autoriza traslados.","Guardar regla",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;RuleStore.Change(x=>x with{Rules=x.Rules!.Append(r).ToArray()});Render();});
         AddText("Las recomendaciones son preliminares, pueden quedar obsoletas y no equivalen a espacio recuperable. El migrador verificará las rutas y dependencias.");
-        AddText("Espacio cada 5 min; programas registrados cada 30 min; auditoría cada hora o por cambios agrupados (mínimo 5 min entre auditorías). Se omiten tareas intensivas cuando se detectan procesos conocidos de juegos/OBS.");
+        AddText("Espacio cada 5 min; inventario cada 30 min; revisión diaria limitada a 10 segundos con CPU baja. Eventos de archivos independientes. Se posponen tareas durante juegos conocidos/OBS.");
         AddText("Cola de hasta 2.048 cambios en carpetas elegibles; se revisan archivos estables por grupos, además de reconciliar los 200 mayores. La cola se conserva en SQLite al actualizar el estado; los eventos posteriores al último guardado pueden perderse ante un cierre brusco. El destino mostrado es una carpeta propuesta; el migrador determina el nombre final.");
     }
 }

@@ -18,11 +18,13 @@ internal sealed class GuardianHost : IDisposable
     private GuardianState state=new();
     private DateTimeOffset nextDisk=DateTimeOffset.MinValue,nextApps=DateTimeOffset.MinValue,nextAudit=DateTimeOffset.MinValue,nextWatch=DateTimeOffset.MinValue;
     private int dirty=1,highCpuSamples;
+    private TimeSpan? previousCpu;
+    private DateTimeOffset previousCpuTime;
     private readonly GuardianEvents fileEvents=new();
     private DateTimeOffset nextEventReview=DateTimeOffset.MinValue;
     private DateTimeOffset nextMaintenance=DateTimeOffset.MinValue,nextCheckpoint=DateTimeOffset.MinValue;
     private string[]? lastAuditedRoots;
-    private bool running,disposed,ownsMutex,notificationPending;
+    private bool running,disposed,ownsMutex;
     private Dictionary<string,AuditItem> pending=new(StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> BusyNames=new(StringComparer.OrdinalIgnoreCase){"FC26","FC26Trial","PokeMMO","obs64","obs32"};
     internal GuardianHost(System.Windows.Application app) => this.app=app;
@@ -84,14 +86,17 @@ internal sealed class GuardianHost : IDisposable
             state.Error="";
             state.Status=s.Paused?"Pausado":"Activo";
             if(s.Paused){ClearWatchers();fileEvents.Clear();nextWatch=DateTimeOffset.MinValue;Interlocked.Exchange(ref dirty,1);return;}
-            if(now>=nextDisk)
+            var busy=Busy();
+            var profile=ProfileService.Load();
+            var quiet=busy || profile.Name is "Gaming" or "Multimedia";
+            if(!quiet && now>=nextDisk)
             {
                 nextDisk=now.AddMinutes(5);
                 MeasureDisks(s,now);
                 ReviewRoutes();
                 Maintenance(now);
             }
-            if(now>=nextWatch)
+            if(!quiet && now>=nextWatch)
             {
                 nextWatch=now.AddMinutes(5);
                 var roots=AuditService.WatchRoots(stop.Token);
@@ -102,11 +107,9 @@ internal sealed class GuardianHost : IDisposable
                     Add("Rutas","Ubicaciones personales vigiladas actualizadas.");
                 }
             }
-            var busy=Busy();
-            var profile=ProfileService.Load();
-            var cpu=await PerformanceService.Cpu(stop.Token,500);
+            var cpu=quiet?null:await PerformanceService.Cpu(stop.Token,250);
             highCpuSamples=cpu is >=85 ? Math.Min(3,highCpuSamples+1) : 0;
-            if(busy || profile.Name is "Gaming" or "Multimedia" || PerformanceService.LowBattery() || highCpuSamples>=3)
+            if(busy || profile.Name is "Gaming" or "Multimedia" || PerformanceService.LowBattery() || highCpuSamples>=1)
             {
                 state.Status="Activo · análisis intensivo pospuesto por perfil, juego, grabación, batería o carga alta";
             }
@@ -138,20 +141,20 @@ internal sealed class GuardianHost : IDisposable
                     }
                     state.Apps=found;state.LastInventory=DateTimeOffset.Now;
                 }
-                var intervalDue=state.LastAudit is null||now-state.LastAudit.Value>=TimeSpan.FromHours(1);
-                if(now>=nextAudit && (intervalDue||Volatile.Read(ref dirty)!=0||pending.Count>0))
+                var intervalDue=state.LastAudit is null||now-state.LastAudit.Value.Date<now.Date;
+                if(now>=nextAudit && intervalDue && cpu is < 50)
                 {
                     nextAudit=now.AddMinutes(5);
                     Interlocked.Exchange(ref dirty,0);
-                    var result=await Task.Run(()=>AuditService.Scan(stop.Token),stop.Token);
+                    var result=await Task.Run(()=>AuditService.Scan(stop.Token, null, 10),stop.Token);
                     Reconcile(result,s);
                 }
             }
-            if(state.Alerts.FirstOrDefault()!=previous)notificationPending=true;
-            if(s.Notifications && notificationPending && !busy && profile.Name is not ("Gaming" or "Multimedia"))
+            if(state.Alerts.FirstOrDefault()!=previous)state.NotificationPending=true;
+            if(s.Notifications && state.NotificationPending && !busy && profile.Name is not ("Gaming" or "Multimedia"))
             {
                 Notify("ConfigMiPC Guardian",state.Alerts.FirstOrDefault()?.Message ?? "Revisa las recomendaciones pendientes.");
-                notificationPending=false;
+                state.NotificationPending=false;
             }
         }
         catch(OperationCanceledException){}
@@ -161,6 +164,12 @@ internal sealed class GuardianHost : IDisposable
             if(!disposed&&DateTimeOffset.Now>=nextCheckpoint)
             {
                 state.Heartbeat=DateTimeOffset.Now;
+                using(var self=Process.GetCurrentProcess())
+                {
+                    var total=self.TotalProcessorTime;var elapsed=(state.Heartbeat-previousCpuTime).TotalMilliseconds;
+                    if(previousCpu is TimeSpan prior && elapsed>0)state.GuardianCpuPercent=Math.Max(0,100*(total-prior).TotalMilliseconds/elapsed/Environment.ProcessorCount);
+                    previousCpu=total;previousCpuTime=state.Heartbeat;state.GuardianWorkingSetBytes=self.WorkingSet64;
+                }
                 try{state.PendingEvents=fileEvents.Snapshot();GuardianStore.SaveState(state);nextCheckpoint=DateTimeOffset.Now.AddSeconds(30);}catch(Exception ex){state.Error=ex.Message;}
             }
             running=false;
@@ -201,7 +210,7 @@ internal sealed class GuardianHost : IDisposable
         }
         if(state.LastMonthlyReview is null||now-state.LastMonthlyReview.Value>=TimeSpan.FromDays(30))
         {
-            Add("Mantenimiento","Revisión mensual: comprueba salud de discos, seguridad y respaldos independientes.");
+            Add("Mantenimiento","Revisión mensual: comprueba salud de discos, estado de almacenamiento y respaldos independientes.");
             state.LastMonthlyReview=now;
         }
     }
@@ -211,7 +220,7 @@ internal sealed class GuardianHost : IDisposable
         var system=volumes.FirstOrDefault(v=>v.IsSystem);
         if(system is null){state.SpaceLevel="No disponible";return;}
         double gb=system.FreeBytes/1073741824d;
-        var level=SpaceLevel(gb,s.AlertGB);
+        var level=AdaptiveSpaceLevel(system.FreeBytes,system.TotalBytes);
         if(level!=state.SpaceLevel && level is "CRÍTICO" or "ALERTA" or "PRECAUCIÓN")
             Add("Almacenamiento",$"{system.Root}: {gb:N1} GB libres. Estado {level}. Revisar auditoría.");
         state.SpaceLevel=level;
@@ -247,6 +256,12 @@ internal sealed class GuardianHost : IDisposable
             Add("Crecimiento","El alcance personal auditado creció al menos 1 GB lógico respecto a la última medición.");
         lastAuditedRoots=r.Roots;state.LastAuditRoots=r.Roots;
         state.Files=r.Largest;state.AuditedBytes=r.Bytes;state.AuditPartial=r.Limited;state.LastAudit=r.Date;
+    }
+    internal static string AdaptiveSpaceLevel(long free,long total)
+    {
+        if(total<=0)return "No disponible";
+        var ratio=(double)free/total;
+        return free<10L*1073741824 || ratio<0.10?"CRÍTICO":ratio<0.15?"ALERTA":ratio<0.20?"PRECAUCIÓN":ratio<0.25?"NORMAL":"ÓPTIMO";
     }
     internal static string SpaceLevel(double gb,int alertGB)
     {

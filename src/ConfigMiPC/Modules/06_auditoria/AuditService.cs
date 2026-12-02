@@ -76,7 +76,7 @@ internal static class AuditService
         }
         return roots.OrderBy(x => x.Length).Where(r => !roots.Any(other => other.Length < r.Length && r.StartsWith(other + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))).ToArray();
     }
-    internal static AuditResult Scan(CancellationToken token, IProgress<string>? progress = null)
+    internal static AuditResult Scan(CancellationToken token, IProgress<string>? progress = null, int maxSeconds = 90)
     {
         var watch = Stopwatch.StartNew();
         var profile = Path.GetFullPath(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
@@ -97,7 +97,7 @@ internal static class AuditService
                 foreach (var path in Directory.EnumerateFileSystemEntries(folder))
                 {
                     token.ThrowIfCancellationRequested();
-                    if (entries >= MaxEntries || watch.Elapsed > TimeSpan.FromSeconds(90)) { limited = true; break; }
+                    if (entries >= MaxEntries || watch.Elapsed > TimeSpan.FromSeconds(Math.Clamp(maxSeconds,1,90))) { limited = true; break; }
                     entries++;
                     if (entries % 1000 == 0) progress?.Report($"Analizados {entries:N0} elementos; {files:N0} archivos medidos.");
                     try
@@ -128,7 +128,7 @@ internal static class AuditService
         }
         token.ThrowIfCancellationRequested();
         if (minimal.Length == 0) Note("No se encontraron carpetas personales elegibles en la unidad del sistema.");
-        if (limited) Note("Análisis parcial: límite de 100.000 elementos o 90 segundos.");
+        if (limited) Note("Análisis parcial: límite de elementos o tiempo de revisión.");
         return new AuditResult(DateTimeOffset.Now,minimal,entries,files,bytes,skipped,limited,
             counts.Select(c=>new CategoryTotal(c.Key,c.Value.Count,c.Value.Bytes)).OrderByDescending(c=>c.Bytes).ToArray(),
             largest.UnorderedItems.Select(x=>x.Element).OrderByDescending(x=>x.Bytes).ToArray(),notices.ToArray());

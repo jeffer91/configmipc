@@ -41,6 +41,8 @@ Assert(RuleStore.Match(item,policy with{Exceptions=[new PersonalException(Guid.N
 Reject(SafetyGate.RequireRetirement,"Retiro bloqueado al iniciar");
 Assert(GuardianHost.SpaceLevel(9.9,30)=="CRÍTICO"&&GuardianHost.SpaceLevel(10,30)=="ALERTA"&&GuardianHost.SpaceLevel(20,30)=="PRECAUCIÓN"&&GuardianHost.SpaceLevel(30,30)=="NORMAL"&&GuardianHost.SpaceLevel(40,30)=="ÓPTIMO","Umbrales exactos");
 Assert(GuardianHost.SpaceLevel(45,50)=="PRECAUCIÓN"&&GuardianHost.SpaceLevel(50,50)=="ÓPTIMO","Umbral personalizado coherente");
+Assert(GuardianHost.AdaptiveSpaceLevel(25L*1073741824,100L*1073741824)=="ÓPTIMO" && GuardianHost.AdaptiveSpaceLevel(9L*1073741824,100L*1073741824)=="CRÍTICO","Espacio adaptativo");
+Assert(ProgramService.ProposedFolder("Git.Git") is null,"Instalador usa destino nativo, no D");
 Assert(GuardianEvents.ProposedFolder(null) is null,"Sin destino no se propone traslado");
 var queue=new GuardianEvents();for(int i=0;i<2100;i++)queue.Signal("test-"+i);
 Assert(queue.Count<=2048&&queue.TakeOverflow(),"Cola de eventos acotada");

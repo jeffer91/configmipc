@@ -106,7 +106,7 @@ public sealed partial class MainWindow
                 bool storeReady=true;
                 if(!upgrade&&chosen.Any(r=>r.Entry.Source=="msstore"))
                 {
-                    try{var target=PreferredPaths.Target();var actual=await PackageCenter.StoreVolume(token);storeState.Text="Microsoft Store: "+actual;storeReady=string.Equals(Path.GetPathRoot(actual),target.Root,StringComparison.OrdinalIgnoreCase);}
+                    try{var root=Path.GetPathRoot(Environment.SystemDirectory)!;var actual=await PackageCenter.StoreVolume(token);storeState.Text="Microsoft Store: "+actual;storeReady=string.Equals(Path.GetPathRoot(actual),root,StringComparison.OrdinalIgnoreCase);}
                     catch(OperationCanceledException){throw;}
                     catch(Exception ex){storeReady=false;storeState.Text="Microsoft Store: "+ex.Message;}
                 }
@@ -140,7 +140,7 @@ public sealed partial class MainWindow
                         {
                             if(!storeReady){Set(r,"error","Omitido: configura y verifica destino Store antes de instalar");Finished(r);ReportProgress(++done,chosen.Length,e.Name);continue;}
                             var actual=await PackageCenter.StoreVolume(token);
-                            if(!string.Equals(Path.GetPathRoot(actual),PreferredPaths.Target().Root,StringComparison.OrdinalIgnoreCase))throw new IOException("Cambió el volumen Store.");
+                            if(!string.Equals(Path.GetPathRoot(actual),Path.GetPathRoot(Environment.SystemDirectory),StringComparison.OrdinalIgnoreCase))throw new IOException("Cambió el volumen Store.");
                         }
                         Set(r,"unknown",upgrade?"Actualizando...":"Descargando / instalando; atiende permisos si aparecen");
                         ReportProgress(done,chosen.Length,(upgrade?"Actualizando ":"Instalando ")+e.Name);
@@ -182,19 +182,19 @@ public sealed partial class MainWindow
                 if(remaining.Count>0||errors>0)throw new IOException($"Cola con {errors} incidencias y {remaining.Count} pendientes de reanudar. Revisa el resumen y los registros.");
             });
         }
-        AddText("Destino: programas tradicionales en la unidad preferida cuando el fabricante lo permite; paquetes Store en el volumen administrado por Windows.");
+        AddText("Destino: programas tradicionales en el destino nativo del instalador (preferencia C:); paquetes Store en el volumen administrado por Windows.");
         content.Children.Add(storeState);
         AddAsyncButton("Comprobar volumen Microsoft Store",async()=>await RunDiagnostic("Consultando volumen Store...",async t=>storeState.Text="Microsoft Store: "+await PackageCenter.StoreVolume(t)));
-        AddAsyncButton("Configurar Store en unidad preferida",async()=>{
-            var target=PreferredPaths.Target();
-            if(System.Windows.MessageBox.Show(this,"¿Cambiar el volumen predeterminado de paquetes para todo Windows a "+target.Root+"? No se trasladan aplicaciones existentes. Puede requerir permisos o registrar el volumen desde Configuración.","Confirmar",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        AddAsyncButton("Configurar Store en unidad de Windows",async()=>{
+            var root=Path.GetPathRoot(Environment.SystemDirectory)!;
+            if(System.Windows.MessageBox.Show(this,"¿Cambiar el volumen predeterminado de paquetes para todo Windows a "+root+"? No se trasladan aplicaciones existentes. Puede requerir permisos o registrar el volumen desde Configuración.","Confirmar",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             await RunDiagnostic("Configurando volumen Store...",async t=>{
-                var actual=await PackageCenter.StoreVolume(t,target.Root);
+                var actual=await PackageCenter.StoreVolume(t,root);
                 storeState.Text="Microsoft Store: "+actual;
-                if(!string.Equals(Path.GetPathRoot(actual),target.Root,StringComparison.OrdinalIgnoreCase))throw new IOException("No se confirmó la unidad preferida.");
+                if(!string.Equals(Path.GetPathRoot(actual),root,StringComparison.OrdinalIgnoreCase))throw new IOException("No se confirmó la unidad preferida.");
             });
         });
-        AddButton("Abrir configuración de almacenamiento (registrar D si hace falta)",()=>System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:savelocations"){UseShellExecute=true}));
+        AddButton("Abrir configuración de almacenamiento (verificar unidad de Windows)",()=>System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:savelocations"){UseShellExecute=true}));
         AddButton("Abrir biblioteca de Microsoft Store / actualizaciones",()=>System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-windows-store://downloadsandupdates"){UseShellExecute=true}));
         AddText("Buscar en catálogo / filtrar estado",17,true);content.Children.Add(filter);content.Children.Add(mode);
         filter.TextChanged+=(_,_)=>Refresh();mode.SelectionChanged+=(_,_)=>Refresh();

@@ -12,6 +12,9 @@ internal sealed record GuardianApp(string Key, string Name, string Version, stri
 internal sealed class GuardianState
 {
     public DateTimeOffset Heartbeat { get; set; }
+    public bool NotificationPending { get; set; }
+    public double? GuardianCpuPercent { get; set; }
+    public long GuardianWorkingSetBytes { get; set; }
     public DateTimeOffset? LastAudit { get; set; }
     public DateTimeOffset? LastInventory { get; set; }
     public string Status { get; set; } = "Sin iniciar";
