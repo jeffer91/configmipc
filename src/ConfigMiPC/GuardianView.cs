@@ -64,6 +64,23 @@ public sealed partial class MainWindow
             if(row is null){status.Text="Selecciona un programa.";return;}
             UsagePreferences.Set(row.Key,false);Render();
         });
+        AddMutationButton("Revisar desinstalación oficial",()=>{
+            var row=usageRows.FirstOrDefault(x=>ReferenceEquals(x,usageGrid.SelectedItem));
+            if(row is null){status.Text="Selecciona un programa.";return;}
+            var app=(state.Apps??[]).Single(a=>a.Key==row.Key);
+            if(System.Windows.MessageBox.Show(this,$"¿Abrir las aplicaciones instaladas de Windows para revisar {app.Name}? Debes seleccionar y confirmar su desinstalación allí. Puede ser irreversible.","Desinstalación oficial",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            UninstallReview.Begin(app);Render();
+        });
+        AddText("Seguimiento de desinstalaciones",19,true);
+        var uninstallRows=UninstallReview.History().Select(r=>new {Record=r,Name=r.App.Name,r.Date,r.State}).ToArray();
+        var uninstallGrid=MakeGrid(uninstallRows,[("Programa","Name"),("Fecha","Date"),("Estado","State")]);
+        content.Children.Add(uninstallGrid);
+        AddButton("Comprobar desinstalación y carpeta restante",()=>{
+            var row=uninstallRows.FirstOrDefault(x=>ReferenceEquals(x,uninstallGrid.SelectedItem));
+            if(row is null){status.Text="Selecciona un registro.";return;}
+            var result=UninstallReview.Inspect(row.Record);Render();status.Text=result;
+        });
+        AddText("No se eliminan residuos automáticamente. La presencia de una carpeta no demuestra propiedad exclusiva.");
         AddText("Bandeja de recomendaciones (últimos 30 días; hasta 200)",19,true);
         var policy=RuleStore.Load();
         var alerts=state.Alerts.Where(a=>a.Kind!="Archivo"||a.Path is null||(!RuleStore.Excluded(a.Path,policy)&&policy.Level!=1)).ToArray();

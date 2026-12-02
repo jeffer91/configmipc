@@ -43,3 +43,6 @@ Se registra únicamente la última observación de ventana activa atribuible de 
 
 ### Bloque 2 — reconocimiento y decisiones
 Se utiliza DisplayIcon ejecutable como indicio exacto y único, además de la ubicación declarada. Preferencia local reversible de conservar un programa, separada del estado de Guardian para evitar sobrescrituras. Las nuevas instalaciones detectadas indican si su ubicación declarada coincide con C:; no se mueve software. No se atribuyen todavía servicios, tareas ni componentes adicionales. Validación pendiente.
+
+### Bloque 2 — desinstalación oficial y seguimiento
+Flujo manual autorizado: registrar identidad actual del programa, abrir aplicaciones instaladas de Windows, confirmar allí la desinstalación, comprobar posteriormente el inventario y la carpeta declarada. No ejecutar cadenas de desinstalación del registro ni borrar carpetas. Detectar solapamientos con ubicaciones declaradas de otros programas; ausencia de solapamiento no prueba exclusividad. Pendientes atribución de servicios, tareas, registros, cachés y retiro verificado. Validación pendiente.
