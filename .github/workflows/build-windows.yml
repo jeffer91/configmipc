@@ -20,6 +20,12 @@ jobs:
         run: dotnet run --project tests/ConfigMiPC.SmokeTests/ConfigMiPC.SmokeTests.csproj -c Release
       - name: Publicar candidato
         run: dotnet publish src/ConfigMiPC/ConfigMiPC.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -o artifacts
+      - name: Probar navegación del ejecutable autocontenido
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath (Join-Path $pwd 'artifacts/ConfigMiPC.exe') -ArgumentList '--verify-ui' -PassThru
+          if (!$p.WaitForExit(120000)) { $p.Kill(); throw 'La prueba de navegación excedió 120 segundos' }
+          if ($p.ExitCode -ne 0) { throw "Falló navegación de 24 módulos: $($p.ExitCode)" }
       - name: Validar sintaxis del lanzador PowerShell 5.1
         shell: powershell
         run: |

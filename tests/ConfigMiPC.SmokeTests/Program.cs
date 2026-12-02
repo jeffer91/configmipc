@@ -36,6 +36,13 @@ var folder=Path.Combine(Path.GetTempPath(),"ConfigMiPC-Smoke-"+Guid.NewGuid().To
 Directory.CreateDirectory(folder);
 try
 {
+    var gateFolder=Path.Combine(folder,"gate");
+    using(var lease=OperationGate.TryEnter(gateFolder))
+    {
+        Assert(lease is not null,"Bloqueo global adquirido");
+        Assert(OperationGate.TryEnter(gateFolder) is null,"Operación simultánea rechazada");
+    }
+    using(var lease=OperationGate.TryEnter(gateFolder)){Assert(lease is not null,"Bloqueo liberado al terminar");}
     var legacy=Path.Combine(folder,"legacy.json");
     File.WriteAllText(legacy,"{\"Level\":3}");
     var dbpath=Path.Combine(folder,"isolated.db");

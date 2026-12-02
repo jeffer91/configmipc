@@ -41,10 +41,10 @@ internal sealed class GuardianHost : IDisposable
             var menu=new Forms.ContextMenuStrip();
             menu.Items.Add("Abrir ConfigMiPC",null,(_,_)=>app.Dispatcher.BeginInvoke(new Action(()=>Safe(()=>GuardianStore.Launch(false)))));
             menu.Items.Add("Pausar / reanudar",null,(_,_)=>app.Dispatcher.BeginInvoke(new Action(()=>Safe(()=>{
-                var s=GuardianStore.Settings();GuardianStore.SaveSettings(s with { Paused=!s.Paused });
+                using var lease=OperationGate.Enter();var s=GuardianStore.Settings();GuardianStore.SaveSettings(s with { Paused=!s.Paused });
             }))));
             menu.Items.Add("Desactivar Guardian",null,(_,_)=>app.Dispatcher.BeginInvoke(new Action(()=>Safe(()=>{
-                GuardianStore.Disable();app.Shutdown();
+                using var lease=OperationGate.Enter();GuardianStore.Disable();app.Shutdown();
             }))));
             tray.ContextMenuStrip=menu;
             tray.DoubleClick+=(_,_)=>app.Dispatcher.BeginInvoke(new Action(()=>Safe(()=>GuardianStore.Launch(false))));
@@ -69,6 +69,10 @@ internal sealed class GuardianHost : IDisposable
     private async Task Tick()
     {
         if(running||disposed)return;
+        IDisposable? lease=null;
+        try{lease=OperationGate.TryEnter();}catch(Exception){return;}
+        if(lease is null)return;
+        using var operation=lease;
         running=true;
         try
         {

@@ -9,7 +9,7 @@ internal static class ProgramService
 {
     internal static readonly ProgramEntry[] Catalog=[
         new("EA Sports FC 26",null,"https://www.ea.com/games/ea-sports-fc/fc-26","Instalación guiada; verificar plataforma y licencia"),
-        new("EA App",null,"https://www.ea.com/ea-app","Lanzador condicional; instalación guiada"),
+        new("EA App","ElectronicArts.EADesktop","https://www.ea.com/ea-app","WinGet; biblioteca de juegos guiada"),
         new("Word web gratuito",null,"https://word.cloud.microsoft/","Web"),
         new("Excel web gratuito",null,"https://excel.cloud.microsoft/","Web"),
         new("Foxit PDF Reader","Foxit.FoxitReader","https://www.foxit.com/pdf-reader/","WinGet"),
@@ -82,8 +82,9 @@ internal static class ProgramService
             using var p=Process.Start(Info(["install","--id",id,"--exact","--source","winget","--location",folder,"--interactive"],true))??throw new IOException("No se pudo iniciar WinGet.");
             await p.WaitForExitAsync();
             var inventory=GuardianInventory.Read(CancellationToken.None);
+            var check=await ListExact(id,CancellationToken.None);
             var matches=inventory.Where(a=>!string.IsNullOrWhiteSpace(a.Location)&&a.Location.TrimEnd('\\').Equals(folder.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase)).Select(a=>a.Name).Distinct().ToArray();
-            return $"WinGet terminó con código {p.ExitCode}. "+(matches.Length==0?"Ruta real no confirmada; revisa inventario e instalador.":"Ruta declarada coincidente: "+string.Join(", ",matches)+". No verifica todos los componentes.");
+            return $"WinGet terminó con código {p.ExitCode}. "+(matches.Length==0?"Ruta real no confirmada; revisa inventario e instalador.":"Ruta declarada coincidente: "+string.Join(", ",matches)+". No verifica todos los componentes.")+"\nComprobación posterior:\n"+check;
         }finally{Interlocked.Exchange(ref installing,0);}
     }
     internal static string[] MaintenanceArguments(string operation,string id)

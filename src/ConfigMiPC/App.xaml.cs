@@ -1,9 +1,12 @@
 using System.Windows;
+using System.Security.Principal;
 using ConfigMiPC.Modules;
 namespace ConfigMiPC;
 public partial class App : System.Windows.Application
 {
     private GuardianHost? guardian;
+    private Mutex? uiMutex;
+    private bool ownsUi;
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -14,12 +17,25 @@ public partial class App : System.Windows.Application
             guardian.Start();
             return;
         }
+        var sid=WindowsIdentity.GetCurrent().User?.Value??throw new InvalidOperationException("Cuenta no identificada.");
+        uiMutex=new Mutex(false,@"Local\ConfigMiPC.UI."+sid);
+        try{ownsUi=uiMutex.WaitOne(0);}catch(AbandonedMutexException){ownsUi=true;}
+        if(!ownsUi){Shutdown(0);return;}
+        if(e.Args.Contains("--verify-ui",StringComparer.Ordinal))
+        {
+            // CI only: navigate all screens without clicking mutation buttons.
+            try{var window=new MainWindow();window.VerifyNavigation();Shutdown(0);}
+            catch(Exception){Shutdown(1);}
+            return;
+        }
         MainWindow = new MainWindow();
         MainWindow.Show();
     }
     protected override void OnExit(ExitEventArgs e)
     {
         guardian?.Dispose();
+        if(ownsUi)uiMutex?.ReleaseMutex();
+        uiMutex?.Dispose();
         base.OnExit(e);
     }
 }

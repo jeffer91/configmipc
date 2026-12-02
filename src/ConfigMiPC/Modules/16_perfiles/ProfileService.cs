@@ -57,8 +57,15 @@ internal static class ProfileService
             var current=await Active(t);var id=guid.ToString();
             if(current==id){Save(old with{Name=name});return;}
             await ValidatePlan(id,t);
-            Save(new UsageProfile(name,current,id));
-            await SetExisting(id,t);
+            // Preserve a recovery record if powercfg changes the plan but verification fails.
+            var pending=new UsageProfile(old.Name,current,id);
+            Save(pending);
+            try{await SetExisting(id,t);Save(pending with{Name=name});}
+            catch
+            {
+                try{if(await Active(CancellationToken.None)==current)Save(old);}catch{}
+                throw;
+            }
         }
         finally{Gate.Release();}
     }

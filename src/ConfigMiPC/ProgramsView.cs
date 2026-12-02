@@ -18,12 +18,15 @@ public sealed partial class MainWindow
         content.Children.Add(output);
         var install=new Button{Content="Autorizar instalación interactiva del ID",HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,10,0,10),Padding=new Thickness(12)};
         install.Click+=async(_,_)=>{
+            if(externalOperation){status.Text="Ya hay una operación de programas.";return;}
             try{
+                if(externalOperation)throw new InvalidOperationException("Ya hay una operación de programas.");
                 var id=ProgramService.ValidateId(input.Text);var folder=ProgramService.ProposedFolder(id);
                 if(System.Windows.MessageBox.Show(this,$"¿Solicitar instalación de {id} desde WinGet en {folder}? Comprueba primero la ficha. El instalador puede ignorar la ruta o requerir permisos. No se aceptarán acuerdos automáticamente.","Instalar",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+                using var lease=ConfigMiPC.Core.OperationGate.Enter();externalOperation=true;
                 install.IsEnabled=false;status.Text="Instalador en ejecución. Para cancelar usa su propia ventana.";
                 output.Text=await ProgramService.Install(id,folder);status.Text="Instalador finalizado. Revisa el resultado y la ubicación.";
-            }catch(Exception ex){status.Text="Instalación no completada: "+ex.Message;}finally{install.IsEnabled=true;}
+            }catch(Exception ex){status.Text="Instalación no completada: "+ex.Message;}finally{externalOperation=false;install.IsEnabled=true;}
         };
         content.Children.Add(install);
         AddButton("Consultar inventario registrado",async()=>await RunDiagnostic("Leyendo inventario...",async t=>{
@@ -39,16 +42,19 @@ public sealed partial class MainWindow
             var op=pair.Item1;var label=pair.Item2;
             var button=new Button{Content=label+" ID exacto",Margin=new Thickness(0,5,0,5),HorizontalAlignment=HorizontalAlignment.Left,Padding=new Thickness(10)};
             button.Click+=async(_,_)=>{
+                if(externalOperation){status.Text="Ya hay una operación de programas.";return;}
                 try
                 {
+                    if(externalOperation)throw new InvalidOperationException("Ya hay una operación de programas.");
                     var id=ProgramService.ValidateId(input.Text);
                     if(System.Windows.MessageBox.Show(this,$"¿{label} {id} mediante WinGet? Comprueba primero el ID instalado. El proveedor puede modificar o retirar datos de la aplicación. Guarda tus datos antes de continuar.","Autorizar operación",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+                    using var lease=ConfigMiPC.Core.OperationGate.Enter();externalOperation=true;
                     button.IsEnabled=false;status.Text="Operación interactiva en curso.";
                     output.Text=await ProgramService.Maintain(op,id);
                     status.Text="Operación finalizada: revisa el código y comprobación posterior.";
                 }
                 catch(Exception ex){status.Text="No completado: "+ex.Message;}
-                finally{button.IsEnabled=true;}
+                finally{externalOperation=false;button.IsEnabled=true;}
             };
             content.Children.Add(button);
         }

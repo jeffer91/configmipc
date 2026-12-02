@@ -6,17 +6,19 @@ namespace ConfigMiPC;
 
 public sealed partial class MainWindow : Window
 {
+    private string? renderError;
+    private bool externalOperation;
     private readonly StackPanel content = new() { Margin = new Thickness(28) };
     private readonly ListBox menu = new() { BorderThickness = new Thickness(0), Padding = new Thickness(8), DisplayMemberPath = "Label" };
     private readonly TextBlock status = new() { Margin = new Thickness(12, 8, 12, 8), TextWrapping = TextWrapping.Wrap };
     public MainWindow()
     {
-        Title = "ConfigMiPC 1.0 RC4 · Desarrollo";
+        Title = "ConfigMiPC 1.0 RC5 · Desarrollo";
         Width = 1140; Height = 760; MinWidth = 850; MinHeight = 500;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Brush("#F3F6FA"); FontFamily = new FontFamily("Segoe UI"); FontSize = 14;
         var root = new DockPanel();
-        var header = new TextBlock { Text = "ConfigMiPC  |  Windows 11   ·   1.0 RC4 preliminar", FontSize = 23, FontWeight = FontWeights.Bold, Padding = new Thickness(20), Background = Brushes.White };
+        var header = new TextBlock { Text = "ConfigMiPC  |  Windows 11   ·   1.0 RC5 preliminar", FontSize = 23, FontWeight = FontWeights.Bold, Padding = new Thickness(20), Background = Brushes.White };
         DockPanel.SetDock(header, Dock.Top); root.Children.Add(header);
         status.Text = "Modo asistido: los traslados requieren autorización explícita.";
         DockPanel.SetDock(status, Dock.Bottom); root.Children.Add(status);
@@ -24,6 +26,7 @@ public sealed partial class MainWindow : Window
         menu.SelectionChanged += (_, _) => Render();
         DockPanel.SetDock(menu, Dock.Left); root.Children.Add(menu);
         root.Children.Add(new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        Closing += (_,e)=>{if(diagnostic is not null||externalOperation){e.Cancel=true;status.Text="Hay una operación activa. Cancela la consulta o termina el instalador antes de cerrar.";}};
         Closed += (_, _) => CancelDiagnostic();
         Content = root; menu.SelectedIndex = 0;
     }
@@ -39,10 +42,13 @@ public sealed partial class MainWindow : Window
         button.Click += (_, _) => { try { action(); } catch (Exception ex) { status.Text = "No completado: " + ex.Message; } };
         content.Children.Add(button);
     }
+    private void AddMutationButton(string label,Action action)=>AddButton(label,()=>{using var lease=OperationGate.Enter();action();});
+    internal void VerifyNavigation(){for(int i=0;i<ModuleCatalog.All.Count;i++){menu.SelectedIndex=i;Render();if(renderError is not null)throw new InvalidOperationException($"Módulo {i+1}: {renderError}");}}
     private void Render()
     {
         if (menu.SelectedItem is not ModuleDefinition module) return;
         CancelDiagnostic();
+        renderError=null;
         content.Children.Clear();
         AddText(module.Title, 29, true); AddText(module.Scope);
         try
@@ -76,7 +82,7 @@ public sealed partial class MainWindow : Window
                 default: AddText("Pendiente de implementación", 19, true); AddText("La navegación está preparada. Este módulo aún no ejecuta operaciones."); break;
             }
         }
-        catch (Exception ex) { AddText("No se pudo leer el estado: " + ex.Message); }
+        catch (Exception ex) { renderError=ex.Message; AddText("No se pudo leer el estado: " + ex.Message); }
     }
     private void Dashboard()
     {
@@ -117,7 +123,8 @@ public sealed partial class MainWindow : Window
         var picker = new ComboBox { ItemsSource = candidates, DisplayMemberPath = "Display", SelectedItem = current, Margin = new Thickness(0, 0, 0, 12), MaxWidth = 530, HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 300 };
         content.Children.Add(picker);
         if (candidates.Length == 0) AddText("No hay destinos compatibles disponibles. No se realizará ninguna acción.");
-        AddButton("Guardar unidad preferida", () =>
+        if(candidates.Length==0)AddButton("Abrir Administración de discos (configurar unidad secundaria)",()=>System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("diskmgmt.msc"){UseShellExecute=true}));
+        AddMutationButton("Guardar unidad preferida", () =>
         {
             if (picker.SelectedItem is not VolumeInfo selected || selected.Serial is null) { status.Text = "Selecciona una unidad válida."; return; }
             var p = new TargetPreference(selected.Root, selected.Serial, ConfigMiPC.Modules.MigrationNative.VolumeId(selected.Root));

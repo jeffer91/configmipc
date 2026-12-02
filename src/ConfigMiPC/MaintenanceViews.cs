@@ -25,7 +25,7 @@ public sealed partial class MainWindow
                 output.Text=$"Fecha: {p.Date:g}\nUnidad registrada: {p.Target?.Root??"No configurada"}\nReglas: {p.Rules.Rules?.Length??0}\nExcepciones: {p.Rules.Exceptions?.Length??0}\nPerfil: {p.Profile.Name}\nInventario: {p.Inventory.Length}\nIntegridad comprobada; no acredita autenticidad. No se ha aplicado ningún ajuste.";
             });
         });
-        AddButton("Incorporar reglas y excepciones del respaldo inspeccionado",()=>{
+        AddMutationButton("Incorporar reglas y excepciones del respaldo inspeccionado",()=>{
             if(reviewed is null){status.Text="Inspecciona primero un respaldo.";return;}
             if(System.Windows.MessageBox.Show(this,"¿Incorporar reglas y excepciones compatibles? Se conservan las actuales. No se activará Guardian, no se cambiarán discos ni se aplicarán planes de energía.","Restauración de preferencias",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             BackupService.ImportRules(reviewed);output.Text="Preferencias compatibles incorporadas.";
@@ -55,7 +55,7 @@ public sealed partial class MainWindow
     {
         AddText("Restauración de descargas y variables de caché",19,true);
         var grid=MakeGrid(LocalHistory.Changes(),[("Fecha","Date"),("Ajuste","Subject"),("Anterior","Old"),("Nuevo","New"),("Estado","State")]);content.Children.Add(grid);
-        AddButton("Restaurar ajuste seleccionado",()=>{
+        AddMutationButton("Restaurar ajuste seleccionado",()=>{
             if(grid.SelectedItem is not SettingChange change){status.Text="Selecciona un ajuste.";return;}
             if(System.Windows.MessageBox.Show(this,$"¿Restaurar {change.Subject} a {change.Old??"(sin valor)"}? Solo si el estado actual coincide con el registrado.","Confirmar",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             SettingsRecovery.Restore(change);Render();status.Text="Ajuste restaurado y comprobado.";

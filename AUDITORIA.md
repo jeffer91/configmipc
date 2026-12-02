@@ -48,3 +48,6 @@ Persistencia real con Microsoft.Data.Sqlite 10.0.14: snapshots de reglas, excepc
 
 ## RC4
 Persistencia de cola Guardian en el snapshot SQLite, restauración de entradas no caducadas, comparación de raíces auditadas persistida, vigilancia de rutas Descargas y variables npm/pip, recordatorios de mantenimiento semanal/mensual (no ejecución automática). Gestión de paquetes por ID exacto: listado, actualizaciones disponibles, actualización, reparación, desinstalación interactiva y comprobación posterior, sin opciones masivas. Cinco pruebas adicionales. Pendientes: pruebas reales, redirecciones restantes, adaptadores de caché, respaldo masivo, tareas programadas y actualización propia. No se afirma cobertura completa.
+
+## RC5: coordinación y arranque
+Se añade exclusión entre operaciones de interfaz y ciclos de Guardian por un archivo abierto en exclusiva, instancia única de interfaz por sesión, bloqueo de cierre durante operaciones, comprobación posterior de instalación por ID y mejor registro de cambios de energía. CI ejecuta el binario autocontenido y recorre 24 pantallas sin pulsar acciones; no prueba cambios reales. Se mantiene el bloqueo de retiros por defecto. La administración de discos sigue siendo asistida. Pendientes: probar CI y PC físico, redirecciones, respaldos masivos, adaptadores de aplicaciones y actualizador.

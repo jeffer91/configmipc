@@ -11,6 +11,8 @@ public sealed partial class MainWindow
     private async Task RunDiagnostic(string label, Func<CancellationToken,Task> operation)
     {
         if (diagnostic is not null) { status.Text = "Hay una consulta en ejecución o cancelándose. Espera a que finalice antes de iniciar otra."; return; }
+        using var lease = OperationGate.TryEnter();
+        if(lease is null){status.Text="Otra operación o Guardian está trabajando. Reintenta cuando termine.";return;}
         using var source = new CancellationTokenSource();
         diagnostic = source; status.Text = label;
         try { await operation(source.Token); if (!source.IsCancellationRequested && diagnostic == source) status.Text = "Consulta completada."; }

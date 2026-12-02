@@ -1,4 +1,4 @@
-# ConfigMiPC 1.0 RC4 · Windows 11
+# ConfigMiPC 1.0 RC5 · Windows 11
 
 Aplicación local para reducir la ocupación del volumen de Windows y aprovechar una unidad secundaria. Versión candidata, no certificada para datos importantes. Código en main; el prototipo PowerShell se conserva como referencia. Iniciar.cmd abre la aplicación WPF compilada.
 
@@ -26,3 +26,5 @@ Requiere SDK .NET 10 en Windows:
 SQLite guarda reglas, estado de Guardian, capturas e historial local. Los JSON anteriores se conservan y se importan cuando no existe el registro correspondiente. Detén Guardian antiguo antes de cambiar de versión; los diarios de traslado y recuperación permanecen independientes.
 
 Guardian conserva la cola de cambios en cada checkpoint, detecta cambios de Descargas y variables npm/pip y genera recordatorios semanales y mensuales. Programas permite listar, actualizar, reparar y desinstalar por ID exacto de WinGet con autorización individual.
+
+RC5 coordina operaciones de la interfaz y Guardian por una exclusión local y permite una sola ventana por sesión de usuario. Si una operación está activa, reintenta al terminar. La administración de un disco sin particiones se abre mediante Windows, sin formateo automático.
