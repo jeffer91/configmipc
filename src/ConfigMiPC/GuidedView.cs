@@ -42,7 +42,7 @@ public sealed partial class MainWindow
         }
         try{var s=GuardianStore.Settings();guardian=s.Enabled&&!s.Paused&&GuardianStore.State().IsRecent;}catch{}
         var steps=new (string Label,string State,int Module,bool Done)[]{
-            ("Espacio de Windows",system is null?"No disponible":system.FreeGB>=40?"Óptimo (40 GB libres o más)":"Revisar espacio",4,system?.FreeGB>=40),
+            ("Espacio de Windows",system is null?"No disponible":system.TotalBytes>0&&system.FreeBytes>=10L*1073741824&&100d*system.FreeBytes/system.TotalBytes>=25?"Óptimo (25 % libre o más)":"Revisar espacio",4,system is not null&&system.TotalBytes>0&&system.FreeBytes>=10L*1073741824&&100d*system.FreeBytes/system.TotalBytes>=25),
             ("Unidad secundaria",target is not null?"Unidad preferida verificada":candidate?"Selecciona y guarda la unidad":"Prepara el segundo disco en Windows",3,target is not null),
             ("Estructura de carpetas",structure?"Carpetas verificadas":"Crear o revisar carpetas",3,structure),
             ("Hardware",hardwareReviewed?"Consulta reciente registrada":"Consultar componentes",2,hardwareReviewed),
@@ -66,11 +66,10 @@ public sealed partial class MainWindow
         AddText("Siguiente paso",19,true);
         var next=steps.FirstOrDefault(s=>!s.Done);
         if(next.Label is not null){AddText(next.Label+" · "+next.State,17,true);AddButton("Continuar: "+next.Label,()=>menu.SelectedIndex=next.Module-1);}
-        else AddText("Las comprobaciones automáticas anteriores no requieren cambios. Revisa programas y seguridad.");
+        else AddText("Las comprobaciones automáticas anteriores no requieren cambios. Revisa programas y rendimiento.");
 
         AddButton("Consultar hardware",()=>menu.SelectedIndex=1);
         AddButton("Revisar programas",()=>menu.SelectedIndex=9);
-        AddButton("Revisar seguridad",()=>menu.SelectedIndex=18);
         AddButton("Revisar controladores",()=>menu.SelectedIndex=17);
         AddButton("Medir rendimiento",()=>menu.SelectedIndex=14);
         AddText("El asistente no modifica automáticamente el sistema. Las comprobaciones no sustituyen pruebas de instalación o salud.");

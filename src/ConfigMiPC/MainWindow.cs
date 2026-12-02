@@ -10,24 +10,32 @@ public sealed partial class MainWindow : Window
     private bool externalOperation;
     private readonly StackPanel content = new() { Margin = new Thickness(28) };
     private readonly ListBox menu = new() { BorderThickness = new Thickness(0), Padding = new Thickness(8), DisplayMemberPath = "Label" };
-    private readonly TextBlock status = new() { Margin = new Thickness(12, 8, 12, 8), TextWrapping = TextWrapping.Wrap };
+    private readonly TextBox status = new() { IsReadOnly=true, Background=Brushes.Transparent, BorderThickness=new Thickness(0), Margin = new Thickness(12, 8, 12, 8), TextWrapping = TextWrapping.Wrap };
     public MainWindow()
     {
-        Title = "ConfigMiPC 1.0 RC11 · Desarrollo";
+        Title = "ConfigMiPC · Centro de control";
         Width = 1140; Height = 760; MinWidth = 850; MinHeight = 500;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Brush("#F3F6FA"); FontFamily = new FontFamily("Segoe UI"); FontSize = 14;
+        ApplyLightStyles();
         var root = new DockPanel();
-        var header = new TextBlock { Text = "ConfigMiPC  |  Windows 11   ·   1.0 RC11 preliminar", FontSize = 23, FontWeight = FontWeights.Bold, Padding = new Thickness(20), Background = Brushes.White };
+        var header = new TextBlock { Text = "ConfigMiPC  |  Centro de control", FontSize = 23, FontWeight = FontWeights.Bold, Padding = new Thickness(20), Background = Brushes.White };
         DockPanel.SetDock(header, Dock.Top); root.Children.Add(header);
         status.Text = "Modo asistido: los traslados requieren autorización explícita.";
         var footer=new StackPanel();footer.Children.Add(operationProgress);footer.Children.Add(operationTime);cancelProgress.Click+=(_,_)=>{CancelDiagnostic();status.Text="Cancelación solicitada; espera a que termine la operación actual.";};footer.Children.Add(cancelProgress);footer.Children.Add(status);
         DockPanel.SetDock(footer,Dock.Bottom);root.Children.Add(footer);
-        var navigation=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(10,4,10,4)};
-        var home=new Button{Content="Inicio / siguiente paso",Padding=new Thickness(10,6,10,6),Margin=new Thickness(3)};
-        home.Click+=(_,_)=>{menu.SelectedIndex=0;Render();};navigation.Children.Add(home);
-        var advanced=new Button{Content="Mostrar herramientas avanzadas",Padding=new Thickness(10,6,10,6),Margin=new Thickness(3)};
-        advanced.Click+=(_,_)=>{menu.Visibility=menu.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;advanced.Content=menu.Visibility==Visibility.Visible?"Ocultar herramientas avanzadas":"Mostrar herramientas avanzadas";};
+        var navigation=new WrapPanel{Margin=new Thickness(10,4,10,4)};
+        foreach(var item in new[]{("Inicio",1),("Programas",10),("Archivos",6),("Rendimiento",15),("Guardian y Gaming",5),("Configuración",24)})
+        {
+            var nav=new Button{Content=item.Item1,Margin=new Thickness(3)};
+            nav.Click+=(_,_)=>{if(menu.SelectedIndex==item.Item2-1)Render();else menu.SelectedIndex=item.Item2-1;};
+            navigation.Children.Add(nav);
+        }
+        var copy=new Button{Content="Copiar resumen",Margin=new Thickness(3)};
+        copy.Click+=(_,_)=>{try{CopyVisibleSummary();}catch(Exception ex){status.Text="No se pudo copiar: "+ex.Message;}};
+        navigation.Children.Add(copy);
+        var advanced=new Button{Content="Más herramientas",Padding=new Thickness(10,6,10,6),Margin=new Thickness(3)};
+        advanced.Click+=(_,_)=>{menu.Visibility=menu.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;advanced.Content=menu.Visibility==Visibility.Visible?"Ocultar herramientas":"Más herramientas";};
         navigation.Children.Add(advanced);navigation.Children.Add(updateNotice);ConfigureUpdates();DockPanel.SetDock(navigation,Dock.Top);root.Children.Add(navigation);
         menu.Visibility=Visibility.Collapsed; menu.Width = 240; menu.Background = Brushes.White; menu.ItemsSource = ModuleCatalog.All;
         menu.SelectionChanged += (_, _) => Render();
@@ -40,7 +48,7 @@ public sealed partial class MainWindow : Window
     private static Brush Brush(string color) => (Brush)new BrushConverter().ConvertFromString(color)!;
     private void AddText(string text, int size = 14, bool bold = false)
     {
-        content.Children.Add(new TextBlock { Text = text, FontSize = size, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal,
+        content.Children.Add(new TextBox { Text = text, IsReadOnly=true, Background=Brushes.Transparent, BorderThickness=new Thickness(0), Padding=new Thickness(0), FontSize = size, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal,
             TextWrapping = TextWrapping.Wrap, Foreground = Brush("#172033"), Margin = new Thickness(0, 0, 0, 12) });
     }
     private void AddButton(string label, Action action)

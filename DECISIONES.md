@@ -100,3 +100,6 @@ Preferencias locales independientes FC26 (incluye Trial) y PokeMMO: energía, pr
 
 ### Bloque 3 — panel principal
 Inicio con tarjetas de almacenamiento, Guardian, rendimiento y Gaming; datos reales disponibles, fecha de captura histórica, avisos recientes y accesos directos. Sin puntuación inventada ni muestreo CPU continuo. Configuración inicial conservada en sección plegable. Textos de tarjetas seleccionables. Rediseño global y pruebas visuales pendientes. Solo main.
+
+### Bloque 3 — interfaz general
+Navegación directa de seis áreas (Guardian y Gaming comparten pantalla); 24 módulos conservados en Más herramientas. Estilos claros comunes para botones y tablas, textos de AddText y estado seleccionables. Copiar resumen recoge texto visible de solo lectura, omite tablas, entradas editables y secciones plegadas. Tablas conservan copia nativa. Umbral inicial del asistente alineado a 25 % y mínimo 10 GiB; seguridad sale del asistente, no se borra su módulo. Pendientes pruebas visuales, selección de todos los textos específicos y CI. Solo main.
