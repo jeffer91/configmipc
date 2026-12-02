@@ -18,7 +18,8 @@ internal sealed class GuardianHost : IDisposable
     private DateTimeOffset nextDisk=DateTimeOffset.MinValue,nextApps=DateTimeOffset.MinValue,nextAudit=DateTimeOffset.MinValue,nextWatch=DateTimeOffset.MinValue;
     private int dirty=1,highCpuSamples;
     private TimeSpan? previousCpu;
-    private DateTimeOffset previousCpuTime;
+    private readonly Stopwatch sessionClock=Stopwatch.StartNew();
+    private TimeSpan previousSampleElapsed;
     private readonly GuardianEvents fileEvents=new();
     private DiskActivityProbe? diskProbe;
     private DateTimeOffset nextUsage=DateTimeOffset.MinValue;
@@ -40,6 +41,7 @@ internal sealed class GuardianHost : IDisposable
             try { ownsMutex=mutex.WaitOne(0); } catch(AbandonedMutexException){ ownsMutex=true; }
             if(!ownsMutex || !GuardianStore.Settings().Enabled){shutdown(0);return;}
             state=GuardianStore.State();
+            state.GuardianSessionStarted=DateTimeOffset.Now;state.GuardianSessionCpuPercent=null;state.GuardianCpuPercent=null;state.GuardianSamples=0;state.GuardianPeakSampledBytes=0;
             lastAuditedRoots=state.LastAuditRoots;
             fileEvents.Restore(state.PendingEvents,DateTimeOffset.UtcNow);
             tray=new Forms.NotifyIcon { Icon=System.Drawing.SystemIcons.Shield, Text="ConfigMiPC Guardian", Visible=true };
@@ -100,16 +102,22 @@ internal sealed class GuardianHost : IDisposable
             }
             if(s.Paused){ClearWatchers();fileEvents.Clear();nextWatch=DateTimeOffset.MinValue;Interlocked.Exchange(ref dirty,1);return;}
             var game=GamingSession.Detect().FirstOrDefault();
+            var busy=Busy();
             if(game!=lastGame)
             {
-                if(game is not null)Notify("ConfigMiPC Gaming","Juego detectado: "+game.Name+". Abre ConfigMiPC para autorizar la sesión.");
+                if(game is not null){if(s.Notifications&&!Recording())Notify("ConfigMiPC Gaming","Juego detectado: "+game.Name+". Abre ConfigMiPC para autorizar la sesión.");}
                 else if(lastGame is not null)Add("Gaming","Juego finalizado. Guardian retomará las revisiones cuando la carga lo permita.");
                 lastGame=game;
             }
-            var busy=Busy();
             var profile=ProfileService.Load();
             var quiet=busy || profile.Name is "Gaming" or "Multimedia";
-            timer!.Interval=quiet?30000:10000;
+            timer!.Interval=quiet?30000:15000;
+            if(quiet&&watchers.Count>0)
+            {
+                ClearWatchers();nextWatch=DateTimeOffset.MinValue;
+                Add("Vigilancia","Vigilancia de archivos suspendida durante juego o grabación; los cambios de ese intervalo pueden requerir revisión posterior.");
+            }
+            if(quiet&&diskProbe is not null){diskProbe.Dispose();diskProbe=null;}
             if(!quiet && now>=nextUsage)
             {
                 nextUsage=now.AddSeconds(30);
@@ -207,7 +215,7 @@ internal sealed class GuardianHost : IDisposable
                 }
             }
             if(state.Alerts.FirstOrDefault()!=previous)state.NotificationPending=true;
-            if(s.Notifications && state.NotificationPending && !busy && profile.Name is not ("Gaming" or "Multimedia"))
+            if(s.Notifications && state.NotificationPending && !Busy() && profile.Name is not ("Gaming" or "Multimedia"))
             {
                 Notify("ConfigMiPC Guardian",state.Alerts.FirstOrDefault()?.Message ?? "Revisa las recomendaciones pendientes.");
                 state.NotificationPending=false;
@@ -222,9 +230,11 @@ internal sealed class GuardianHost : IDisposable
                 state.Heartbeat=DateTimeOffset.Now;
                 using(var self=Process.GetCurrentProcess())
                 {
-                    var total=self.TotalProcessorTime;var elapsed=(state.Heartbeat-previousCpuTime).TotalMilliseconds;
-                    if(previousCpu is TimeSpan prior && elapsed>0)state.GuardianCpuPercent=Math.Max(0,100*(total-prior).TotalMilliseconds/elapsed/Environment.ProcessorCount);
-                    previousCpu=total;previousCpuTime=state.Heartbeat;state.GuardianWorkingSetBytes=self.WorkingSet64;
+                    var total=self.TotalProcessorTime;var elapsed=sessionClock.Elapsed;
+                    if(previousCpu is TimeSpan prior)state.GuardianCpuPercent=GuardianTelemetry.Cpu(total-prior,elapsed-previousSampleElapsed,Environment.ProcessorCount);
+                    state.GuardianSessionCpuPercent=GuardianTelemetry.Cpu(total,elapsed,Environment.ProcessorCount);
+                    previousCpu=total;previousSampleElapsed=elapsed;state.GuardianWorkingSetBytes=self.WorkingSet64;
+                    state.GuardianPeakSampledBytes=Math.Max(state.GuardianPeakSampledBytes,state.GuardianWorkingSetBytes);state.GuardianSamples++;
                 }
                 try{state.PendingEvents=fileEvents.Snapshot();GuardianStore.SaveState(state);nextCheckpoint=DateTimeOffset.Now.AddSeconds(60);}catch(Exception ex){state.Error=ex.Message;}
             }
@@ -337,6 +347,11 @@ internal sealed class GuardianHost : IDisposable
         var dest=GuardianEvents.ProposedFolder(PreferenceStore.Load());
         if(state.Alerts.Any(a=>a.Kind=="Archivo"&&string.Equals(a.Path,item.Path,StringComparison.OrdinalIgnoreCase)&&a.Bytes==item.Bytes&&a.Date>DateTimeOffset.Now.AddHours(-24)))return;
         Add("Archivo",rule is not null&&policy.Level>=3?$"Regla recordada ({rule.Extension}): revisar traslado asistido.":$"{origin}: {item.Category}. Revisar traslado; no verificado.",item.Path,dest,item.Bytes);
+    }
+    private static bool Recording()
+    {
+        foreach(var name in new[]{"obs64","obs32"}){var processes=Process.GetProcessesByName(name);try{if(processes.Length>0)return true;}finally{foreach(var p in processes)p.Dispose();}}
+        return false;
     }
     private static bool Busy()
     {

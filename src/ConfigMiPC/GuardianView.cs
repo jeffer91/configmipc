@@ -21,6 +21,7 @@ public sealed partial class MainWindow
         AddText("Guardian funciona en un proceso separado y en la bandeja del sistema. El inicio autorizado utiliza el Programador de tareas de Windows, con hasta tres reintentos ante fallos. No mueve ni elimina archivos.");
         AddText($"Última actividad: {(state.Heartbeat==default?"Sin registro":state.Heartbeat.ToLocalTime().ToString("g"))} · Disco: {state.SpaceLevel}");
         if(state.IsRecent)AddText($"Consumo de Guardian: {(state.GuardianCpuPercent is double cpu?cpu.ToString("N2")+" %":"Sin muestra")} CPU · {state.GuardianWorkingSetBytes/1048576d:N1} MB RAM residente.");
+        if(state.IsRecent&&state.GuardianSessionStarted is not null)AddText($"Sesión Guardian desde {state.GuardianSessionStarted:g} · CPU media acumulada: {state.GuardianSessionCpuPercent?.ToString("N3")??"Sin muestra"} % · pico RAM muestreado: {state.GuardianPeakSampledBytes/1048576d:N1} MB · {state.GuardianSamples} muestras. No distingue todavía promedio Gaming.");
         if(state.IsRecent)AddText($"Actividad de disco: {(state.DiskBusyPercent is double disk?disk.ToString("N1")+" %":"Sin muestra")}");
         if(state.LastAudit is not null)AddText($"Última auditoría: {state.LastAudit:g}"+(state.AuditPartial?" (parcial)":""));
         if(!string.IsNullOrWhiteSpace(state.Error))AddText("Último error: "+state.Error);

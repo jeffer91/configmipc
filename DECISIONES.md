@@ -112,3 +112,6 @@ Exportación JSON versionada a unidad secundaria verificada, importación explí
 
 ### Bloque 3 — integración
 Auditoría de 18 decisiones en AUDITORIA-INTEGRACION.md, validación y README actualizados, pruebas aisladas añadidas. Correcciones: conservar plan original en cambios sucesivos, impedir conflicto de perfil con Gaming pendiente, impedir otra autorización cuando quedan ajustes de otra sesión, bloquear actualización si hay restauración Gaming pendiente y preservar selección de programas instalados. No equivale a versión estable; CI y pruebas físicas pendientes. Solo main.
+
+### Perfeccionamiento 1 — Guardian
+Inicio mediante tarea autorizada si StartWithWindows, comprobación de argumento exacto; inicio directo solo sin esa preferencia. Telemetría por sesión: promedio CPU normalizado, muestras y pico RAM muestreado. Cadencia 15 s normal/30 s gaming, suspende watchers y contador de disco en quiet para reducir actividad; declara hueco de observación y reanuda al salir. Notificación de juego respeta preferencia y OBS; avisos ordinarios revalidan actividad. No prueba consumo físico, no mide promedio separado por modo, recuperación real y cobertura de archivos durante pausa pendientes. Solo main.

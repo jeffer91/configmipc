@@ -15,6 +15,10 @@ internal sealed class GuardianState
     public DateTimeOffset Heartbeat { get; set; }
     public bool NotificationPending { get; set; }
     public double? GuardianCpuPercent { get; set; }
+    public double? GuardianSessionCpuPercent { get; set; }
+    public long GuardianPeakSampledBytes { get; set; }
+    public DateTimeOffset? GuardianSessionStarted { get; set; }
+    public int GuardianSamples { get; set; }
     public double? DiskBusyPercent { get; set; }
     public long GuardianWorkingSetBytes { get; set; }
     public DateTimeOffset? LastAudit { get; set; }
@@ -62,6 +66,13 @@ internal static class GuardianStore
     }
     internal static void Launch(bool background)
     {
+        if(background&&Settings().StartWithWindows)
+        {
+            if(!TaskExists())throw new IOException("No se confirmó la tarea autorizada de Guardian. Revisa sus ajustes de inicio.");
+            dynamic service=Scheduler();dynamic task=service.GetFolder("\\").GetTask(TaskName);
+            task.Run(null);
+            return;
+        }
         var psi=new ProcessStartInfo(Executable()) { UseShellExecute=false };
         var bundle=Environment.GetEnvironmentVariable("DOTNET_BUNDLE_EXTRACT_BASE_DIR");
         if(!string.IsNullOrWhiteSpace(bundle))psi.Environment["DOTNET_BUNDLE_EXTRACT_BASE_DIR"]=bundle;
@@ -76,7 +87,7 @@ internal static class GuardianStore
     }
     private static bool TaskExists()
     {
-        try{dynamic service=Scheduler();dynamic task=service.GetFolder("\\").GetTask(TaskName);return task.Enabled && string.Equals((string)task.Definition.Actions.Item(1).Path,Executable(),StringComparison.OrdinalIgnoreCase);}
+        try{dynamic service=Scheduler();dynamic task=service.GetFolder("\\").GetTask(TaskName);return task.Enabled && string.Equals((string)task.Definition.Actions.Item(1).Path,Executable(),StringComparison.OrdinalIgnoreCase)&&string.Equals((string)task.Definition.Actions.Item(1).Arguments,"--guardian",StringComparison.Ordinal);}
         catch{return false;}
     }
     private static void RegisterTask()
