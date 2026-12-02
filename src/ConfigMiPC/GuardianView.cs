@@ -93,9 +93,13 @@ public sealed partial class MainWindow
             var dialog=new Window{Owner=this,Title="Autorizar sesión Gaming",Width=560,Height=470,WindowStartupLocation=WindowStartupLocation.CenterOwner};
             var panel=new StackPanel{Margin=new Thickness(16)};
             panel.Children.Add(new TextBlock{Text=$"Juego: {game.Name}\nPlan alto rendimiento: {(preference.Energy?"Sí":"No")}\nPrioridad superior a normal: {(preference.Priority?"Sí":"No")}\nRestauración: {(preference.AutoRestore?"Automática, con Guardian":"Manual")}\nSelecciona solo aplicaciones que puedas cerrar. Guarda primero tus documentos. No se forzará ningún cierre.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,12)});
-            var picks=GamingApplications.Read().Take(20).Select(a=>(App:a,Box:new CheckBox{Content=$"{a.Name} · {a.MemoryMB} MB · PID {a.Id}",Margin=new Thickness(0,4,0,4)})).ToArray();
+            var suggestions=GamingPreferences.Load(game.Name).CloseSuggestions??[];
+            bool Suggested(GamingApplication app)=>suggestions.Contains(app.Name,StringComparer.OrdinalIgnoreCase);
+            var picks=GamingApplications.Read().OrderByDescending(Suggested).ThenByDescending(a=>a.MemoryMB).Take(20).Select(a=>(App:a,Box:new CheckBox{Content=$"{a.Name} · {a.MemoryMB} MB · PID {a.Id}"+(Suggested(a)?" · sugerencia recordada":""),Margin=new Thickness(0,4,0,4)})).ToArray();
             foreach(var pick in picks)panel.Children.Add(pick.Box);
             if(picks.Length==0)panel.Children.Add(new TextBlock{Text="Sin aplicaciones secundarias candidatas."});
+            var remember=new CheckBox{Content="Recordar selección como sugerencia para este juego",Margin=new Thickness(0,10,0,4)};
+            panel.Children.Add(remember);
             var accept=new Button{Content="Autorizar y activar",Margin=new Thickness(0,12,0,4)};
             accept.Click+=(_,_)=>dialog.DialogResult=true;panel.Children.Add(accept);
             var cancel=new Button{Content="Cancelar",IsCancel=true};panel.Children.Add(cancel);
@@ -104,7 +108,7 @@ public sealed partial class MainWindow
             var apps=picks.Where(x=>x.Box.IsChecked==true).Select(x=>x.App).ToArray();
             activationOutput.Text="Activación en curso...";
             await RunDiagnostic("Activando Gaming...",async token=>{
-                try{activationOutput.Text=await GamingActivation.Activate(game,preference,apps,token);}
+                try{activationOutput.Text=await GamingActivation.Activate(game,preference,apps,token,remember.IsChecked==true);}
                 catch(Exception ex){activationOutput.Text="Activación no completada: "+ex.Message+"\nRevisa si hay ajustes pendientes de restauración.";throw;}
             });
             if(activationOutput.Text=="Activación en curso...")activationOutput.Text="No se inició la activación; revisa el estado.";
@@ -130,6 +134,10 @@ public sealed partial class MainWindow
             if(!GamingSession.Active()){status.Text="Autoriza primero una sesión Gaming activa.";return;}
             if(System.Windows.MessageBox.Show(this,"¿Solicitar el cierre normal de "+app.Name+"? Guarda tu trabajo. No se forzará el cierre.","Gaming",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             status.Text=GamingApplications.RequestClose(app);
+        });
+        AddButton("Comprobar estado del proceso seleccionado",()=>{
+            if(secondaryGrid.SelectedItem is not GamingApplication app){status.Text="Selecciona una aplicación.";return;}
+            status.Text=GamingApplications.VerifyExit(app);
         });
         AddText("Diagnóstico rápido de rendimiento",19,true);
         AddText("Captura bajo demanda de tres segundos. Una carga alta no demuestra por sí sola un cuello de botella.");

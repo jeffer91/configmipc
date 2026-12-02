@@ -70,6 +70,8 @@ Assert(GamingReview.Recommend(90,90,85).Length==4,"Recomendaciones por CPU, RAM 
 Assert(GamingReview.Recommend(null,30,20).Any(x=>x.Contains("incompleta")),"Medición desconocida no se interpreta como libre");
 Assert(GuardianTelemetry.Cpu(TimeSpan.FromMilliseconds(100),TimeSpan.FromSeconds(10),4)==0.25,"CPU propia normalizada por procesadores lógicos");
 Assert(GuardianTelemetry.Cpu(TimeSpan.Zero,TimeSpan.Zero,4) is null,"Intervalo inválido sin muestra");
+Assert(GamingPreferences.NormalizeSuggestions(new[]{"brave","BRAVE","Telegram","explorer","obs64"}).Length==2,"Sugerencias Gaming limitadas y sin duplicados");
+Assert(GamingApplications.SameProcess(new("brave",123,456,10),new("BRAVE",123,456,20))&&!GamingApplications.SameProcess(new("brave",123,456,10),new("brave",123,789,10)),"Identidad de proceso independiente de RAM y resistente a reutilización PID");
 var folder=Path.Combine(Path.GetTempPath(),"ConfigMiPC-Smoke-"+Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(folder);
 try

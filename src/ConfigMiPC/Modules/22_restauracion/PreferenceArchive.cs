@@ -25,7 +25,7 @@ internal static class PreferenceArchive
         if(f.Length>4*1048576)throw new IOException("Respaldo demasiado grande.");
         var d=JsonSerializer.Deserialize<PreferenceArchiveData>(f)??throw new IOException("Respaldo ilegible.");
         if(d.Version!=1||d.Guardian is null||d.Rules is null||d.Games is null||d.Usage is null||d.Feedback is null||d.Selected is null||d.Games.Length>2||d.Usage.Length>5000||d.Feedback.Length>1000||d.Selected.Length>500||d.Rules.Level is <1 or >4||(d.Rules.Rules?.Length??0)>500||(d.Rules.Exceptions?.Length??0)>500)throw new IOException("Formato o límites inválidos.");
-        if(d.Games.Any(g=>g is null||g.Game is not ("FC26" or "PokeMMO"))||d.Games.Select(g=>g.Game).Distinct().Count()!=d.Games.Length)throw new IOException("Perfiles Gaming inválidos.");
+        if(d.Games.Any(g=>g is null||g.Game is not ("FC26" or "PokeMMO")||(g.CloseSuggestions?.Length??0)>20||(g.CloseSuggestions??[]).Any(n=>!GamingApplications.Supported(n)))||d.Games.Select(g=>g.Game).Distinct().Count()!=d.Games.Length)throw new IOException("Perfiles Gaming inválidos.");
         if(d.Usage.Any(x=>x is null||string.IsNullOrWhiteSpace(x.Key))||d.Feedback.Any(x=>x is null||string.IsNullOrWhiteSpace(x.Subject)||x.Verdict is not ("Útil" or "No útil" or "Reevaluar"))||d.Selected.Any(x=>string.IsNullOrWhiteSpace(x)||x.Length>300))throw new IOException("Preferencias inválidas.");
         if(d.Guardian.MinimumFileMB<1||d.Guardian.AlertGB<1)throw new IOException("Umbrales inválidos.");
         // Rules are suggestions only; imported scopes must be revalidated against current personal directories.

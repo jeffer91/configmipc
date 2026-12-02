@@ -5,6 +5,8 @@ internal static class GamingApplications
 {
     // Deliberately limited to known interactive secondary applications, never services or launchers.
     private static readonly string[] Names=["Telegram","WhatsApp","GitHubDesktop","brave","Code","Claude","ChatGPT","FoxitPDFReader"];
+    internal static bool Supported(string name)=>Names.Contains(name,StringComparer.OrdinalIgnoreCase);
+    internal static bool SameProcess(GamingApplication a,GamingApplication b)=>a.Id==b.Id&&a.Started==b.Started&&string.Equals(a.Name,b.Name,StringComparison.OrdinalIgnoreCase);
     internal static GamingApplication[] Read()
     {
         var rows=new List<GamingApplication>();
@@ -15,7 +17,21 @@ internal static class GamingApplications
         }
         return rows.OrderByDescending(x=>x.MemoryMB).ToArray();
     }
-    internal static string RequestClose(GamingApplication selected)
+    internal static string VerifyExit(GamingApplication selected)
+    {
+        try
+        {
+            using var p=Process.GetProcessById(selected.Id);
+            if(p.HasExited||p.StartTime.ToUniversalTime().Ticks!=selected.Started)return "Proceso original finalizado";
+            if(!string.Equals(p.ProcessName,selected.Name,StringComparison.OrdinalIgnoreCase))return "Identidad no confirmada";
+            return "Proceso original sigue activo; puede estar guardando trabajo o en segundo plano";
+        }
+        catch(ArgumentException){return "Proceso original finalizado";}
+        catch(InvalidOperationException){return "Estado no confirmado";}
+        catch(System.ComponentModel.Win32Exception){return "Estado no accesible";}
+    }
+    internal static string RequestClose(GamingApplication selected)=>RequestCloseCore(selected).Message;
+    internal static (bool Requested,string Message) RequestCloseCore(GamingApplication selected)
     {
         if(!GamingSession.Active())throw new InvalidOperationException("Autoriza una sesión Gaming activa.");
         if(!Names.Contains(selected.Name,StringComparer.OrdinalIgnoreCase))throw new InvalidOperationException("Aplicación no admitida.");
@@ -26,6 +42,6 @@ internal static class GamingApplications
         bool requested=p.CloseMainWindow();
         var result=requested?"Solicitud de cierre enviada; comprueba si hay documentos pendientes.":"No se pudo solicitar el cierre normal.";
         LocalHistory.Add("Gaming",selected.Name,result);
-        return result;
+        return (requested,result);
     }
 }
