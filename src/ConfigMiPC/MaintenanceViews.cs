@@ -74,7 +74,7 @@ public sealed partial class MainWindow
     }
     private void UpdateView()
     {
-        AddText("Consulta el paquete portable publicado para el commit actual de main. No ejecuta actualizaciones automáticamente.");
+        AddText("Consulta el paquete portable publicado para el commit actual de main. Consulta también al iniciar y cada diez minutos; solo instala con autorización.");
         var output=QueryBox();ReleaseCheck? release=null;
         AddAsyncButton("Buscar actualización",async()=>{
             release=null;
@@ -84,6 +84,7 @@ public sealed partial class MainWindow
             });
         });
         SettingsLink("Abrir publicaciones oficiales","https://github.com/jeffer91/configmipc/releases");
+        AddAsyncButton("Actualizar y reiniciar",async()=>{if(release is null||!release.Different){status.Text="Consulta primero una publicación distinta.";return;}await InstallUpdate(release);});
         AddButton("Abrir publicación exacta de main",()=>{if(release is null){status.Text="Consulta primero la publicación.";return;}WindowsQuery.Open(release.Page);});
         AddAsyncButton("Verificar ZIP descargado",async()=>{
             if(release is null){status.Text="Consulta primero la publicación.";return;}
@@ -92,7 +93,7 @@ public sealed partial class MainWindow
             if(open.ShowDialog(this)!=true)return;
             await RunDiagnostic("Verificando SHA-256...",async token=>{await Task.Run(()=>UpdateService.Verify(open.FileName,checkedRelease,token),token);output.Text="El tamaño y SHA-256 coinciden con GitHub. No se ha ejecutado el archivo.";});
         });
-        AddText("La coincidencia de hash no sustituye una firma digital del editor. Extrae una nueva versión en una carpeta separada. Antes de cambiar de versión, exporta preferencias y desactiva Guardian. Conserva la anterior. No se sustituye el ejecutable en uso.");
+        AddText("La coincidencia de hash no sustituye una firma digital del editor. La actualización portable comprueba el paquete, espera el cierre y prueba la interfaz antes de sustituir el ejecutable. Conserva una copia anterior. Desactiva Guardian antes de actualizar. Para instalaciones administradas por Git usa Iniciar.cmd.");
     }
     private void SettingsView()
     {

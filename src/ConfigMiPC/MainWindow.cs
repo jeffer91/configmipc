@@ -28,7 +28,7 @@ public sealed partial class MainWindow : Window
         home.Click+=(_,_)=>{menu.SelectedIndex=0;Render();};navigation.Children.Add(home);
         var advanced=new Button{Content="Mostrar herramientas avanzadas",Padding=new Thickness(10,6,10,6),Margin=new Thickness(3)};
         advanced.Click+=(_,_)=>{menu.Visibility=menu.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;advanced.Content=menu.Visibility==Visibility.Visible?"Ocultar herramientas avanzadas":"Mostrar herramientas avanzadas";};
-        navigation.Children.Add(advanced);DockPanel.SetDock(navigation,Dock.Top);root.Children.Add(navigation);
+        navigation.Children.Add(advanced);navigation.Children.Add(updateNotice);ConfigureUpdates();DockPanel.SetDock(navigation,Dock.Top);root.Children.Add(navigation);
         menu.Visibility=Visibility.Collapsed; menu.Width = 240; menu.Background = Brushes.White; menu.ItemsSource = ModuleCatalog.All;
         menu.SelectionChanged += (_, _) => Render();
         DockPanel.SetDock(menu, Dock.Left); root.Children.Add(menu);

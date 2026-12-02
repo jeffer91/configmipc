@@ -10,6 +10,13 @@ public partial class App : System.Windows.Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if(e.Args.Length>0&&e.Args[0]=="--apply-update")
+        {
+            ShutdownMode=ShutdownMode.OnExplicitShutdown;
+            try{PortableUpdater.Apply(e.Args);Shutdown(0);}
+            catch(Exception ex){System.Windows.MessageBox.Show("No se completó la actualización. Conserva o vuelve a abrir el ejecutable anterior.\n"+ex.Message,"ConfigMiPC");Shutdown(1);}
+            return;
+        }
         if (e.Args.Contains("--guardian", StringComparer.Ordinal))
         {
             ShutdownMode = ShutdownMode.OnExplicitShutdown;

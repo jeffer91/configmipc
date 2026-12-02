@@ -32,6 +32,8 @@ Assert(ProgramService.MaintenanceArguments("upgrade","Git.Git").SequenceEqual(ne
 Reject(()=>ProgramService.MaintenanceArguments("uninstall","--all"),"No admite desinstalación masiva por ID");
 Reject(()=>ProgramService.MaintenanceArguments("install","Git.Git"),"Operación de mantenimiento restringida");
 Assert(BackupService.PersonalFolders.All(n=>SetupService.Folders.Contains(n)),"Carpetas de respaldo secundario incluidas en estructura");
+Assert(PortableUpdater.ReadManifest(new string('a',64)+"  ConfigMiPC.exe")==new string('a',64),"Manifiesto portable válido");
+Reject(()=>PortableUpdater.ReadManifest(new string('a',64)+"  otro.exe"),"Manifiesto de otro ejecutable rechazado");
 Assert(UpdateService.ValidTag("build-"+new string('a',40)),"Etiqueta exacta de publicación");
 Assert(!UpdateService.ValidTag("build-../test")&&!UpdateService.ValidDigest("sha256:bad"),"Rechazar referencias de actualización inválidas");
 Assert(DownloadService.Routes.Length==6&&DownloadService.Routes.Select(r=>r.Id).Distinct().Count()==6,"Seis carpetas conocidas independientes");

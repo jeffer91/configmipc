@@ -62,3 +62,5 @@ Los botones asíncronos de interfaz ahora esperan la tarea, capturan errores pre
 
 ## RC6: primera prueba física
 El usuario confirmó inicio de RC5 en Windows 11 y reportó timeout de hardware de 60 segundos. Se divide la consulta en secciones, se conserva salida parcial y se muestra progreso real por sección. Inicio simplificado, herramientas avanzadas desplegables, comprobaciones de estado y siguiente paso; progreso global de operaciones y de cola de instalaciones. No se certifica una consulta solo por mostrarla: requiere repetir prueba física.
+
+Actualizador portable: detección automática, autorización, descarga con progreso, verificación de ZIP y EXE, proceso auxiliar tras cierre, prueba de navegación en equipo y copia anterior. La instalación de RC5 a RC6 requiere descarga manual. No hay firma digital; la integridad se basa en el digest oficial. El flujo de sustitución y reinicio aún necesita prueba física. Guardian debe estar desactivado; no se modifica su configuración sin consentimiento.

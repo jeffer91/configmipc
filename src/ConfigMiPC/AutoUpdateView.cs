@@ -1,0 +1,52 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using ConfigMiPC.Modules;
+namespace ConfigMiPC;
+public sealed partial class MainWindow
+{
+    private readonly Button updateNotice=new(){Content="Actualización disponible · revisar",Visibility=Visibility.Collapsed,Padding=new Thickness(10,6,10,6),Margin=new Thickness(3)};
+    private DispatcherTimer? updateTimer;
+    private ReleaseCheck? availableUpdate;
+    private bool checkingUpdate;
+    private void ConfigureUpdates()
+    {
+        updateNotice.Click+=async(_,_)=>{try{if(availableUpdate is not null)await InstallUpdate(availableUpdate);}catch(Exception ex){status.Text="Actualización no completada: "+ex.Message;}};
+        Loaded+=async(_,_)=>{
+            updateTimer=new DispatcherTimer{Interval=TimeSpan.FromMinutes(10)};
+            updateTimer.Tick+=async(_,_)=>await CheckUpdateInBackground();
+            updateTimer.Start();await CheckUpdateInBackground();
+        };
+        Closed+=(_,_)=>updateTimer?.Stop();
+    }
+    private async Task CheckUpdateInBackground()
+    {
+        if(checkingUpdate||diagnostic is not null||externalOperation)return;
+        checkingUpdate=true;
+        try
+        {
+            var release=await UpdateService.Check(CancellationToken.None);
+            availableUpdate=release is {Different:true}?release:null;
+            updateNotice.Visibility=availableUpdate is null?Visibility.Collapsed:Visibility.Visible;
+        }
+        catch{ /* network failure is not a reason to interrupt the user */ }
+        finally{checkingUpdate=false;}
+    }
+    private async Task InstallUpdate(ReleaseCheck release)
+    {
+        if(diagnostic is not null||externalOperation){status.Text="Termina la operación actual antes de actualizar.";return;}
+        if(GuardianStore.Settings().Enabled){status.Text="Desactiva Guardian antes de actualizar.";menu.SelectedIndex=4;return;}
+        if(System.Windows.MessageBox.Show(this,"¿Descargar y actualizar ConfigMiPC? Se verificará la integridad, se conservará el ejecutable anterior y se cerrará la aplicación para reiniciarla. No se modifican tus datos.","Actualización disponible",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        PreparedUpdate? prepared=null;
+        await RunDiagnostic("Descargando actualización...",async token=>{
+            var progress=new Progress<(long Done,long Total)>(p=>{
+                if(!token.IsCancellationRequested)ReportProgress((int)(p.Done*100/p.Total),100,"Descargando "+(p.Done/1048576d).ToString("N1")+" / "+(p.Total/1048576d).ToString("N1")+" MB");
+            });
+            prepared=await PortableUpdater.Prepare(release,progress,token);
+            token.ThrowIfCancellationRequested();
+        });
+        if(prepared is null)return;
+        PortableUpdater.StartHelper(prepared);
+        System.Windows.Application.Current.Shutdown();
+    }
+}
