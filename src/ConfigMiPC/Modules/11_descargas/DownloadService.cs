@@ -23,6 +23,52 @@ internal static class DownloadService
         try{Marshal.ThrowExceptionForHR(hr);return Marshal.PtrToStringUni(p)??throw new IOException("Ruta no disponible.");}
         finally{if(p!=IntPtr.Zero)Marshal.FreeCoTaskMem(p);}
     }
+    internal sealed record RouteResult(string Folder,string Path,string State,bool Verified);
+    internal static RouteResult Verify(KnownRoute route)
+    {
+        var path=Current(route.Name);var target=PreferredPaths.Target();
+        var dest=Path.Combine(target.Root,route.DestinationName);
+        if(!Same(path,dest))return new(route.Label,path,"Pendiente de redirección",false);
+        PreferredPaths.CheckDirectory(path);
+        var volume=MigrationNative.VolumeId(target.Root);
+        var probe=Path.Combine(path,".configmipc-test-"+Guid.NewGuid().ToString("N")+".tmp");
+        var data=Guid.NewGuid().ToByteArray();
+        // DeleteOnClose removes only the file created by this exclusive handle.
+        using(var stream=new FileStream(probe,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None,4096,FileOptions.DeleteOnClose))
+        {
+            stream.Write(data);stream.Flush(true);stream.Position=0;
+            var read=new byte[data.Length];stream.ReadExactly(read);
+            if(!data.SequenceEqual(read)||!Same(Current(route.Name),path)||!Same(MigrationNative.VolumeId(target.Root),volume))
+                throw new IOException("La prueba de lectura o identidad de ruta no coincide.");
+        }
+        if(File.Exists(probe))throw new IOException("No se confirmó el retiro del archivo temporal.");
+        return new(route.Label,path,"Ruta, escritura, lectura y retiro comprobados",true);
+    }
+    internal static RouteResult[] ProcessAll(bool redirect,CancellationToken token,IProgress<(int Done,int Total,string Stage)>? progress=null)
+    {
+        var target=PreferredPaths.Target();var volume=MigrationNative.VolumeId(target.Root);
+        var results=new List<RouteResult>();
+        foreach(var route in Routes)
+        {
+            token.ThrowIfCancellationRequested();
+            progress?.Report((results.Count,Routes.Length,route.Label));
+            try
+            {
+                var currentTarget=PreferredPaths.Target();
+                if(!Same(currentTarget.Root,target.Root)||!Same(MigrationNative.VolumeId(target.Root),volume))throw new IOException("Cambió la unidad preferida.");
+                var old=Current(route.Name);var dest=Path.Combine(target.Root,route.DestinationName);
+                if(redirect&&!Same(old,dest))RedirectKeepingFiles(old,dest,route.Name);
+                results.Add(Verify(route));
+            }
+            catch(Exception ex) when(ex is not OperationCanceledException){results.Add(new(route.Label,"","Revisar: "+ex.Message,false));}
+            progress?.Report((results.Count,Routes.Length,route.Label));
+        }
+        var report=Path.Combine(LocalDatabase.DataFolder,"folder-verification.json");
+        var temp=report+"."+Guid.NewGuid().ToString("N")+".tmp";
+        File.WriteAllText(temp,JsonSerializer.Serialize(new{Date=DateTimeOffset.Now,Volume=volume,Results=results}));
+        File.Move(temp,report,true);
+        return results.ToArray();
+    }
     private static bool Same(string a,string b)=>string.Equals(a,b,StringComparison.OrdinalIgnoreCase);
     private static void Empty(string path)
     {

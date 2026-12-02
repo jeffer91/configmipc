@@ -34,7 +34,7 @@ internal static class PortableUpdater
         if(new DriveInfo(Path.GetPathRoot(target)!).DriveFormat!="NTFS")throw new IOException("La actualización portable requiere NTFS.");
         if(!File.Exists(target)||(File.GetAttributes(target)&(FileAttributes.ReparsePoint|FileAttributes.ReadOnly))!=0)throw new IOException("Ejecutable de destino no compatible.");
     }
-    internal static async Task<PreparedUpdate> Prepare(ReleaseCheck release,IProgress<(long Done,long Total)>? progress,CancellationToken token)
+    internal static async Task<PreparedUpdate> Prepare(ReleaseCheck release,IProgress<(long Done,long Total)>? progress,CancellationToken token,IProgress<string>? stages=null)
     {
         if(!release.Different||!UpdateService.ValidTag(release.Tag)||!UpdateService.ValidDigest(release.Digest)||release.AssetBytes<=0||release.AssetBytes>512L*1048576)throw new IOException("Publicación no válida para actualizar.");
         NoGuardianOrOtherProcess();
@@ -62,7 +62,9 @@ internal static class PortableUpdater
         }
         var exe=Path.Combine(stage,"ConfigMiPC.exe");
         var digest=await Task.Run(()=>{
+            stages?.Report("Verificando SHA-256 del paquete");
             UpdateService.Verify(zip,release,token);
+            stages?.Report("Extrayendo nuevo ejecutable");
             using var archive=ZipFile.OpenRead(zip);
             var manifests=archive.Entries.Where(e=>e.FullName=="SHA256.txt").ToArray();
             var binaries=archive.Entries.Where(e=>e.FullName=="ConfigMiPC.exe").ToArray();
@@ -76,6 +78,7 @@ internal static class PortableUpdater
                 while((n=input.Read(buffer))>0){token.ThrowIfCancellationRequested();count+=n;if(count>binaries[0].Length)throw new IOException("Extracción excede el tamaño anunciado.");output.Write(buffer,0,n);}
                 output.Flush(true);
             }
+            stages?.Report("Verificando SHA-256 del ejecutable");
             using var verified=File.OpenRead(exe);
             if(!string.Equals(CleanupService.Hash(verified,token),hash,StringComparison.OrdinalIgnoreCase))throw new IOException("SHA-256 del ejecutable incorrecto.");
             return hash;

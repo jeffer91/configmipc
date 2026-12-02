@@ -13,12 +13,12 @@ public sealed partial class MainWindow : Window
     private readonly TextBlock status = new() { Margin = new Thickness(12, 8, 12, 8), TextWrapping = TextWrapping.Wrap };
     public MainWindow()
     {
-        Title = "ConfigMiPC 1.0 RC7 · Desarrollo";
+        Title = "ConfigMiPC 1.0 RC8 · Desarrollo";
         Width = 1140; Height = 760; MinWidth = 850; MinHeight = 500;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Brush("#F3F6FA"); FontFamily = new FontFamily("Segoe UI"); FontSize = 14;
         var root = new DockPanel();
-        var header = new TextBlock { Text = "ConfigMiPC  |  Windows 11   ·   1.0 RC7 preliminar", FontSize = 23, FontWeight = FontWeights.Bold, Padding = new Thickness(20), Background = Brushes.White };
+        var header = new TextBlock { Text = "ConfigMiPC  |  Windows 11   ·   1.0 RC8 preliminar", FontSize = 23, FontWeight = FontWeights.Bold, Padding = new Thickness(20), Background = Brushes.White };
         DockPanel.SetDock(header, Dock.Top); root.Children.Add(header);
         status.Text = "Modo asistido: los traslados requieren autorización explícita.";
         var footer=new StackPanel();footer.Children.Add(operationProgress);footer.Children.Add(operationTime);cancelProgress.Click+=(_,_)=>{CancelDiagnostic();status.Text="Cancelación solicitada; espera a que termine la operación actual.";};footer.Children.Add(cancelProgress);footer.Children.Add(status);

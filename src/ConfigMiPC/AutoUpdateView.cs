@@ -42,11 +42,13 @@ public sealed partial class MainWindow
             var progress=new Progress<(long Done,long Total)>(p=>{
                 if(!token.IsCancellationRequested)ReportDownload(p.Done,p.Total);
             });
-            var candidate=await PortableUpdater.Prepare(release,progress,token);
+            var stages=new Progress<string>(stage=>{if(!token.IsCancellationRequested)ReportProgress(0,0,stage);});
+            var candidate=await PortableUpdater.Prepare(release,progress,token,stages);
             token.ThrowIfCancellationRequested();prepared=candidate;
         });
         if(prepared is null)return;
-        PortableUpdater.StartHelper(prepared);
+        status.Text="Instalando y reiniciando; espera a que se abra la nueva versión.";
+        await Task.Run(()=>PortableUpdater.StartHelper(prepared));
         System.Windows.Application.Current.Shutdown();
     }
 }

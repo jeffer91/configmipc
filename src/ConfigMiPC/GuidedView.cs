@@ -4,7 +4,7 @@ using ConfigMiPC.Modules;
 namespace ConfigMiPC;
 public sealed partial class MainWindow
 {
-    private bool hardwareReviewed;
+    private bool hardwareReviewed,folderRoutesVerified;
     private void GuidedSteps(IReadOnlyList<VolumeInfo> volumes)
     {
         AddText("Tu siguiente paso",22,true);
@@ -25,7 +25,7 @@ public sealed partial class MainWindow
             ("Unidad secundaria",target is not null?"Unidad preferida verificada":candidate?"Selecciona y guarda la unidad":"Prepara el segundo disco en Windows",3,target is not null),
             ("Estructura de carpetas",structure?"Carpetas verificadas":"Crear o revisar carpetas",3,structure),
             ("Hardware",hardwareReviewed?"Consulta realizada en esta sesión":"Consultar componentes",2,hardwareReviewed),
-            ("Carpetas personales",routes?"Seis rutas configuradas":"Revisar rutas y carpetas no vacías",11,routes),
+            ("Carpetas personales",routes&&folderRoutesVerified?"Seis carpetas verificadas":routes?"Verificar escritura y lectura":"Redirigir carpetas pendientes",11,routes&&folderRoutesVerified),
             ("Caché de desarrollo",cache?"Variables configuradas; uso por herramientas por verificar":"Configurar si usas npm y pip",12,cache),
             ("Guardian",guardian?"Actividad reciente":"Activación opcional tras revisar el equipo",5,guardian)
         };
