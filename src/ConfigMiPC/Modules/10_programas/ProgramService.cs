@@ -95,7 +95,14 @@ internal static class ProgramService
         using var p=Process.Start(Info(args,false))??throw new IOException("No se pudo iniciar WinGet.");
         var stdout=p.StandardOutput.ReadToEndAsync();var stderr=p.StandardError.ReadToEndAsync();
         try{await p.WaitForExitAsync(timeout.Token);}
-        catch(OperationCanceledException){try{if(!p.HasExited)p.Kill(entireProcessTree:true);}catch{}if(!token.IsCancellationRequested)throw new TimeoutException("WinGet superó 90 segundos.");throw;}
+        catch(OperationCanceledException)
+        {
+            // Read-only WinGet command, never an installer. Await termination before releasing the caller's lease.
+            try{if(!p.HasExited)p.Kill(entireProcessTree:true);await p.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));}
+            catch(Exception ex){throw new IOException("No se confirmó la salida de la consulta WinGet; revisa procesos activos.",ex);}
+            if(!token.IsCancellationRequested)throw new TimeoutException("WinGet superó 90 segundos.");
+            throw;
+        }
         return $"Código: {p.ExitCode}\n"+await stdout.WaitAsync(timeout.Token)+"\n"+await stderr.WaitAsync(timeout.Token);
     }
     internal enum Presence{Installed,Missing,Unknown}

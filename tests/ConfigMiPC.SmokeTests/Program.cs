@@ -88,6 +88,14 @@ using(var self=System.Diagnostics.Process.GetCurrentProcess())
 var optionalAlert=new GuardianAlert(DateTimeOffset.Now,"Archivo","Revisar",@"C:\\Users\\Test\\file.mp4",@"D:\\Videos",123);
 var denied=new OptimizationRating("Recomendación",RecommendationPolicy.Key(optionalAlert),"No útil",DateTimeOffset.Now);
 Assert(RecommendationPolicy.Dismissed(optionalAlert,[denied])&&!RecommendationPolicy.Dismissed(optionalAlert with{Bytes=456},[denied]),"Aprendizaje conserva rechazo solo para evidencia equivalente");
+var modifiedAlert=optionalAlert with{ModifiedUtc=new DateTime(2026,1,1,0,0,0,DateTimeKind.Utc)};
+var sameEvidence=modifiedAlert with{Message="Otro origen de detección"};
+Assert(RecommendationPolicy.Equivalent(modifiedAlert,sameEvidence),"Detecciones de archivo equivalentes no se duplican por origen");
+Assert(!RecommendationPolicy.Equivalent(modifiedAlert,modifiedAlert with{ModifiedUtc=modifiedAlert.ModifiedUtc!.Value.AddSeconds(1)}),"Cambio de fecha de modificación permite reevaluación");
+Assert(!RecommendationPolicy.Equivalent(modifiedAlert,modifiedAlert with{Destination=@"D:\\Otros"}),"Cambio de destino permite reevaluación");
+var correctedHabit=GuardianHabits.Observe(habits,sampleTime.AddMinutes(5),true,null,null,null);
+Assert(correctedHabit.Length==1&&correctedHabit[0].LowLoad==false,"Carga posterior invalida observación optimista del mismo intervalo");
+Assert(GuardianHabits.Observe(correctedHabit,sampleTime.AddMinutes(10),false,20,40,10)[0].LowLoad==false,"No ocultar actividad intensa del intervalo");
 var criticalAlert=optionalAlert with{Kind="Almacenamiento"};
 Assert(!RecommendationPolicy.Dismissed(criticalAlert,[denied with{Subject=RecommendationPolicy.Key(criticalAlert)}]),"No se ocultan avisos de almacenamiento");
 Assert(ResidueRecovery.EligibleName("cache.TMP")&&!ResidueRecovery.EligibleName("document.docx")&&!ResidueRecovery.EligibleName("settings.json"),"Retiro recuperable limitado a temporales");

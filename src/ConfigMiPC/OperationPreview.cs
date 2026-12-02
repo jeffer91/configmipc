@@ -47,7 +47,7 @@ public sealed partial class MainWindow
                     foreach(var item in UninstallReview.History().Take(3))OverviewText(previewPanel,item.App.Name+" · "+item.State);
                     break;
                 case "Archivos":
-                    foreach(var disk in state.Disks)OverviewText(previewPanel,$"{disk.Root} · {disk.FreeBytes/1073741824d:N1} GiB libres · {date(disk.Date)}");
+                    foreach(var disk in state.Disks.GroupBy(d=>d.Root,StringComparer.OrdinalIgnoreCase).Select(g=>g.OrderByDescending(d=>d.Date).First()).OrderBy(d=>d.Root).Take(16))OverviewText(previewPanel,$"{disk.Root} · {disk.FreeBytes/1073741824d:N1} GiB libres · {date(disk.Date)}");
                     OverviewText(previewPanel,"Última auditoría: "+date(state.LastAudit)+(state.AuditPartial?" (parcial)":""));
                     OverviewText(previewPanel,"Cambios pendientes en último registro: "+state.PendingEvents.Length);
                     break;

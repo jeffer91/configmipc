@@ -48,3 +48,10 @@ El workflow en main genera artefacto candidato y SHA-256 únicamente si compila 
 - Probar espera cancelada y vencida con bloqueo tomado; nunca ejecutar otro cambio ni liberar el bloqueo ajeno (casos añadidos a smoke).
 - En Ajustes / Recuperación probar los tres tipos de restauración con datos desechables; comprobar que no se sobrescribe y que las copias permanecen. Probar entrada de inicio solo en entorno aislado. Preferencias en Ajustes / Respaldos.
 - Iniciar juego/OBS durante respaldo de varios archivos: terminar copia actual y aplazar restantes. Revisión de recuperación antes de reintentar. Medición física y accesibilidad pendientes.
+
+## Auditoría de cierre adicional
+- Iniciar FC26/OBS durante una consulta WinGet de Guardian: comprobar que se cancela la consulta (no un instalador), y que se registra si no pudo confirmarse salida.
+- Intentar actualizar mientras Guardian trabaja: conservar bloqueo hasta lanzar ayudante; si otro proceso interfiere, no sustituir binario sin bloqueo. Probar en copia de instalación, no en la única versión funcional.
+- Detectar un archivo de prueba mediante evento y auditoría, mismo destino/tamaño/fecha: no duplicar. Modificar contenido y fecha conservando tamaño: permitir reevaluar. Rechazar una propuesta y confirmar que avisos críticos siguen visibles.
+- Consultar Archivos durante operación con historial largo: mostrar últimas mediciones por unidad, no todas las muestras.
+- Verificar hábitos con carga baja seguida de juego dentro de una media hora: el intervalo no se recomienda como baja actividad.

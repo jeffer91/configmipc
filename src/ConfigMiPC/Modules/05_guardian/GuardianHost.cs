@@ -67,12 +67,12 @@ internal sealed class GuardianHost : IDisposable
     {
         try{tray?.ShowBalloonTip(5000,title,body,Forms.ToolTipIcon.Info);}catch{}
     }
-    private void Add(string kind,string message,string? path=null,string? destination=null,long bytes=0)
+    private void Add(string kind,string message,string? path=null,string? destination=null,long bytes=0,DateTime? modifiedUtc=null)
     {
         var now=DateTimeOffset.Now;
-        var alert=new GuardianAlert(now,kind,message,path,destination,bytes);
+        var alert=new GuardianAlert(now,kind,message,path,destination,bytes,modifiedUtc);
         if(RecommendationPolicy.Optional(alert)&&RecommendationPolicy.Dismissed(alert,cycleFeedback??=OptimizationFeedback.Read()))return;
-        if(state.Alerts.Any(a=>a.Bytes==bytes&&a.Destination==destination&&a.Kind==kind && a.Message==message && a.Path==path && a.Date>now.AddHours(-24)))return;
+        if(state.Alerts.Any(a=>a.Date>now.AddHours(-24)&&a.Kind==kind&&RecommendationPolicy.Equivalent(a,alert)))return;
         state.NotificationPending=true;
         state.Alerts=state.Alerts.Prepend(alert).Where(a=>a.Date>now.AddDays(-30)).Take(200).ToArray();
     }
@@ -110,7 +110,7 @@ internal sealed class GuardianHost : IDisposable
             if(game!=lastGame)
             {
                 if(game is not null){if(s.Notifications&&!Recording())Notify("ConfigMiPC Gaming","Juego detectado: "+game.Name+". Abre ConfigMiPC para autorizar la sesión.");}
-                else if(lastGame is not null)Add("Gaming","Juego finalizado. Guardian retomará las revisiones cuando la carga lo permita.");
+                else if(lastGame is not null&&GamingSession.Probe(lastGame)==GamingSession.IdentityStatus.Ended)Add("Gaming","Juego original finalizado. Guardian retomará las revisiones cuando la carga lo permita.");
                 lastGame=game;
             }
             var profile=ProfileService.Load();
@@ -211,14 +211,21 @@ internal sealed class GuardianHost : IDisposable
                     budget.CancelAfter(TimeSpan.FromSeconds(20));
                     try
                     {
-                        var raw=await PackageCenter.List("winget",true,budget.Token);
+                        var query=PackageCenter.List("winget",true,budget.Token);
+                        while(!query.IsCompleted)
+                        {
+                            await Task.WhenAny(query,Task.Delay(1000));
+                            if(!query.IsCompleted&&(stop.IsCancellationRequested||YieldToUserOrGame()))budget.Cancel();
+                        }
+                        var raw=await query;
+                        budget.Token.ThrowIfCancellationRequested();
                         if(!PackageCenter.Success(raw)&&!PackageCenter.Absent(raw))throw new IOException("WinGet no confirmó la consulta.");
                         var rows=PackageCenter.Parse(raw,"winget").Take(200).ToArray();
                         state.AvailableUpdates=rows;
                         state.UpdateReviewStatus=rows.Length+" paquetes reconocidos; inventario parcial.";
                         if(rows.Length>0)Add("Actualizaciones",$"{rows.Length} paquetes WinGet reconocidos con actualización disponible. Revisa Programas para seleccionar y autorizar.");
                     }
-                    catch(OperationCanceledException) when(!stop.IsCancellationRequested){state.UpdateReviewStatus="Consulta aplazada: límite de tiempo alcanzado.";}
+                    catch(OperationCanceledException) when(!stop.IsCancellationRequested){state.UpdateReviewStatus="Consulta aplazada por actividad prioritaria o límite de tiempo.";}
                     catch(Exception ex) when(ex is not OperationCanceledException){state.UpdateReviewStatus="Consulta no confirmada: "+ex.Message;}
                     GuardianStore.SaveState(state);
                 }
@@ -234,8 +241,9 @@ internal sealed class GuardianHost : IDisposable
             if(state.Alerts.FirstOrDefault()!=previous)state.NotificationPending=true;
             if(s.Notifications && state.NotificationPending && !Busy() && profile.Name is not ("Gaming" or "Multimedia"))
             {
-                var latest=state.Alerts.FirstOrDefault();
-                if(latest is not null&&RecommendationPolicy.Visible(latest,ruleSettings,cycleFeedback??=OptimizationFeedback.Read()))Notify("ConfigMiPC Guardian",latest.Message);
+                var ratings=cycleFeedback??=OptimizationFeedback.Read();
+                var latest=state.Alerts.Where(a=>RecommendationPolicy.Visible(a,ruleSettings,ratings)).OrderByDescending(a=>a.Kind=="Almacenamiento"||a.Kind=="Gaming"&&a.Message.Contains("pendiente",StringComparison.OrdinalIgnoreCase)).ThenByDescending(a=>a.Date).FirstOrDefault();
+                if(latest is not null)Notify("ConfigMiPC Guardian",latest.Message);
                 state.NotificationPending=false;
             }
         }
@@ -362,8 +370,7 @@ internal sealed class GuardianHost : IDisposable
         if(policy.Level==1||RuleStore.Excluded(item.Path,policy))return;
         var rule=RuleStore.Match(item,policy);
         var dest=GuardianEvents.ProposedFolder(PreferenceStore.Load());
-        if(state.Alerts.Any(a=>a.Kind=="Archivo"&&string.Equals(a.Path,item.Path,StringComparison.OrdinalIgnoreCase)&&a.Bytes==item.Bytes&&a.Date>DateTimeOffset.Now.AddHours(-24)))return;
-        Add("Archivo",rule is not null&&policy.Level>=3?$"Regla recordada ({rule.Extension}): revisar traslado asistido.":$"{origin}: {item.Category}. Revisar traslado; no verificado.",item.Path,dest,item.Bytes);
+        Add("Archivo",rule is not null&&policy.Level>=3?$"Regla recordada ({rule.Extension}): revisar traslado asistido.":$"{origin}: {item.Category}. Revisar traslado; no verificado.",item.Path,dest,item.Bytes,item.Modified.ToUniversalTime());
     }
     private static bool Recording()=>GamingSession.RecordingRunning();
     private static bool YieldToUserOrGame()=>OperationCoordinator.UserWaiting()||Busy();

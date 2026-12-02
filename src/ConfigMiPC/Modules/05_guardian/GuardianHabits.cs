@@ -5,9 +5,16 @@ internal static class GuardianHabits
     internal static HabitSample[] Observe(HabitSample[] history,DateTimeOffset now,bool quiet,double? cpu,uint? memory,double? disk)
     {
         var slot=now.ToUnixTimeSeconds()/1800;
-        if(history.Any(x=>x.Date.ToUnixTimeSeconds()/1800==slot))return history;
         bool? low=quiet?false:cpu.HasValue&&memory.HasValue&&disk.HasValue?cpu<50&&memory<80&&disk<50:null;
-        return history.Where(x=>x.Date<=now&&x.Date>now.AddDays(-28)).Prepend(new HabitSample(now,low,quiet)).Take(1344).ToArray();
+        var existing=history.FirstOrDefault(x=>x.Date.ToUnixTimeSeconds()/1800==slot);
+        if(existing is not null)
+        {
+            // A later busy observation overrides an optimistic sample. Missing telemetry
+            // does not erase earlier observations. At most one record per half hour.
+            if(existing.LowLoad==false||low is null||existing.LowLoad==low)return history;
+            if(existing.LowLoad==true&&low!=false)return history;
+        }
+        return history.Where(x=>x.Date<=now&&x.Date>now.AddDays(-28)&&x.Date.ToUnixTimeSeconds()/1800!=slot).Prepend(new HabitSample(now,low,quiet)).Take(1344).ToArray();
     }
     internal static string Suggest(HabitSample[] history,DateTimeOffset now)
     {
