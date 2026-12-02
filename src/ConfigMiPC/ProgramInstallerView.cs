@@ -24,6 +24,7 @@ public sealed partial class MainWindow
         var filter=new TextBox{MinWidth=220,Margin=new Thickness(0,4,0,6)};
         var mode=new ComboBox{ItemsSource=new[]{"Todos","Pendientes","Instalados","Actualizaciones","Revisar","Guiados / web"},SelectedIndex=0,Margin=new Thickness(0,4,0,6)};
         var details=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,MaxHeight=180,MinHeight=55,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+        var silentMode=new CheckBox{Content="Instalación silenciosa en paquetes compatibles (mantiene permisos y licencias)",IsChecked=true,Margin=new Thickness(0,4,0,4)};
         var storeState=new TextBlock{Text="Microsoft Store: destino sin comprobar",TextWrapping=TextWrapping.Wrap};
         var saved=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         try{saved=LocalDatabase.Default.Read<Dictionary<string,string>>("program-results")??saved;}catch{}
@@ -94,9 +95,14 @@ public sealed partial class MainWindow
         {
             if(!Consent())return;
             var chosen=rows.Where(r=>r.Entry.Id is not null&&(all||r.Pick.IsChecked==true)).ToArray();
+            var useSilent=silentMode.IsChecked==true;
             if(chosen.Length==0){status.Text="Selecciona programas.";return;}
-            if(System.Windows.MessageBox.Show(this,(upgrade?"¿Solo actualizar aplicaciones ya instaladas con actualización disponible? No se instalarán ausentes.":"¿Instalar únicamente los programas que falten? No se actualizarán los existentes.")+"\nLos instaladores pueden pedir permisos, licencias y utilizar C. La cola se detiene ante fallos de ejecución.\n"+string.Join("\n",chosen.Where(r=>!upgrade||r.Code=="upgrade").Select(r=>r.Entry.Name+" · "+r.Entry.Source)),"Confirmar cola",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            if(System.Windows.MessageBox.Show(this,(upgrade?"¿Solo actualizar aplicaciones ya instaladas con actualización disponible? No se instalarán ausentes.":"¿Instalar únicamente los programas que falten? No se actualizarán los existentes.")+"\nLos instaladores pueden pedir permisos, licencias y utilizar C. Los fallos aislados se registran; la cola se pausa ante problemas generales o reinicios.\n"+string.Join("\n",chosen.Where(r=>!upgrade||r.Code=="upgrade").Select(r=>r.Entry.Name+" · "+r.Entry.Source)),"Confirmar cola",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             await RunDiagnostic(upgrade?"Actualizando programas...":"Instalando pendientes...",async token=>{
+                var remaining=chosen.Select(r=>Key(r.Entry)).ToList();
+                void Checkpoint()=>LocalDatabase.Default.Write(upgrade?"upgrade-remaining":"install-remaining",remaining.ToArray());
+                void Finished(PackageItem r){remaining.Remove(Key(r.Entry));Save();Checkpoint();}
+                Checkpoint();
                 bool storeReady=true;
                 if(!upgrade&&chosen.Any(r=>r.Entry.Source=="msstore"))
                 {
@@ -119,25 +125,41 @@ public sealed partial class MainWindow
                 {
                     token.ThrowIfCancellationRequested();var e=r.Entry;
                     ReportProgress(done,chosen.Length,"Comprobando "+e.Name);
+                    Set(r,"unknown","Comprobando instalación existente...");
                     try
                     {
-                        if(upgrade&&!updateKeys.Contains(Key(e))){Set(r,"unknown","Omitido: sin actualización confirmada");ReportProgress(++done,chosen.Length,e.Name);continue;}
+                        if(upgrade&&!updateKeys.Contains(Key(e))){Set(r,"unknown","Omitido: sin actualización confirmada");Finished(r);ReportProgress(++done,chosen.Length,e.Name);continue;}
                         var before=PackageCenter.Detect(await PackageCenter.Exact(e,token),e);
-                        if(before==ProgramService.Presence.Unknown){Set(r,"unknown","Omitido: instalación no confirmada");ReportProgress(++done,chosen.Length,e.Name);continue;}
-                        if(upgrade&&before!=ProgramService.Presence.Installed){Set(r,"missing","Omitido: no instalado");ReportProgress(++done,chosen.Length,e.Name);continue;}
-                        if(!upgrade&&before==ProgramService.Presence.Installed){Set(r,"installed","Instalado · omitido");ReportProgress(++done,chosen.Length,e.Name);continue;}
+                        if(before==ProgramService.Presence.Unknown){Set(r,"unknown","Omitido: instalación no confirmada");Finished(r);ReportProgress(++done,chosen.Length,e.Name);continue;}
+                        if(upgrade&&before!=ProgramService.Presence.Installed){Set(r,"missing","Omitido: no instalado");Finished(r);ReportProgress(++done,chosen.Length,e.Name);continue;}
+                        if(!upgrade&&before==ProgramService.Presence.Installed){Set(r,"installed","Instalado · omitido");Finished(r);ReportProgress(++done,chosen.Length,e.Name);continue;}
                         ReportProgress(done,chosen.Length,"Validando paquete "+e.Name);
                         var ficha=await PackageCenter.Show(e,token);
-                        if(!PackageCenter.Success(ficha)){Set(r,"error","Paquete no disponible en la fuente");ReportProgress(++done,chosen.Length,e.Name);continue;}
+                        if(!PackageCenter.Success(ficha)){Set(r,"error","Paquete no disponible en la fuente");Finished(r);ReportProgress(++done,chosen.Length,e.Name);continue;}
                         if(!upgrade&&e.Source=="msstore")
                         {
-                            if(!storeReady){Set(r,"error","Omitido: configura y verifica destino Store antes de instalar");ReportProgress(++done,chosen.Length,e.Name);continue;}
+                            if(!storeReady){Set(r,"error","Omitido: configura y verifica destino Store antes de instalar");Finished(r);ReportProgress(++done,chosen.Length,e.Name);continue;}
                             var actual=await PackageCenter.StoreVolume(token);
                             if(!string.Equals(Path.GetPathRoot(actual),PreferredPaths.Target().Root,StringComparison.OrdinalIgnoreCase))throw new IOException("Cambió el volumen Store.");
                         }
-                        Set(r,"unknown",upgrade?"Actualizando...":"Descargando / instalando (ventana del instalador)");
+                        Set(r,"unknown",upgrade?"Actualizando...":"Descargando / instalando; atiende permisos si aparecen");
                         ReportProgress(done,chosen.Length,(upgrade?"Actualizando ":"Instalando ")+e.Name);
-                        await PackageCenter.Execute(e,upgrade,!upgrade&&e.Source=="winget"?ProgramService.ProposedFolder(e.Id!):null);
+                        var result=await PackageCenter.Execute(e,upgrade,!upgrade&&e.Source=="winget"?ProgramService.ProposedFolder(e.Id!):null,useSilent);
+                        details.Text=e.Name+"\n"+result.Description+"\nRegistro: "+result.Log+"\nRegistros WinGet: "+PackageCenter.WingetLogFolder;
+                        LocalHistory.Add("Programas",Key(e),result.Description+" | "+result.Log);
+                        if(result.Code!=0)
+                        {
+                            Set(r,"error","Error: "+result.Description);Save();
+                            token.ThrowIfCancellationRequested();
+                            var action=PackageCenter.ActionFor(result.Code);
+                            if(action==PackageCenter.FailureAction.Ask)
+                            {
+                                if(System.Windows.MessageBox.Show(this,e.Name+": "+result.Description+"\n¿Omitir este paquete y continuar con los siguientes? No se reintentará automáticamente.","Instalación cancelada",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)break;
+                            }
+                            else if(action==PackageCenter.FailureAction.Stop)break;
+                            Finished(r);ReportProgress(++done,chosen.Length,e.Name);continue;
+                        }
+                        token.ThrowIfCancellationRequested();
                         ReportProgress(done,chosen.Length,"Verificando "+e.Name);
                         var after=PackageCenter.Detect(await PackageCenter.Exact(e,token),e);
                         if(after!=ProgramService.Presence.Installed){Set(r,"error","Resultado no confirmado");Save();break;}
@@ -145,7 +167,7 @@ public sealed partial class MainWindow
                         {
                             var raw=await PackageCenter.List(e.Source,true,token);
                             if(!PackageCenter.Success(raw)&&!PackageCenter.Absent(raw)){Set(r,"unknown","Actualización ejecutada; verificación pendiente");Save();break;}
-                            if(PackageCenter.Parse(raw,e.Source).Any(x=>PackageCenter.Key(x.Source,x.Id)==Key(e))){Set(r,"upgrade","Sigue disponible una actualización");Save();ReportProgress(++done,chosen.Length,e.Name);continue;}
+                            if(PackageCenter.Parse(raw,e.Source).Any(x=>PackageCenter.Key(x.Source,x.Id)==Key(e))){Set(r,"upgrade","Sigue disponible una actualización");Save();Finished(r);ReportProgress(++done,chosen.Length,e.Name);continue;}
                         }
                         var location=await Task.Run(()=>PackageCenter.Location(e,token),token);
                         Set(r,"installed",(upgrade?"Actualizado":"Instalado")+" · "+location);
@@ -153,9 +175,11 @@ public sealed partial class MainWindow
                     }
                     catch(OperationCanceledException){throw;}
                     catch(Exception ex){Set(r,"error","Error: "+ex.Message);Save();break;}
-                    ReportProgress(++done,chosen.Length,e.Name);
+                    Finished(r);ReportProgress(++done,chosen.Length,e.Name);
                 }
-                Save();
+                Save();Checkpoint();
+                var errors=chosen.Count(r=>r.Code=="error");
+                if(remaining.Count>0||errors>0)throw new IOException($"Cola con {errors} incidencias y {remaining.Count} pendientes de reanudar. Revisa el resumen y los registros.");
             });
         }
         AddText("Destino: programas tradicionales en la unidad preferida cuando el fabricante lo permite; paquetes Store en el volumen administrado por Windows.");
@@ -178,7 +202,7 @@ public sealed partial class MainWindow
         void Select(Func<PackageItem,bool> pred){foreach(var r in rows)r.Pick.IsChecked=r.Entry.Id is not null&&pred(r);}
         var controls=new WrapPanel();
         void Small(string label,Action action){var b=new Button{Content=label,Margin=new Thickness(0,3,6,3),Padding=new Thickness(9,5,9,5)};b.Click+=(_,_)=>action();controls.Children.Add(b);}
-        Small("Seleccionar todo",()=>Select(_=>true));Small("Deseleccionar",()=>Select(_=>false));Small("Solo pendientes",()=>Select(r=>r.Code=="missing"));Small("Solo actualizables",()=>Select(r=>r.Code=="upgrade"));Small("Visibles",()=>Select(r=>r.Panel.Visibility==Visibility.Visible));content.Children.Add(controls);
+        Small("Seleccionar todo",()=>Select(_=>true));Small("Deseleccionar",()=>Select(_=>false));Small("Solo pendientes",()=>Select(r=>r.Code=="missing"));Small("Solo actualizables",()=>Select(r=>r.Code=="upgrade"));Small("Visibles",()=>Select(r=>r.Panel.Visibility==Visibility.Visible));content.Children.Add(controls);content.Children.Add(silentMode);
         AddAsyncButton("Instalar seleccionados (solo faltantes)",()=>RunQueue(false,false));
         AddAsyncButton("Instalar todo el catálogo compatible",()=>RunQueue(false,true));
         AddAsyncButton("Solo actualizar seleccionados",()=>RunQueue(true,false));
@@ -188,6 +212,11 @@ public sealed partial class MainWindow
             await RunDiagnostic("Detectando actualizaciones...",async t=>{await Scan(t);t.ThrowIfCancellationRequested();scanned=true;});
             if(scanned)await RunQueue(true,true);
         });
+        AddButton("Seleccionar incidencias para reintentar",()=>Select(r=>r.Entry.Id is not null&&(r.Code=="error"||(saved.TryGetValue(Key(r.Entry),out var v)&&v.StartsWith("Error:")))));
+        AddButton("Recuperar selección de instalación pendiente",()=>{var pending=LocalDatabase.Default.Read<string[]>("install-remaining")??[];Select(r=>r.Entry.Id is not null&&pending.Contains(Key(r.Entry)));});
+        AddButton("Recuperar selección de actualización pendiente",()=>{var pending=LocalDatabase.Default.Read<string[]>("upgrade-remaining")??[];Select(r=>r.Entry.Id is not null&&pending.Contains(Key(r.Entry)));});
+        AddButton("Abrir registros de ConfigMiPC",()=>{Directory.CreateDirectory(PackageCenter.LogFolder);System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(PackageCenter.LogFolder){UseShellExecute=true});});
+        AddButton("Abrir registros nativos de WinGet",()=>{if(!Directory.Exists(PackageCenter.WingetLogFolder))throw new IOException("No hay registros en la ruta predeterminada. Consulta winget --info.");System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(PackageCenter.WingetLogFolder){UseShellExecute=true});});
         AddButton("Cancelar cola después del instalador actual",()=>diagnostic?.Cancel());
         content.Children.Add(summary);content.Children.Add(list);
         AddText("Buscar nuevos programas en WinGet y Microsoft Store",19,true);

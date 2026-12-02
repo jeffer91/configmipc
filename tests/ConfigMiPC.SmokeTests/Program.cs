@@ -18,6 +18,12 @@ Assert(ProgramService.InterpretList("Código: 1\nError","Git.Git")==ProgramServi
 var packageFixture="Código: 0\nName     Id       Version    Available   Source\n--------------------------------------------------\nGit      Git.Git  2.50       2.51        winget\nBad      Git.G…   1.0        2.0         winget";
 Assert(PackageCenter.Parse(packageFixture,"winget").Length==1&&PackageCenter.Parse(packageFixture,"winget")[0].Id=="Git.Git","Inventario descarta IDs truncados");
 Assert(PackageCenter.Parse("Código: 1\n"+packageFixture,"winget").Length==0,"Inventario fallido no genera acciones");
+Assert(PackageCenter.ActionFor(unchecked((int)0x800704C7))==PackageCenter.FailureAction.Ask,"Cancelación solicita autorización para continuar");
+Assert(PackageCenter.ActionFor(unchecked((int)0x8A150105))==PackageCenter.FailureAction.Stop,"Disco lleno detiene cola");
+Assert(PackageCenter.ActionFor(unchecked((int)0x8A150109))==PackageCenter.FailureAction.Stop,"Reinicio detiene cola");
+Assert(PackageCenter.ActionFor(unchecked((int)0x8A150113))==PackageCenter.FailureAction.Continue,"Paquete incompatible se puede omitir");
+var seven=ProgramService.Catalog.Single(p=>p.Id=="7zip.7zip");
+Assert(PackageCenter.SupportsSilent(seven)&&PackageCenter.Arguments(seven,false,@"D:\Programas\7zip.7zip",true).Contains("--silent")&&!PackageCenter.Arguments(seven,false,null,true).Contains("--accept-package-agreements"),"Modo silencioso no acepta licencias");
 var storeEntry=ProgramService.Catalog.Single(p=>p.Name=="WhatsApp");
 Assert(PackageCenter.Arguments(storeEntry,false,null).Contains("msstore")&&!PackageCenter.Arguments(storeEntry,false,null).Contains("--location")&&PackageCenter.Arguments(storeEntry,false,null).Contains("--no-upgrade"),"Store respeta volumen y no actualiza al instalar");
 Assert(PackageCenter.Arguments(storeEntry,true,null)[0]=="upgrade"&&!PackageCenter.Arguments(storeEntry,true,null).Contains("--no-upgrade")&&!PackageCenter.Arguments(storeEntry,true,null).Contains("--all"),"Actualizar solo ID exacto");
