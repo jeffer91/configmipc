@@ -40,10 +40,10 @@ public sealed partial class MainWindow
         PreparedUpdate? prepared=null;
         await RunDiagnostic("Descargando actualización...",async token=>{
             var progress=new Progress<(long Done,long Total)>(p=>{
-                if(!token.IsCancellationRequested)ReportProgress((int)(p.Done*100/p.Total),100,"Descargando "+(p.Done/1048576d).ToString("N1")+" / "+(p.Total/1048576d).ToString("N1")+" MB");
+                if(!token.IsCancellationRequested)ReportDownload(p.Done,p.Total);
             });
-            prepared=await PortableUpdater.Prepare(release,progress,token);
-            token.ThrowIfCancellationRequested();
+            var candidate=await PortableUpdater.Prepare(release,progress,token);
+            token.ThrowIfCancellationRequested();prepared=candidate;
         });
         if(prepared is null)return;
         PortableUpdater.StartHelper(prepared);

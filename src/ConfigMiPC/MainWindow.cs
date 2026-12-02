@@ -21,7 +21,7 @@ public sealed partial class MainWindow : Window
         var header = new TextBlock { Text = "ConfigMiPC  |  Windows 11   ·   1.0 RC6 preliminar", FontSize = 23, FontWeight = FontWeights.Bold, Padding = new Thickness(20), Background = Brushes.White };
         DockPanel.SetDock(header, Dock.Top); root.Children.Add(header);
         status.Text = "Modo asistido: los traslados requieren autorización explícita.";
-        var footer=new StackPanel();footer.Children.Add(operationProgress);footer.Children.Add(operationTime);footer.Children.Add(status);
+        var footer=new StackPanel();footer.Children.Add(operationProgress);footer.Children.Add(operationTime);cancelProgress.Click+=(_,_)=>{CancelDiagnostic();status.Text="Cancelación solicitada; espera a que termine la operación actual.";};footer.Children.Add(cancelProgress);footer.Children.Add(status);
         DockPanel.SetDock(footer,Dock.Bottom);root.Children.Add(footer);
         var navigation=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(10,4,10,4)};
         var home=new Button{Content="Inicio / siguiente paso",Padding=new Thickness(10,6,10,6),Margin=new Thickness(3)};

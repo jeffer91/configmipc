@@ -126,6 +126,11 @@ internal static class PortableUpdater
                 File.Copy(exe,temporary,false);
                 using(var check=File.OpenRead(temporary)){if(!string.Equals(CleanupService.Hash(check,CancellationToken.None),args[3],StringComparison.OrdinalIgnoreCase))throw new IOException("Copia de actualización no válida.");}
                 File.Replace(temporary,target,backup,true);replaced=true;
+                // The accompanying manifest is informational for manual verification.
+                // Replace it only after the binary has been replaced, and retain the old executable.
+                var manifest=Path.Combine(dir,"SHA256.txt");
+                var freshManifest=Path.Combine(dir,"ConfigMiPC-hash-"+Guid.NewGuid().ToString("N")+".tmp");
+                try{File.WriteAllText(freshManifest,args[3]+"  ConfigMiPC.exe"+Environment.NewLine);File.Move(freshManifest,manifest,true);}catch(IOException){}catch(UnauthorizedAccessException){}
             }
             using var launched=Process.Start(new ProcessStartInfo(target){UseShellExecute=false,WorkingDirectory=dir})??throw new IOException("No se inició la nueva versión.");
             if(launched.WaitForExit(3000)&&launched.ExitCode!=0)throw new IOException("La nueva versión terminó con error.");
@@ -138,6 +143,9 @@ internal static class PortableUpdater
                 using var lease=OperationGate.Enter();
                 NoGuardianOrOtherProcess();
                 File.Replace(backup,target,Path.Combine(dir,"ConfigMiPC.failed-"+Guid.NewGuid().ToString("N")+".exe"),true);
+                using var previous=File.OpenRead(target);
+                var previousHash=CleanupService.Hash(previous,CancellationToken.None);
+                try{File.WriteAllText(Path.Combine(dir,"SHA256.txt"),previousHash+"  ConfigMiPC.exe"+Environment.NewLine);}catch(IOException){}catch(UnauthorizedAccessException){}
             }
             throw;
         }

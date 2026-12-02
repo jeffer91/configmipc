@@ -36,6 +36,7 @@ public sealed partial class MainWindow
         {
             AddText((step.Done?"✓ ":"· ")+step.Label+" — "+step.State);
         }
+        AddButton("Consultar hardware",()=>menu.SelectedIndex=1);
         AddButton("Revisar programas",()=>menu.SelectedIndex=9);
         AddButton("Revisar seguridad",()=>menu.SelectedIndex=18);
         AddButton("Revisar controladores",()=>menu.SelectedIndex=17);
