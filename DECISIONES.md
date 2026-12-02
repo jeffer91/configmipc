@@ -103,3 +103,6 @@ Inicio con tarjetas de almacenamiento, Guardian, rendimiento y Gaming; datos rea
 
 ### Bloque 3 — interfaz general
 Navegación directa de seis áreas (Guardian y Gaming comparten pantalla); 24 módulos conservados en Más herramientas. Estilos claros comunes para botones y tablas, textos de AddText y estado seleccionables. Copiar resumen recoge texto visible de solo lectura, omite tablas, entradas editables y secciones plegadas. Tablas conservan copia nativa. Umbral inicial del asistente alineado a 25 % y mínimo 10 GiB; seguridad sale del asistente, no se borra su módulo. Pendientes pruebas visuales, selección de todos los textos específicos y CI. Solo main.
+
+### Bloque 3 — asistente de programas
+Catálogo en orden original y extras guardados, grupos de cinco, comprobación exacta bajo demanda, instalación mediante cola existente limitada al grupo, avance solo si todos los seleccionados se confirman instalados, omisión explícita, regreso y resumen de sesión. Web/manual abre sitio oficial y no confirma instalación. Centro avanzado conservado, selección de grupo no equivale a autorización. No persiste la página del asistente; cola y resultados existentes sí. Pruebas Windows pendientes. Solo main.
