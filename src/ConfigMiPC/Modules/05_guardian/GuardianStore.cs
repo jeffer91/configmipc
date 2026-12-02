@@ -25,6 +25,7 @@ internal sealed class GuardianState
     public GuardianDisk[] Disks { get; set; } = [];
     public GuardianAlert[] Alerts { get; set; } = [];
     public GuardianApp[]? Apps { get; set; }
+    public UsageObservation[] Usage { get; set; } = [];
     public AuditItem[]? Files { get; set; }
     public string[] Roots { get; set; } = [];
     public long? AuditedBytes { get; set; }

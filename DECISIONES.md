@@ -37,3 +37,6 @@ Consulta PDH nativa de actividad lógica C:/D: sin PowerShell. Revisión diaria 
 
 ### Separación de arranque y lotes
 Entrada propia del ejecutable: Guardian usa bucle de mensajes WinForms sin crear App WPF; se conserva un único ejecutable portable y la bandeja. No es aún un binario independiente ni se ha medido RAM. Copia asistida de hasta 50 archivos con vista previa y autorización agrupada; retiro de originales sigue siendo individual. Un fallo detiene el lote y conserva las copias ya verificadas. Validación Windows pendiente.
+
+### Bloque 2 — observación local inicial
+Se registra únicamente la última observación de ventana activa atribuible de forma inequívoca al directorio declarado de un programa. Muestreo cada 30 segundos fuera de perfiles silenciosos; sin títulos de ventanas, contenido ni frecuencia de uso. Sin evidencia no se clasifica como inactivo. Umbrales preliminares 30/60/90 días desde última observación; no autorizan desinstalación. Aplicaciones portables, directorios compartidos, subdirectorios y sesiones no observadas pueden quedar sin evidencia. Validación pendiente.

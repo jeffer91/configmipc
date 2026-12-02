@@ -21,6 +21,7 @@ internal sealed class GuardianHost : IDisposable
     private DateTimeOffset previousCpuTime;
     private readonly GuardianEvents fileEvents=new();
     private DiskActivityProbe? diskProbe;
+    private DateTimeOffset nextUsage=DateTimeOffset.MinValue;
     private DateTimeOffset nextEventReview=DateTimeOffset.MinValue;
     private DateTimeOffset nextMaintenance=DateTimeOffset.MinValue,nextCheckpoint=DateTimeOffset.MinValue;
     private string[]? lastAuditedRoots;
@@ -91,6 +92,12 @@ internal sealed class GuardianHost : IDisposable
             var profile=ProfileService.Load();
             var quiet=busy || profile.Name is "Gaming" or "Multimedia";
             timer!.Interval=quiet?30000:10000;
+            if(!quiet && now>=nextUsage)
+            {
+                nextUsage=now.AddSeconds(30);
+                var key=GuardianUsage.Observe(state.Apps);
+                if(key is not null)state.Usage=state.Usage.Where(x=>x.Key!=key).Prepend(new UsageObservation(key,now)).Take(5000).ToArray();
+            }
             if(!quiet && now>=nextDisk)
             {
                 nextDisk=now.AddMinutes(5);
@@ -148,6 +155,8 @@ internal sealed class GuardianHost : IDisposable
                             Add("Desinstalación posible",$"Ya no se encuentra {removed.Name} en el inventario. ¿Quieres revisar posibles residuos? No se eliminará nada automáticamente.",removed.Location);
                     }
                     state.Apps=found;state.LastInventory=DateTimeOffset.Now;
+                    var installed=found.Select(x=>x.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    state.Usage=state.Usage.Where(x=>installed.Contains(x.Key)).ToArray();
                 }
                 var intervalDue=state.LastAudit is null||state.LastAudit.Value.LocalDateTime.Date<now.LocalDateTime.Date;
                 if(now>=nextAudit && intervalDue && cpu is < 50 && memory is < 80 && disk is < 50)

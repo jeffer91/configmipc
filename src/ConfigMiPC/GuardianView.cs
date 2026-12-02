@@ -47,6 +47,11 @@ public sealed partial class MainWindow
         AddMutationButton("Desactivar y quitar inicio automático",()=>{GuardianStore.Disable();Render();status.Text="Desactivación solicitada.";});
         AddButton("Actualizar estado y avisos",Render);
         AddText($"Cambios pendientes en último registro: {state.PendingEvents.Length} · revisión semanal: {state.LastWeeklyReview:g} · mensual: {state.LastMonthlyReview:g}");
+        AddText("Último uso observado de programas",19,true);
+        AddText("Registro local de ventanas activas cada 30 segundos fuera de Gaming/Multimedia. Sin observación no significa que un programa no se utilice.");
+        var usage=state.Usage.ToDictionary(x=>x.Key,x=>x.LastSeen,StringComparer.OrdinalIgnoreCase);
+        var usageRows=(state.Apps??[]).Select(a=>new { a.Name, LastSeen=usage.TryGetValue(a.Key,out var last)?last.ToLocalTime().ToString("g"):"Sin evidencia", Review=usage.TryGetValue(a.Key,out var seen)?GuardianUsage.ReviewLevel(seen,DateTimeOffset.Now):"No evaluable" }).ToArray();
+        content.Children.Add(MakeGrid(usageRows,[("Programa","Name"),("Último uso observado","LastSeen"),("Evaluación","Review")]));
         AddText("Bandeja de recomendaciones (últimos 30 días; hasta 200)",19,true);
         var policy=RuleStore.Load();
         var alerts=state.Alerts.Where(a=>a.Kind!="Archivo"||a.Path is null||(!RuleStore.Excluded(a.Path,policy)&&policy.Level!=1)).ToArray();
