@@ -94,3 +94,6 @@ Captura manual de un segundo durante sesión autorizada, CPU global, RAM y activ
 
 ### Bloque 3 — restauración automática inicial
 Consentimiento explícito incluido al aplicar ajustes; registro persistente AutoRestore (registros antiguos false). Guardian comprueba cada minuto incluso pausado, restaura cuando no detecta juegos conocidos y conserva cambios externos distintos. Reintento ante fallo; requiere Guardian activo. No reabre aplicaciones. Coordinación concurrente y validación física pendientes. Solo main para desarrollo; rama histórica desarrollo-v1 sin commits exclusivos, eliminación no disponible por conector.
+
+### Bloque 3 — perfiles por videojuego
+Preferencias locales independientes FC26 (incluye Trial) y PokeMMO: energía, prioridad y restauración. Valores iniciales conservadores, selección del perfil de sesión activa, guardado explícito sin aplicar cambios y confirmación separada para aplicar. No hay requisitos de hardware verificados ni perfiles de cierre automático. CI etapas 4 y 5 aprobado. Desarrollo solo main.

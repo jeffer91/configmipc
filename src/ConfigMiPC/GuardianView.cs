@@ -67,8 +67,25 @@ public sealed partial class MainWindow
         var gamingPriority=new CheckBox{Content="Elevar prioridad normal del juego a superior a normal"};
         var gamingAutoRestore=new CheckBox{Content="Autorizar restauración automática al finalizar los juegos (requiere Guardian)",IsChecked=true};
         content.Children.Add(gamingEnergy);content.Children.Add(gamingPriority);content.Children.Add(gamingAutoRestore);
+        var profileGame=new ComboBox{ItemsSource=new[]{"FC26","PokeMMO"},SelectedIndex=0};
+        content.Children.Add(profileGame);
+        void LoadGamePreference()
+        {
+            if(profileGame.SelectedItem is not string name)return;
+            var pref=GamingPreferences.Load(name);
+            gamingEnergy.IsChecked=pref.Energy;gamingPriority.IsChecked=pref.Priority;gamingAutoRestore.IsChecked=pref.AutoRestore;
+        }
+        profileGame.SelectionChanged+=(_,_)=>LoadGamePreference();
+        if(GamingSession.Active()&&GamingSession.Current() is { } current)profileGame.SelectedItem=GamingPreferences.Canonical(current.Game.Name);
+        LoadGamePreference();
+        AddMutationButton("Guardar preferencias del videojuego",()=>{
+            if(profileGame.SelectedItem is not string name)return;
+            GamingPreferences.Save(name,gamingEnergy.IsChecked==true,gamingPriority.IsChecked==true,gamingAutoRestore.IsChecked==true);
+            status.Text="Preferencias guardadas. No se aplicaron ajustes.";
+        });
         AddText(GamingTuning.Pending() is null?"Sin ajustes Gaming pendientes de restaurar.":"Hay ajustes Gaming pendientes de restaurar.");
         AddAsyncButton("Aplicar ajustes Gaming autorizados",async()=>{
+            if(!GamingSession.Active()||GamingSession.Current() is not { } session||profileGame.SelectedItem is not string selectedGame||GamingPreferences.Canonical(session.Game.Name)!=selectedGame){status.Text="Selecciona el perfil del juego autorizado activo.";return;}
             if(System.Windows.MessageBox.Show(this,"¿Aplicar los ajustes seleccionados? Se conservará el estado original. Si seleccionaste restauración automática, autorizas también esa recuperación.","Gaming",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             bool energy=gamingEnergy.IsChecked==true,priority=gamingPriority.IsChecked==true;
             await RunDiagnostic("Aplicando ajustes Gaming...",async token=>{await GamingTuning.Apply(energy,priority,token,gamingAutoRestore.IsChecked==true);status.Text="Ajustes revisados. Restauración disponible.";});
