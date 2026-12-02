@@ -22,6 +22,7 @@ public sealed partial class MainWindow
         var volumes=VolumeService.Read();
         var settings=GuardianStore.Settings();var state=GuardianStore.State();
         var games=GamingSession.Detect();
+        var authorization=GamingSession.Current();
         var system=volumes.FirstOrDefault(v=>v.IsSystem);
         var free=system is null||system.TotalBytes<=0?(double?)null:100d*system.FreeBytes/system.TotalBytes;
         var space=free is null?"Sin medición":free<10||system!.FreeGB<10?"Crítico":free<15?"Alerta":free<20?"Precaución":free<25?"Aceptable":"Óptimo";
@@ -40,7 +41,7 @@ public sealed partial class MainWindow
         OverviewText(performance,last is null?"CPU y disco: sin diagnóstico registrado":$"Última captura {last.Date.LocalDateTime:g} · CPU {P(last.Cpu)} · Disco {P(last.Disk)}");
         var gaming=OverviewCard(top,"Gaming");
         OverviewText(gaming,games.Length==0?"Sin juego detectado":string.Join(", ",games.Select(g=>g.Name).Distinct()),20);
-        OverviewText(gaming,GamingSession.Active()?"Sesión autorizada":"Sin sesión autorizada");
+        OverviewText(gaming,authorization is not null&&games.Contains(authorization.Game)?"Sesión autorizada":"Sin sesión autorizada");
         if(GamingTuning.Pending() is not null)OverviewText(gaming,"Ajustes pendientes de restauración");
         var storage=OverviewCard(content,"Unidades locales");
         var preferred=PreferenceStore.Load();
@@ -64,9 +65,14 @@ public sealed partial class MainWindow
         }
         AddButton("Actualizar resumen",Render);
         var setup=new Expander{Header="Configuración inicial y comprobaciones",IsExpanded=false,Margin=new Thickness(0,8,0,0)};
-        var guided=new StackPanel();int start=content.Children.Count;
-        GuidedSteps(volumes);
-        while(content.Children.Count>start){var child=content.Children[start];content.Children.RemoveAt(start);guided.Children.Add(child);}
+        var guided=new StackPanel();bool built=false;
         setup.Content=guided;content.Children.Add(setup);
+        setup.Expanded+=(_,_)=>{
+            if(built)return;
+            int start=content.Children.Count;
+            try{GuidedSteps(volumes);built=true;}
+            catch(Exception ex){OverviewText(guided,"No se pudo cargar el asistente: "+ex.Message);}
+            finally{while(content.Children.Count>start){var child=content.Children[start];content.Children.RemoveAt(start);guided.Children.Add(child);}}
+        };
     }
 }

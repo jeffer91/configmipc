@@ -191,9 +191,9 @@ public sealed partial class MainWindow
             if(row is null){status.Text="Selecciona una modificación de inicio.";return;}
             OptimizationFeedback.Set("Inicio",row.Name,verdict);Render();
         }
-        AddButton("La optimización fue útil",()=>RateStartup("Útil"));
-        AddButton("La optimización no fue útil",()=>RateStartup("No útil"));
-        AddButton("Reevaluar optimización",()=>RateStartup("Reevaluar"));
+        AddMutationButton("La optimización fue útil",()=>RateStartup("Útil"));
+        AddMutationButton("La optimización no fue útil",()=>RateStartup("No útil"));
+        AddMutationButton("Reevaluar optimización",()=>RateStartup("Reevaluar"));
         AddMutationButton("Restaurar inicio seleccionado",()=>{
             var row=backupRows.FirstOrDefault(x=>ReferenceEquals(x,backupGrid.SelectedItem));
             if(row is null){status.Text="Selecciona una copia.";return;}
@@ -231,7 +231,7 @@ public sealed partial class MainWindow
         var uninstallRows=UninstallReview.History().Select(r=>new {Record=r,Name=r.App.Name,r.Date,r.State}).ToArray();
         var uninstallGrid=MakeGrid(uninstallRows,[("Programa","Name"),("Fecha","Date"),("Estado","State")]);
         content.Children.Add(uninstallGrid);
-        AddButton("Comprobar desinstalación y carpeta restante",()=>{
+        AddMutationButton("Comprobar desinstalación y carpeta restante",()=>{
             var row=uninstallRows.FirstOrDefault(x=>ReferenceEquals(x,uninstallGrid.SelectedItem));
             if(row is null){status.Text="Selecciona un registro.";return;}
             var result=UninstallReview.Inspect(row.Record);Render();status.Text=result;

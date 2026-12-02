@@ -8,19 +8,32 @@ public sealed partial class MainWindow
 {
     private CancellationTokenSource? diagnostic;
     private void CancelDiagnostic() { diagnostic?.Cancel(); }
-    private async Task RunDiagnostic(string label, Func<CancellationToken,Task> operation)
+    private async Task RunDiagnostic(string label, Func<CancellationToken,Task> operation,bool deferDuringGaming=false)
     {
-        if (diagnostic is not null) { status.Text = "Hay una consulta en ejecución o cancelándose. Espera a que finalice antes de iniciar otra."; return; }
-        IDisposable? acquired;
-        try{acquired=OperationGate.TryEnter();}catch(Exception ex){status.Text="No se pudo coordinar la operación: "+ex.Message;return;}
-        using var lease=acquired;
-        if(lease is null){status.Text="Otra operación o Guardian está trabajando. Reintenta cuando termine.";return;}
-        using var source = new CancellationTokenSource();
-        diagnostic = source; status.Text = label;StartProgress(label);
-        try { await operation(source.Token); if (!source.IsCancellationRequested && diagnostic == source) status.Text = "Consulta completada."; }
-        catch (OperationCanceledException) { if (diagnostic == source) status.Text = "Consulta cancelada."; }
-        catch (Exception ex) { if (diagnostic == source) status.Text = "Consulta no completada: "+ex.Message; }
-        finally { if (diagnostic == source) diagnostic = null; FinishProgress(); }
+        if(OperationActive){status.Text="Hay una operación activa. No se inició otra.";return;}
+        if(deferDuringGaming&&GamingSession.KnownGameOrRecordingRunning()){status.Text="Aplazado mientras hay un juego conocido u OBS activo.";return;}
+        using var source=new CancellationTokenSource();
+        diagnostic=source;content.IsEnabled=false;status.Text=label;StartProgress("Esperando turno · "+label);
+        IDisposable? reservation=null,lease=null;
+        try
+        {
+            reservation=OperationCoordinator.TryBeginUser();
+            if(reservation is null)throw new IOException("Otra solicitud del usuario está activa.");
+            lease=await OperationCoordinator.AcquireUser(source.Token,TimeSpan.FromSeconds(45));
+            source.Token.ThrowIfCancellationRequested();
+            if(deferDuringGaming&&GamingSession.KnownGameOrRecordingRunning()){status.Text="Aplazado mientras hay un juego conocido u OBS activo.";return;}
+            ReportProgress(0,0,label);
+            await operation(source.Token);
+            if(source.IsCancellationRequested)status.Text="Cancelación solicitada. Revisa los resultados y los registros antes de reintentar.";
+            else if(status.Text==label)status.Text="Operación finalizada. Revisa el resultado.";
+        }
+        catch(OperationCanceledException){status.Text="Operación cancelada; comprueba si quedaron cambios o resultados parciales.";}
+        catch(Exception ex){status.Text="Operación no completada: "+ex.Message;}
+        finally
+        {
+            lease?.Dispose();reservation?.Dispose();diagnostic=null;content.IsEnabled=true;FinishProgress();
+            Dispatcher.BeginInvoke(new Action(ApplyDeferredNavigation),System.Windows.Threading.DispatcherPriority.Background);
+        }
     }
     private void Hardware()
     {
@@ -50,7 +63,7 @@ public sealed partial class MainWindow
     {
         AddText("Historial local de espacio libre",19,true);
         AddText("Capturas manuales: se guardan hasta 90 días y 2.000 registros. No se calcula una predicción con datos insuficientes.");
-        AddButton("Guardar captura actual", () => { StorageHistory.Capture(); Render(); status.Text = "Captura local guardada."; });
+        AddMutationButton("Guardar captura actual", () => { StorageHistory.Capture(); Render(); status.Text = "Captura local guardada."; });
         var all = StorageHistory.Load();
         var system = VolumeService.Read().FirstOrDefault(v=>v.IsSystem);
         if (system?.Serial is null) { AddText("Identidad del volumen del sistema no disponible."); return; }
@@ -72,10 +85,10 @@ public sealed partial class MainWindow
         {
             resultPanel.Children.Clear();
             var progress = new Progress<string>(msg=> { if (!token.IsCancellationRequested) status.Text = msg; });
-            var result = await Task.Run(()=>AuditService.Scan(token,progress),token);
+            var result = await Task.Run(()=>AuditService.Scan(token,progress,90,()=>GamingSession.KnownGameOrRecordingRunning()),token);
             token.ThrowIfCancellationRequested();
             ShowAudit(resultPanel,result);
-        }));
+        },deferDuringGaming:true));
         AddButton("Cancelar auditoría", () => diagnostic?.Cancel());
         content.Children.Add(resultPanel);
     }

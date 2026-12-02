@@ -4,12 +4,7 @@ internal static class UpdateActivityGate
 {
     internal static async Task<string?> Reason(CancellationToken token)
     {
-        foreach(var name in new[]{"FC26","FC26Trial","PokeMMO","obs64","obs32"})
-        {
-            var processes=Process.GetProcessesByName(name);
-            try{if(processes.Length>0)return "Juego o grabación detectados: "+name;}
-            finally{foreach(var p in processes)p.Dispose();}
-        }
+        if(GamingSession.KnownGameOrRecordingRunning())return "Juego conocido u OBS activo.";
         if(PerformanceService.LowBattery())return "Batería baja.";
         var cpu=await PerformanceService.Cpu(token,500);
         var memory=PerformanceService.MemoryLoad();
@@ -18,6 +13,6 @@ internal static class UpdateActivityGate
         using var disk=new DiskActivityProbe();
         await Task.Delay(500,token);
         if(disk.Sample() is double activity&&activity>=80)return "Actividad elevada de disco.";
-        return null;
+        return GamingSession.KnownGameOrRecordingRunning()?"Juego conocido u OBS iniciado durante la comprobación.":null;
     }
 }

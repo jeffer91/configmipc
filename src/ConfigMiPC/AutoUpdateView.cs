@@ -21,7 +21,7 @@ public sealed partial class MainWindow
     }
     private async Task CheckUpdateInBackground()
     {
-        if(checkingUpdate||diagnostic is not null||externalOperation||GamingSession.Detect().Length>0)return;
+        if(checkingUpdate||diagnostic is not null||externalOperation||GamingSession.KnownGameOrRecordingRunning())return;
         checkingUpdate=true;
         try
         {
@@ -49,9 +49,17 @@ public sealed partial class MainWindow
             token.ThrowIfCancellationRequested();prepared=candidate;
         });
         if(prepared is null)return;
-        if(await UpdateActivityGate.Reason(CancellationToken.None) is string later){status.Text="Actualización aplazada: "+later;return;}
-        status.Text="Instalando y reiniciando; espera a que se abra la nueva versión.";
-        await Task.Run(()=>PortableUpdater.StartHelper(prepared));
-        System.Windows.Application.Current.Shutdown();
+        if(OperationActive){status.Text="Otra operación está activa. Revisa la actualización nuevamente.";return;}
+        externalOperation=true;content.IsEnabled=false;
+        bool launched=false;
+        try
+        {
+            if(await UpdateActivityGate.Reason(CancellationToken.None) is string later){status.Text="Actualización aplazada: "+later;return;}
+            if(GuardianStore.Settings().Enabled||GamingTuning.Pending() is not null){status.Text="Guardian o Gaming requieren revisión antes de actualizar.";return;}
+            status.Text="Preparando reinicio para actualizar.";
+            await Task.Run(()=>PortableUpdater.StartHelper(prepared));launched=true;
+        }
+        finally{externalOperation=false;content.IsEnabled=true;if(!launched)ApplyDeferredNavigation();}
+        if(launched)System.Windows.Application.Current.Shutdown();
     }
 }

@@ -78,7 +78,7 @@ internal sealed class GuardianHost : IDisposable
     {
         if(running||disposed)return;
         IDisposable? lease=null;
-        try{lease=OperationGate.TryEnter();}catch(Exception){return;}
+        try{lease=OperationCoordinator.TryBeginBackground();}catch(Exception){return;}
         if(lease is null)return;
         using var operation=lease;
         running=true;
@@ -102,7 +102,7 @@ internal sealed class GuardianHost : IDisposable
             }
             if(s.Paused){timer!.Interval=30000;diskProbe?.Dispose();diskProbe=null;ClearWatchers();fileEvents.Clear();nextWatch=DateTimeOffset.MinValue;Interlocked.Exchange(ref dirty,1);return;}
             var game=GamingSession.Detect().FirstOrDefault();
-            var busy=Busy();
+            var busy=game is not null||Busy();
             if(game!=lastGame)
             {
                 if(game is not null){if(s.Notifications&&!Recording())Notify("ConfigMiPC Gaming","Juego detectado: "+game.Name+". Abre ConfigMiPC para autorizar la sesión.");}
@@ -118,7 +118,7 @@ internal sealed class GuardianHost : IDisposable
                 Add("Vigilancia","Vigilancia de archivos suspendida durante juego o grabación; los cambios de ese intervalo pueden requerir revisión posterior.");
             }
             if(quiet&&diskProbe is not null){diskProbe.Dispose();diskProbe=null;}
-            if(!quiet && now>=nextUsage)
+            if(!quiet && !OperationCoordinator.UserWaiting() && now>=nextUsage)
             {
                 nextUsage=now.AddSeconds(30);
                 var key=GuardianUsage.Observe(state.Apps);
@@ -137,14 +137,14 @@ internal sealed class GuardianHost : IDisposable
             }
             else
             {
-                if( now>=nextDisk)
+                if(!YieldToUserOrGame() && now>=nextDisk)
                 {
                     nextDisk=now.AddMinutes(5);
                     MeasureDisks(s,now);
                     ReviewRoutes();
                     Maintenance(now);
                 }
-                if(!Busy() && now>=nextWatch)
+                if(!YieldToUserOrGame() && now>=nextWatch)
                 {
                     nextWatch=now.AddMinutes(5);
                     var roots=AuditService.WatchRoots(stop.Token);
@@ -155,7 +155,7 @@ internal sealed class GuardianHost : IDisposable
                         Add("Rutas","Ubicaciones personales vigiladas actualizadas.");
                     }
                 }
-                if(!Busy() && now>=nextEventReview)
+                if(!YieldToUserOrGame() && now>=nextEventReview)
                 {
                     nextEventReview=now.AddSeconds(30);
                     if(fileEvents.TakeOverflow()){Interlocked.Exchange(ref dirty,1);Add("Vigilancia","Cola de cambios llena; se realizará reconciliación limitada.");}
@@ -165,7 +165,7 @@ internal sealed class GuardianHost : IDisposable
                     var changes=await Task.Run(()=>fileEvents.Review(state.Roots,policy,s.MinimumFileMB,DateTimeOffset.UtcNow,stop.Token),stop.Token);
                     foreach(var item in changes) Recommend(item,policy,"Archivo nuevo o modificado detectado por evento");
                 }
-                if(!Busy() && now>=nextApps)
+                if(!YieldToUserOrGame() && now>=nextApps)
                 {
                     nextApps=now.AddMinutes(30);
                     var found=await Task.Run(()=>GuardianInventory.Read(stop.Token),stop.Token);
@@ -185,7 +185,7 @@ internal sealed class GuardianHost : IDisposable
                     var installed=found.Select(x=>x.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
                     state.Usage=state.Usage.Where(x=>installed.Contains(x.Key)).ToArray();
                 }
-                if(!Busy() && s.DailyUpdates && cpu is < 50 && memory is < 80 && disk is < 50 &&
+                if(!YieldToUserOrGame() && s.DailyUpdates && cpu is < 50 && memory is < 80 && disk is < 50 &&
                     (state.LastUpdateAttempt is null||state.LastUpdateAttempt.Value.LocalDateTime.Date<now.LocalDateTime.Date))
                 {
                     state.LastUpdateAttempt=now;
@@ -207,11 +207,11 @@ internal sealed class GuardianHost : IDisposable
                     GuardianStore.SaveState(state);
                 }
                 var intervalDue=state.LastAudit is null||state.LastAudit.Value.LocalDateTime.Date<now.LocalDateTime.Date;
-                if(!Busy() && now>=nextAudit && intervalDue && cpu is < 50 && memory is < 80 && disk is < 50)
+                if(!YieldToUserOrGame() && now>=nextAudit && intervalDue && cpu is < 50 && memory is < 80 && disk is < 50)
                 {
                     nextAudit=now.AddMinutes(5);
                     Interlocked.Exchange(ref dirty,0);
-                    var result=await Task.Run(()=>AuditService.Scan(stop.Token, null, 10),stop.Token);
+                    var result=await Task.Run(()=>AuditService.Scan(stop.Token, null, 10, YieldToUserOrGame),stop.Token);
                     Reconcile(result,s);
                 }
             }
@@ -354,6 +354,7 @@ internal sealed class GuardianHost : IDisposable
         foreach(var name in new[]{"obs64","obs32"}){var processes=Process.GetProcessesByName(name);try{if(processes.Length>0)return true;}finally{foreach(var p in processes)p.Dispose();}}
         return false;
     }
+    private static bool YieldToUserOrGame()=>OperationCoordinator.UserWaiting()||Busy();
     private static bool Busy()
     {
         foreach(var name in BusyNames)

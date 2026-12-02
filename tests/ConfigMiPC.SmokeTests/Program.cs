@@ -96,6 +96,24 @@ try
         Assert(OperationGate.TryEnter(gateFolder) is null,"Operación simultánea rechazada");
     }
     using(var lease=OperationGate.TryEnter(gateFolder)){Assert(lease is not null,"Bloqueo liberado al terminar");}
+    var priorityFolder=Path.Combine(folder,"priority");
+    using(var background=OperationCoordinator.TryBeginBackground(priorityFolder))
+    {
+        Assert(background is not null,"Guardian obtiene turno libre");
+        using(var request=OperationCoordinator.TryBeginUser(priorityFolder))
+        {
+            Assert(request is not null&&OperationCoordinator.UserWaiting(priorityFolder),"Reserva de prioridad del usuario");
+            Assert(OperationCoordinator.TryBeginBackground(priorityFolder) is null,"No inicia otra revisión de fondo");
+            Assert(OperationGate.TryEnter(priorityFolder) is null,"No interrumpe operación existente");
+        }
+    }
+    using(var request=OperationCoordinator.TryBeginUser(priorityFolder))
+    using(var user=OperationCoordinator.AcquireUser(CancellationToken.None,TimeSpan.FromSeconds(1),priorityFolder).GetAwaiter().GetResult())
+    {
+        Assert(request is not null&&user is not null,"Usuario obtiene turno reservado");
+        Assert(OperationCoordinator.TryBeginBackground(priorityFolder) is null,"Guardian respeta turno de usuario");
+    }
+    using(var resumed=OperationCoordinator.TryBeginBackground(priorityFolder)){Assert(resumed is not null,"Guardian reanuda tras liberar turno");}
     var legacy=Path.Combine(folder,"legacy.json");
     File.WriteAllText(legacy,"{\"Level\":3}");
     var dbpath=Path.Combine(folder,"isolated.db");

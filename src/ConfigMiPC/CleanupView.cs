@@ -15,14 +15,14 @@ public sealed partial class MainWindow
         AddAsyncButton("Analizar temporales sin eliminarlos",async()=>await RunDiagnostic("Analizando temporales...",async token=>{
             var scan=await Task.Run(()=>CleanupService.Scan(token),token);token.ThrowIfCancellationRequested();
             grid.ItemsSource=scan.Files;report.Text=$"{scan.Files.Length} candidatos · {scan.Files.Sum(x=>x.Bytes)/1048576d:N2} MB lógicos · {scan.Skipped} omitidos"+(scan.Partial?" · parcial":"");
-        }));
+        },deferDuringGaming:true));
         AddAsyncButton("Retirar temporal seleccionado",async()=>{
             if(grid.SelectedItem is not ReviewFile item){status.Text="Selecciona un temporal.";return;}
             if(System.Windows.MessageBox.Show(this,$"¿Eliminar definitivamente {item.Path} ({item.SizeMB:N2} MB)? Puede afectar a una aplicación si aún lo necesita. No se enviará a la papelera.","Confirmar retiro",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             await RunDiagnostic("Validando temporal...",async token=>{
                 var result=await Task.Run(()=>CleanupService.RemoveTemp(item,token),token);
                 grid.ItemsSource=Array.Empty<ReviewFile>();report.Text=result.State+". Realiza un nuevo análisis.";
-            });
+            },deferDuringGaming:true);
         });
         AddButton("Cancelar análisis u operación",()=>diagnostic?.Cancel());
         AddText("Últimas operaciones de limpieza",18,true);
@@ -43,7 +43,7 @@ public sealed partial class MainWindow
             var scan=await Task.Run(()=>DuplicateService.Scan(token,progress),token);token.ThrowIfCancellationRequested();
             grid.ItemsSource=scan.Items;
             report.Text=$"{scan.Items.Select(x=>x.Group).Distinct().Count()} grupos · {scan.Items.Length} archivos · {scan.CandidateBytes/1048576d:N2} MB lógicos potenciales · {scan.Examined} entradas · {scan.Skipped} omitidos"+(scan.Partial?" · resultado parcial":"");
-        }));
+        },deferDuringGaming:true));
         AddButton("Marcar archivo seleccionado para conservar",()=>{
             if(grid.SelectedItem is not DuplicateItem item){status.Text="Selecciona una copia.";return;}
             keep=item;keepText.Text="Conservar: "+item.Path;
@@ -55,7 +55,7 @@ public sealed partial class MainWindow
             await RunDiagnostic("Revalidando ambas copias...",async token=>{
                 var result=await Task.Run(()=>DuplicateService.RemoveDuplicate(item,chosen,token),token);
                 keep=null;keepText.Text="Copia a conservar: ninguna.";grid.ItemsSource=Array.Empty<DuplicateItem>();report.Text=result.State+". Ejecuta nuevamente la búsqueda.";
-            });
+            },deferDuringGaming:true);
         });
         AddButton("Cancelar",()=>diagnostic?.Cancel());
         AddText("Límites: 25.000 entradas, 90 segundos de enumeración, 8 GB de contenido y 120 segundos de comprobación aproximados; hasta 1.000 resultados. No hay limpieza autónoma.");

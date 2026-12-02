@@ -113,7 +113,7 @@ public sealed partial class MainWindow
                 void Checkpoint()=>LocalDatabase.Default.Write(upgrade?"upgrade-remaining":"install-remaining",remaining.ToArray());
                 void Finished(PackageItem r){remaining.Remove(Key(r.Entry));Save();Checkpoint();}
                 Checkpoint();
-                if(upgrade&&await UpdateActivityGate.Reason(token) is string initialReason)throw new IOException("Actualizaciones aplazadas: "+initialReason+" Selección conservada.");
+                if(await UpdateActivityGate.Reason(token) is string initialReason)throw new IOException("Cola aplazada: "+initialReason+" Selección conservada.");
                 bool storeReady=true;
                 if(!upgrade&&chosen.Any(r=>r.Entry.Source=="msstore"))
                 {
@@ -135,6 +135,7 @@ public sealed partial class MainWindow
                 foreach(var r in chosen)
                 {
                     token.ThrowIfCancellationRequested();var e=r.Entry;
+                    if(GamingSession.KnownGameOrRecordingRunning()){Set(r,upgrade?"upgrade":"unknown","Aplazado por juego conocido u OBS.");Save();break;}
                     ReportProgress(done,chosen.Length,"Comprobando "+e.Name);
                     Set(r,"unknown","Comprobando instalación existente...");
                     try
@@ -153,7 +154,7 @@ public sealed partial class MainWindow
                             var actual=await PackageCenter.StoreVolume(token);
                             if(!string.Equals(Path.GetPathRoot(actual),Path.GetPathRoot(Environment.SystemDirectory),StringComparison.OrdinalIgnoreCase))throw new IOException("Cambió el volumen Store.");
                         }
-                        if(upgrade&&await UpdateActivityGate.Reason(token) is string reason){Set(r,"upgrade","Aplazado: "+reason);Save();break;}
+                        if(await UpdateActivityGate.Reason(token) is string reason){Set(r,upgrade?"upgrade":"unknown","Aplazado: "+reason);Save();break;}
                         Set(r,"unknown",upgrade?"Actualizando...":"Descargando / instalando; atiende permisos si aparecen");
                         ReportProgress(done,chosen.Length,(upgrade?"Actualizando ":"Instalando ")+e.Name);
                         var result=await PackageCenter.Execute(e,upgrade,!upgrade&&e.Source=="winget"?ProgramService.ProposedFolder(e.Id!):null,useSilent);

@@ -8,6 +8,9 @@ public sealed partial class MainWindow : Window
 {
     private string? renderError;
     private bool externalOperation;
+    private int renderedIndex=-1, requestedIndex=-1;
+    private bool restoringSelection,refreshDeferred;
+    private bool OperationActive=>diagnostic is not null||externalOperation;
     private readonly StackPanel content = new() { Margin = new Thickness(28) };
     private readonly ListBox menu = new() { BorderThickness = new Thickness(0), Padding = new Thickness(8), DisplayMemberPath = "Label" };
     private readonly TextBox status = new() { IsReadOnly=true, Background=Brushes.Transparent, BorderThickness=new Thickness(0), Margin = new Thickness(12, 8, 12, 8), TextWrapping = TextWrapping.Wrap };
@@ -60,15 +63,22 @@ public sealed partial class MainWindow : Window
     private void AddAsyncButton(string label,Func<Task> action)
     {
         var button=new Button{Content=label,HorizontalAlignment=HorizontalAlignment.Left,Padding=new Thickness(14,8,14,8),Margin=new Thickness(0,8,0,12)};
-        button.Click+=async(_,_)=>{button.IsEnabled=false;try{await action();}catch(Exception ex){status.Text="No completado: "+ex.Message;}finally{button.IsEnabled=true;}};
+        button.Click+=async(_,_)=>{if(OperationActive){status.Text="Ya hay una operación activa; revisa la barra inferior.";return;}button.IsEnabled=false;try{await action();}catch(Exception ex){status.Text="No completado: "+ex.Message;}finally{button.IsEnabled=true;}};
         content.Children.Add(button);
     }
-    private void AddMutationButton(string label,Action action)=>AddButton(label,()=>{using var lease=OperationGate.Enter();action();});
+    private void AddMutationButton(string label,Action action)=>AddAsyncButton(label,()=>RunDiagnostic(label,token=>{token.ThrowIfCancellationRequested();action();return Task.CompletedTask;}));
     internal void VerifyNavigation(){for(int i=0;i<ModuleCatalog.All.Count;i++){menu.SelectedIndex=i;Render();if(renderError is not null)throw new InvalidOperationException($"Módulo {i+1}: {renderError}");}}
     private void Render()
     {
+        if(restoringSelection)return;
+        if(OperationActive&&renderedIndex>=0)
+        {
+            if(menu.SelectedIndex!=renderedIndex){requestedIndex=menu.SelectedIndex;restoringSelection=true;try{menu.SelectedIndex=renderedIndex;}finally{restoringSelection=false;}status.Text="Cambio de pantalla pendiente; la operación actual continúa. Puedes cancelarla desde la barra inferior.";}
+            else refreshDeferred=true;
+            return;
+        }
         if (menu.SelectedItem is not ModuleDefinition module) return;
-        CancelDiagnostic();
+        renderedIndex=menu.SelectedIndex;
         renderError=null;
         content.Children.Clear();
         AddText(module.Title, 29, true); AddText(module.Scope);
@@ -104,6 +114,14 @@ public sealed partial class MainWindow : Window
             }
         }
         catch (Exception ex) { renderError=ex.Message; AddText("No se pudo leer el estado: " + ex.Message); }
+    }
+    private void ApplyDeferredNavigation()
+    {
+        if(OperationActive)return;
+        var next=requestedIndex;requestedIndex=-1;
+        bool refresh=refreshDeferred;refreshDeferred=false;
+        if(next>=0&&next!=menu.SelectedIndex)menu.SelectedIndex=next;
+        else if(refresh)Render();
     }
     private void Dashboard()=>OverviewDashboard();
     private void Storage()

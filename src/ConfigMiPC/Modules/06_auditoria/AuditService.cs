@@ -76,9 +76,11 @@ internal static class AuditService
         }
         return roots.OrderBy(x => x.Length).Where(r => !roots.Any(other => other.Length < r.Length && r.StartsWith(other + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))).ToArray();
     }
-    internal static AuditResult Scan(CancellationToken token, IProgress<string>? progress = null, int maxSeconds = 90)
+    internal static AuditResult Scan(CancellationToken token, IProgress<string>? progress = null, int maxSeconds = 90, Func<bool>? shouldYield=null)
     {
         var watch = Stopwatch.StartNew();
+        long nextCheck=0;
+        void CheckActivity(){if(shouldYield is not null&&watch.ElapsedMilliseconds>=nextCheck){nextCheck=watch.ElapsedMilliseconds+500;if(shouldYield())throw new OperationCanceledException("Revisión aplazada por actividad prioritaria.");}}
         var profile = Path.GetFullPath(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         var notices = new List<string>();
         void Note(string s) { if (notices.Count < 100) notices.Add(s); }
@@ -89,14 +91,14 @@ internal static class AuditService
         int entries = 0, files = 0, skipped = 0; long bytes = 0; bool limited = false;
         while (pending.Count > 0 && !limited)
         {
-            token.ThrowIfCancellationRequested();
+            token.ThrowIfCancellationRequested();CheckActivity();
             var folder = pending.Pop();
             if (!AllowedPath(folder,profile)) { skipped++; Note("Carpeta omitida: "+folder); continue; }
             try
             {
                 foreach (var path in Directory.EnumerateFileSystemEntries(folder))
                 {
-                    token.ThrowIfCancellationRequested();
+                    token.ThrowIfCancellationRequested();CheckActivity();
                     if (entries >= MaxEntries || watch.Elapsed > TimeSpan.FromSeconds(Math.Clamp(maxSeconds,1,90))) { limited = true; break; }
                     entries++;
                     if (entries % 1000 == 0) progress?.Report($"Analizados {entries:N0} elementos; {files:N0} archivos medidos.");
