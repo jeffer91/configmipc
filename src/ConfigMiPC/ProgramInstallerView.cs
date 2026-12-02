@@ -223,7 +223,7 @@ public sealed partial class MainWindow
         void WizardAsync(string label,Func<Task> action)
         {
             var b=new Button{Content=label,Margin=new Thickness(0,4,0,4),HorizontalAlignment=HorizontalAlignment.Left};
-            b.Click+=async(_,_)=>{if(diagnostic is not null)return;wizardButtons.IsEnabled=false;wizardSwitch.IsEnabled=false;try{await action();}catch(Exception ex){status.Text=ex.Message;}finally{wizardButtons.IsEnabled=true;wizardSwitch.IsEnabled=true;}};
+            b.Click+=async(_,_)=>{if(diagnostic is not null)return;wizardButtons.IsEnabled=false;wizardSwitch.IsEnabled=false;list.IsEnabled=false;try{await action();}catch(Exception ex){status.Text=ex.Message;}finally{wizardButtons.IsEnabled=true;wizardSwitch.IsEnabled=true;list.IsEnabled=true;}};
             wizardButtons.Children.Add(b);
         }
         AddText("Marca los programas que quieres instalar. Los accesos web y manuales se abren desde su sitio oficial. Ningún programa se instala sin confirmación.");
@@ -236,18 +236,18 @@ public sealed partial class MainWindow
                     var presence=PackageCenter.Detect(await PackageCenter.Exact(r.Entry,token),r.Entry);
                     Set(r,presence==ProgramService.Presence.Installed?"installed":presence==ProgramService.Presence.Missing?"missing":"unknown",
                         presence==ProgramService.Presence.Installed?"Instalado":presence==ProgramService.Presence.Missing?"No localizado":"Sin confirmación");
-                    if(presence==ProgramService.Presence.Installed)r.Pick.IsChecked=false;
+                    // Keep desired selections, including installed packages: the queue skips them.
                 }
                 Save();
             });
         });
         WizardAsync("Instalar seleccionados y continuar",async()=>{
-            if(!Group().Any(r=>r.Pick.IsChecked==true&&r.Entry.Id is not null)){status.Text="No hay programas seleccionados. Usa Omitir grupo para continuar.";return;}
+            if(!Group().Any(r=>r.Pick.IsChecked==true&&r.Entry.Id is not null)){status.Text="No hay programas seleccionados. Usa Continuar sin instalar para avanzar.";return;}
             if(await RunQueue(false,false,Group()))Advance();
         });
-        WizardAsync("Omitir grupo / continuar sin instalar",()=>{
-            if(System.Windows.MessageBox.Show(this,"¿Continuar sin instalar los programas de este grupo?","Confirmar",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes)
-            {foreach(var r in Group())r.Pick.IsChecked=false;Advance();}
+        WizardAsync("Continuar sin instalar (guardar selección)",()=>{
+            if(System.Windows.MessageBox.Show(this,"¿Continuar sin instalar y guardar la selección actual de este grupo?","Confirmar",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes)
+            {Advance();}
             return Task.CompletedTask;
         });
         AddButton("Volver al grupo anterior",()=>{if(diagnostic is null&&!advancedMode&&page>0){page--;ShowPage();}});

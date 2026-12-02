@@ -64,6 +64,10 @@ Assert(DownloadService.Routes.Length==6&&DownloadService.Routes.Select(r=>r.Id).
 Reject(()=>DownloadService.Route("AppData"),"No admite redirigir AppData");
 Assert(DownloadService.Routes.All(r=>SetupService.Folders.Contains(r.DestinationName)),"Destinos de carpetas incluidos en estructura");
 Assert(SetupService.Folders.Distinct().Count()==SetupService.Folders.Length,"Carpetas iniciales sin duplicados");
+Assert(GamingPreferences.Canonical("FC26Trial")=="FC26"&&GamingPreferences.Canonical("PokeMMO")=="PokeMMO","Perfiles Gaming independientes y Trial compatible");
+Reject(()=>GamingPreferences.Canonical("otro"),"Juego desconocido rechazado");
+Assert(GamingReview.Recommend(90,90,85).Length==4,"Recomendaciones por CPU, RAM y disco");
+Assert(GamingReview.Recommend(null,30,20).Any(x=>x.Contains("incompleta")),"Medición desconocida no se interpreta como libre");
 var folder=Path.Combine(Path.GetTempPath(),"ConfigMiPC-Smoke-"+Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(folder);
 try
@@ -83,6 +87,10 @@ try
     db.Write("rules",new RuleSettings(2,[],[]));
     Assert(new LocalDatabase(dbpath).Read<RuleSettings>("rules",legacy)?.Level==2,"Persistencia SQLite tras reabrir");
     Assert(File.Exists(legacy),"Registro anterior conservado");
+    db.Write<GamingChange?>("gaming-change",null);
+    Assert(db.Read<GamingChange>("gaming-change") is null,"Restauración Gaming: nulo persistido legible");
+    db.WriteBatch(new Dictionary<string,string>{{"wizard-selected","[\"winget:Git.Git\"]"},{"gaming-preferences","[]"}});
+    Assert(db.Read<string[]>("wizard-selected")!.Length==1&&db.Read<GamingPreference[]>("gaming-preferences")!.Length==0,"Importación conjunta de preferencias");
     db.Append(DateTimeOffset.UtcNow,new HistoryItem(DateTimeOffset.Now,"Prueba","Evento","OK"));
     Assert(new LocalDatabase(dbpath).Events<HistoryItem>().Single().State=="OK","Historial SQLite persistente");
     var source=Path.Combine(folder,"source.txt");var copy=Path.Combine(folder,"copy.txt");

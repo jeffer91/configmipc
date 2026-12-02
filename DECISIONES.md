@@ -109,3 +109,6 @@ Catálogo en orden original y extras guardados, grupos de cinco, comprobación e
 
 ### Bloque 3 — recuperación de preferencias y actualización
 Exportación JSON versionada a unidad secundaria verificada, importación explícita y transaccional de preferencias (Guardian desactivado, reglas con rutas actuales verificadas, perfiles, valoraciones y selección del asistente). No restaura estado de ejecución, programas instalados, rutas Windows ni identidad del disco automáticamente; seleccionar unidad y reactivar Guardian por separado. Consulta de GitHub cada seis horas, aplazamiento de instalación por actividad y notas de publicación en confirmación; conserva actualizador previo con hash y rollback limitado. Corrige lectura de nulos persistidos. CI anterior aprobado. Solo main.
+
+### Bloque 3 — integración
+Auditoría de 18 decisiones en AUDITORIA-INTEGRACION.md, validación y README actualizados, pruebas aisladas añadidas. Correcciones: conservar plan original en cambios sucesivos, impedir conflicto de perfil con Gaming pendiente, impedir otra autorización cuando quedan ajustes de otra sesión, bloquear actualización si hay restauración Gaming pendiente y preservar selección de programas instalados. No equivale a versión estable; CI y pruebas físicas pendientes. Solo main.

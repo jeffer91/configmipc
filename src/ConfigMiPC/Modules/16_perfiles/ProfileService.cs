@@ -52,6 +52,7 @@ internal static class ProfileService
         if(!await Gate.WaitAsync(0,t))throw new IOException("Ya hay un cambio de perfil.");
         try
         {
+            if(GamingTuning.Pending() is not null)throw new IOException("Restaura primero los ajustes Gaming pendientes.");
             var old=Load();
             if(string.IsNullOrWhiteSpace(plan)){Save(old with{Name=name});return;}
             if(!Guid.TryParseExact(plan.Trim(),"D",out var guid))throw new IOException("GUID inválido.");
@@ -59,7 +60,8 @@ internal static class ProfileService
             if(current==id){Save(old with{Name=name});return;}
             await ValidatePlan(id,t);
             // Preserve a recovery record if powercfg changes the plan but verification fails.
-            var pending=new UsageProfile(old.Name,current,id);
+            if(old.BeforePlan is not null&&old.AppliedPlan!=current)throw new IOException("El plan cambió externamente; revisa la restauración pendiente antes de cambiarlo.");
+            var pending=new UsageProfile(old.Name,old.BeforePlan??current,id);
             Save(pending);
             try{await SetExisting(id,t);Save(pending with{Name=name});}
             catch
@@ -74,6 +76,7 @@ internal static class ProfileService
     {
         if(!await Gate.WaitAsync(0,t))throw new IOException("Ya hay un cambio de perfil.");
         try{
+            if(GamingTuning.Pending() is not null)throw new IOException("Restaura primero los ajustes Gaming pendientes.");
             var p=Load();if(p.BeforePlan is null||p.AppliedPlan is null)throw new IOException("No hay cambio de energía registrado.");
             if(await Active(t)!=p.AppliedPlan)throw new IOException("El plan cambió desde ConfigMiPC; no se sobrescribe.");
             await SetExisting(p.BeforePlan,t);Save(new UsageProfile(p.Name));

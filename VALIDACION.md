@@ -1,4 +1,4 @@
-# Validación de ConfigMiPC 1.0 RC1
+# Validación de ConfigMiPC — candidato de integración
 
 La compilación automatizada y las pruebas de humo son condiciones necesarias, no suficientes para declarar una versión estable. Las pruebas no alteran las preferencias reales ni archivos personales; la prueba de retiro utiliza un archivo creado en una carpeta temporal exclusiva.
 
@@ -21,7 +21,15 @@ La compilación automatizada y las pruebas de humo son condiciones necesarias, n
 | Actualización | Release oficial, hash inválido y falta de firma; no ejecutar automáticamente |
 
 ## Pendientes respecto a la especificación
-SQLite y migración de estado, vigilancia completa fuera de carpetas personales, reconciliación de todos los archivos (muestra limitada), tareas semanales/mensuales completas, planificador de tareas en lugar de HKCU Run, automatización de traslados segura, adaptadores nativos para todas las aplicaciones, cachés de terceros, redirección de todas las carpetas personales, actualización/desinstalación completa de paquetes, respaldo masivo y restauración integral, actualizador firmado y pruebas en el equipo físico. No marcar como terminadas por tener una pantalla o una guía.
+SQLite y planificador ya incorporados; falta verificar recuperación real del proceso, consumo físico, cobertura de vigilancia, residuos no vacíos, impacto de inicio, detección de todos los juegos, automatización adaptativa, requisitos de hardware, cachés de terceros y recuperación integral. Ver auditoría de integración. No marcar como terminadas por tener una pantalla o una guía.
 
 ## Publicación
-El workflow en main genera artefacto candidato y SHA-256 únicamente si compila y pasan pruebas aisladas. No publica Release estable automáticamente. Tras validar las pruebas manuales, revisar pendientes y corregir incidencias, publicar una versión estable con hash y, si es viable, firma digital.
+El workflow en main genera artefacto candidato y SHA-256 únicamente si compila y pasan pruebas aisladas. Publica una prerelease del commit exacto de main si sigue siendo la punta y pasa el workflow; no publica Release estable automáticamente. Tras validar las pruebas manuales, revisar pendientes y corregir incidencias, publicar una versión estable con hash y, si es viable, firma digital.
+
+## Prueba de aceptación específica del equipo
+- Guardian durante 30 minutos en reposo y sesión Gaming; anotar CPU promedio, picos, RAM, disco, inicio automático y recuperación de fallo. Metas orientativas 0,5 % CPU promedio normal, 0,2 % gaming y 50 MB RAM; no medidas.
+- FC26 y PokeMMO: identidad real, autorización, cierre normal con documentos abiertos, comparación de rendimiento en escenas equivalentes y restauración después de terminar el juego o reiniciar Guardian. No asumir mejora de FPS.
+- Asistente: cinco elementos, rechazo, web/manual, instalación existente, fallo, pausa, reentrada y selección persistida. No instalar paquetes sin autorización.
+- Respaldo: exportar en D, importar en perfil de prueba, comprobar reglas con rutas existentes y reconfiguración de rutas, unidad y Guardian. Probar sin formatear discos reales.
+- Actualizador: versión portable y administrada por Git, aplazamiento por actividad, hash, recuperación por fallo inmediato, notas y ausencia de firma.
+- UI: resolución 850x500 y 1140x760, escalado 100/125/150 %, teclado, copia y navegación; comprobación visual aún pendiente.

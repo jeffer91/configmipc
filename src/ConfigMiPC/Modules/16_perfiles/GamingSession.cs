@@ -18,6 +18,7 @@ internal static class GamingSession
     internal static GamingAuthorization? Current()=>LocalDatabase.Default.Read<GamingAuthorization>("gaming-authorization");
     internal static void Authorize(GameIdentity game)
     {
+        if(GamingTuning.Pending() is { } pending&&pending.Game!=game)throw new InvalidOperationException("Restaura los ajustes de la sesión anterior antes de autorizar otro juego.");
         if(!Detect().Contains(game))throw new InvalidOperationException("El juego ya no está activo.");
         LocalDatabase.Default.Write("gaming-authorization",new GamingAuthorization(game,DateTimeOffset.Now));
         LocalHistory.Add("Gaming",game.Name,"Sesión autorizada; solo pausa de análisis");

@@ -36,6 +36,7 @@ public sealed partial class MainWindow
     {
         if(diagnostic is not null||externalOperation){status.Text="Termina la operación actual antes de actualizar.";return;}
         if(await UpdateActivityGate.Reason(CancellationToken.None) is string reason){status.Text="Actualización aplazada: "+reason;return;}
+        if(GamingTuning.Pending() is not null){status.Text="Restaura los ajustes Gaming antes de actualizar.";menu.SelectedIndex=4;return;}
         if(GuardianStore.Settings().Enabled){status.Text="Desactiva Guardian antes de actualizar.";menu.SelectedIndex=4;return;}
         if(System.Windows.MessageBox.Show(this,"¿Descargar y actualizar ConfigMiPC?\n"+release.Notes+"\nSe verificará la integridad, se conservará el ejecutable anterior y se cerrará la aplicación para reiniciarla. No se modifican tus datos.","Actualización disponible",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
         PreparedUpdate? prepared=null;
