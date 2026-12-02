@@ -132,7 +132,7 @@ public sealed partial class MainWindow
         AddAsyncButton("Evaluar carga y recomendar ajustes",async()=>await RunDiagnostic("Midiendo carga Gaming durante un segundo...",async token=>{
             gamingReviewOutput.Text=await GamingReview.Capture(token);
         }));
-        AddText("Captura manual ligera. No aplica ajustes ni mide FPS. Compara la misma escena antes y después.");
+        AddText("Captura manual ligera. No aplica ajustes ni mide FPS. Compara la misma escena antes y después. Se distingue presión persistente de una muestra aislada.");
         AddText("Aplicaciones secundarias candidatas",19,true);
         AddText("Guarda tu trabajo antes de cerrar. La memoria mostrada corresponde al proceso visible, no a toda la aplicación.");
         var secondaryGrid=MakeGrid(GamingApplications.Read(),[("Aplicación","Name"),("Proceso","Id"),("RAM residente MB","MemoryMB")]);
@@ -164,7 +164,8 @@ public sealed partial class MainWindow
         content.Children.Add(MakeGrid(PerformanceReview.History(),[("Fecha","Date"),("CPU %","Cpu"),("RAM %","Memory"),("Disco C/D %","Disk")]));
         AddText("Inicio automático del usuario",19,true);
         AddText("Entradas Run de tu cuenta. Impacto no medido; revisa su función antes de deshabilitar. No se detienen procesos activos.");
-        var startupRows=StartupReview.Read().Select(e=>new {Entry=e,e.Name,e.Command,Advice=OptimizationFeedback.Advice("Inicio",e.Name)}).ToArray();
+        var feedback=OptimizationFeedback.Read();
+        var startupRows=StartupReview.Read().Select(e=>new {Entry=e,e.Name,e.Command,Advice=OptimizationFeedback.Advice("Inicio",e.Name,feedback)}).ToArray();
         var startupGrid=MakeGrid(startupRows,[("Programa","Name"),("Comando","Command"),("Valoración previa","Advice")]);
         content.Children.Add(startupGrid);
         AddMutationButton("Deshabilitar inicio seleccionado",()=>{
@@ -182,7 +183,7 @@ public sealed partial class MainWindow
             startupResults.Children.Add(MakeGrid(rows,[("Fecha UTC","Date"),("Evento","Event"),("Componente","Name"),("Tiempo (ms)","Milliseconds"),("Degradación (ms)","Degradation")]));
         }));
         content.Children.Add(startupResults);
-        var backupRows=StartupReview.History().Select(b=>new {Backup=b,b.Entry.Name,b.Date,b.State,Advice=OptimizationFeedback.Advice("Inicio",b.Entry.Name)}).ToArray();
+        var backupRows=StartupReview.History().Select(b=>new {Backup=b,b.Entry.Name,b.Date,b.State,Advice=OptimizationFeedback.Advice("Inicio",b.Entry.Name,feedback)}).ToArray();
         var backupGrid=MakeGrid(backupRows,[("Programa","Name"),("Fecha","Date"),("Estado","State"),("Aprendizaje","Advice")]);
         content.Children.Add(backupGrid);
         void RateStartup(string verdict)
@@ -220,12 +221,14 @@ public sealed partial class MainWindow
             if(row is null){status.Text="Selecciona un programa.";return;}
             UsagePreferences.Set(row.Key,false);Render();
         });
-        AddMutationButton("Revisar desinstalación oficial",()=>{
+        AddAsyncButton("Revisar desinstalación oficial",async()=>{
             var row=usageRows.FirstOrDefault(x=>ReferenceEquals(x,usageGrid.SelectedItem));
             if(row is null){status.Text="Selecciona un programa.";return;}
             var app=(state.Apps??[]).Single(a=>a.Key==row.Key);
-            if(System.Windows.MessageBox.Show(this,$"¿Abrir las aplicaciones instaladas de Windows para revisar {app.Name}? Debes seleccionar y confirmar su desinstalación allí. Puede ser irreversible.","Desinstalación oficial",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-            UninstallReview.Begin(app);Render();
+            if(System.Windows.MessageBox.Show(this,$"¿Registrar los componentes observables de {app.Name} y abrir las aplicaciones instaladas de Windows? Debes seleccionar y confirmar su desinstalación allí. Puede ser irreversible.","Desinstalación oficial",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            await RunDiagnostic("Registrando componentes previos a desinstalación...",async token=>{
+                await Task.Run(()=>UninstallReview.Begin(app,token),token);Render();status.Text="Captura previa registrada; confirma la desinstalación en Windows.";
+            },deferDuringGaming:true);
         });
         AddText("Seguimiento de desinstalaciones",19,true);
         var uninstallRows=UninstallReview.History().Select(r=>new {Record=r,Name=r.App.Name,r.Date,r.State}).ToArray();
@@ -241,11 +244,7 @@ public sealed partial class MainWindow
             var row=uninstallRows.FirstOrDefault(x=>ReferenceEquals(x,uninstallGrid.SelectedItem));
             if(row is null){status.Text="Selecciona un registro.";return;}
             await RunDiagnostic("Revisando posibles residuos sin modificar Windows...",async token=>{
-                var candidates=await Task.Run(()=>{
-                    if(GuardianInventory.Read(token).Any(a=>a.Key==row.Record.App.Key||string.Equals(a.Name,row.Record.App.Name,StringComparison.OrdinalIgnoreCase)))
-                        throw new InvalidOperationException("El programa todavía figura en el inventario.");
-                    return ResidueReview.Scan(row.Record.App,token);
-                },token);
+                var candidates=await Task.Run(()=>ResidueEvidence.Review(row.Record,token),token);
                 residueResults.Children.Clear();OverviewText(residueResults,ResidueReport.Describe(candidates));
                 var residueGrid=MakeGrid(candidates,[("Tipo","Kind"),("Ubicación","Location"),("Evidencia","Evidence"),("Bytes lógicos (si medidos)","Bytes")]);
                 residueResults.Children.Add(residueGrid);
@@ -257,7 +256,7 @@ public sealed partial class MainWindow
                     psi.ArgumentList.Add(candidate.Location);
                     using var process=System.Diagnostics.Process.Start(psi);
                 }catch(Exception ex){status.Text=ex.Message;}};residueResults.Children.Add(openResidual);
-            });
+            },deferDuringGaming:true);
         });
         content.Children.Add(residueResults);
         AddAsyncButton("Retirar carpeta de instalación vacía",async ()=>{

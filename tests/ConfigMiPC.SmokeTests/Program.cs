@@ -114,6 +114,19 @@ try
         Assert(OperationCoordinator.TryBeginBackground(priorityFolder) is null,"Guardian respeta turno de usuario");
     }
     using(var resumed=OperationCoordinator.TryBeginBackground(priorityFolder)){Assert(resumed is not null,"Guardian reanuda tras liberar turno");}
+    var journalDb=new LocalDatabase(Path.Combine(folder,"journal.db"));
+    var first=OperationJournal.Begin("Primera",journalDb);
+    OperationJournal.Set(first.Id,"En ejecución","Prueba",journalDb);
+    var second=OperationJournal.Begin("Segunda",journalDb);
+    Assert(OperationJournal.Read(journalDb).Single(x=>x.Id==first.Id).State=="Revisión necesaria","Solicitud interrumpida no se reejecuta");
+    OperationJournal.Set(second.Id,"Finalizada; revisar resultado","Prueba",journalDb);
+    Assert(OperationJournal.Read(journalDb).First().State=="Finalizada; revisar resultado","Resultado persistido");
+    var residue=new ResidueCandidate("Carpeta",@"C:\\Apps\\Example","candidato",100);
+    Assert(ResidueEvidence.Compare([residue],[residue],[new("other","Otro","1",@"C:\\Apps")]).Single().Evidence.StartsWith("Posible ubicación compartida"),"Dependencia compartida prevalece sobre evidencia anterior");
+    Assert(ResidueEvidence.Compare([residue],null,[]).Single().Evidence.StartsWith("Sin inventario previo"),"Sin evidencia no inferir propiedad");
+    var gameIdentity=new GameIdentity("FC26",123,456);
+    var reading=new GamingReading(gameIdentity,DateTimeOffset.Now,90,90,20,"Prueba",[]);
+    Assert(GamingReview.PersistentPressure([reading,reading with{Date=reading.Date.AddSeconds(-10)},reading with{Date=reading.Date.AddSeconds(-20)}],reading).StartsWith("Presión repetida"),"Gaming distingue presión repetida");
     var legacy=Path.Combine(folder,"legacy.json");
     File.WriteAllText(legacy,"{\"Level\":3}");
     var dbpath=Path.Combine(folder,"isolated.db");

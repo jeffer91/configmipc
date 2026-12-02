@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -15,23 +16,31 @@ public sealed partial class MainWindow
         using var source=new CancellationTokenSource();
         diagnostic=source;content.IsEnabled=false;status.Text=label;StartProgress("Esperando turno · "+label);
         IDisposable? reservation=null,lease=null;
+        OperationRecord? record=null;string outcome="Revisión necesaria";
         try
         {
             reservation=OperationCoordinator.TryBeginUser();
             if(reservation is null)throw new IOException("Otra solicitud del usuario está activa.");
+            record=OperationJournal.Begin(label);
             lease=await OperationCoordinator.AcquireUser(source.Token,TimeSpan.FromSeconds(45));
             source.Token.ThrowIfCancellationRequested();
-            if(deferDuringGaming&&GamingSession.KnownGameOrRecordingRunning()){status.Text="Aplazado mientras hay un juego conocido u OBS activo.";return;}
+            if(deferDuringGaming&&GamingSession.KnownGameOrRecordingRunning()){status.Text="Aplazado mientras hay un juego conocido u OBS activo.";outcome="Aplazada";return;}
+            OperationJournal.Set(record.Id,"En ejecución","Turno adquirido; resultado aún no confirmado.");
             ReportProgress(0,0,label);
             await operation(source.Token);
+            outcome=source.IsCancellationRequested?"Cancelación solicitada":"Finalizada; revisar resultado";
             if(source.IsCancellationRequested)status.Text="Cancelación solicitada. Revisa los resultados y los registros antes de reintentar.";
             else if(status.Text==label)status.Text="Operación finalizada. Revisa el resultado.";
         }
-        catch(OperationCanceledException){status.Text="Operación cancelada; comprueba si quedaron cambios o resultados parciales.";}
-        catch(Exception ex){status.Text="Operación no completada: "+ex.Message;}
+        catch(OperationCanceledException){outcome="Interrumpida";status.Text="Operación cancelada; comprueba si quedaron cambios o resultados parciales.";}
+        catch(TimeoutException ex){outcome="Aplazada";status.Text=ex.Message;}
+        catch(Exception ex){outcome="Revisión necesaria";status.Text="Operación no completada: "+ex.Message;}
         finally
         {
-            lease?.Dispose();reservation?.Dispose();diagnostic=null;content.IsEnabled=true;FinishProgress();
+            try{if(record is not null)OperationJournal.Set(record.Id,outcome,status.Text);}
+            catch(Exception ex){status.Text+=" · Registro no confirmado: "+ex.Message;}
+            finally{lease?.Dispose();reservation?.Dispose();}
+            diagnostic=null;content.IsEnabled=true;FinishProgress();
             Dispatcher.BeginInvoke(new Action(ApplyDeferredNavigation),System.Windows.Threading.DispatcherPriority.Background);
         }
     }

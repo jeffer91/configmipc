@@ -39,6 +39,7 @@ internal static class LocalHistory
     internal static HistoryItem[] Read()
     {
         var items=new List<HistoryItem>(LocalDatabase.Default.Events<HistoryItem>());
+        items.AddRange(OperationJournal.Read().Select(x=>new HistoryItem(x.Updated,"Operaciones",x.Label,x.State,x.Detail)));
         if(Directory.Exists(Events))
         foreach(var p in Directory.EnumerateFiles(Events,"*.json").Take(2500))
         {

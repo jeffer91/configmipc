@@ -50,6 +50,10 @@ public sealed partial class MainWindow
             OverviewText(storage,$"{v.Root} {v.Label} · {v.FreeGB:N1} GB libres de {v.TotalGB:N1} GB"+(v.IsSystem?" · Windows, programas y juegos":preferred is not null&&VolumeService.Matches(v,preferred)?" · Archivos personales (unidad preferida)":""));
             storage.Children.Add(new ProgressBar{Minimum=0,Maximum=100,Value=v.UsedPercent,Height=8,Margin=new Thickness(0,0,0,12),Foreground=Brush("#2563EB")});
         }
+        var operations=OverviewCard(content,"Últimas operaciones");
+        var recent=OperationJournal.Read().Take(3).ToArray();
+        OverviewText(operations,recent.Length==0?"Sin solicitudes registradas.":string.Join(Environment.NewLine,recent.Select(x=>$"{x.Label} · {x.State} · {x.Updated.LocalDateTime:g}")));
+        if(recent.Any(x=>x.State is "En espera" or "En ejecución" or "Revisión necesaria"))OverviewText(operations,"Revisa operaciones pendientes o interrumpidas en Historial; no se ejecutan nuevamente sin autorización.");
         var alerts=OverviewCard(content,"Recomendaciones y avisos");
         var rules=RuleStore.Load();
         var visibleAlerts=state.Alerts.Where(a=>a.Kind!="Archivo"||a.Path is null||(!RuleStore.Excluded(a.Path,rules)&&rules.Level!=1)).ToArray();

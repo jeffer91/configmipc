@@ -30,7 +30,6 @@ internal sealed class GuardianHost : IDisposable
     private GameIdentity? lastGame;
     private DateTimeOffset nextGamingRecovery=DateTimeOffset.MinValue;
     private Dictionary<string,AuditItem> pending=new(StringComparer.OrdinalIgnoreCase);
-    private static readonly HashSet<string> BusyNames=new(StringComparer.OrdinalIgnoreCase){"FC26","FC26Trial","PokeMMO","obs64","obs32"};
     internal GuardianHost(Action<int> shutdown) => this.shutdown=shutdown;
     internal void Start()
     {
@@ -88,6 +87,7 @@ internal sealed class GuardianHost : IDisposable
             if(!s.Enabled){shutdown(0);return;}
             var now=DateTimeOffset.Now;
             var previous=state.Alerts.FirstOrDefault();
+            var ruleSettings=RuleStore.Load();
             if(now>=nextMaintenance){state.Alerts=state.Alerts.Where(a=>a.Date>now.AddDays(-30)).Take(200).ToArray();nextMaintenance=now.AddHours(1);}
             state.Error="";
             state.Status=s.Paused?"Pausado":"Activo";
@@ -161,7 +161,7 @@ internal sealed class GuardianHost : IDisposable
                     if(fileEvents.TakeOverflow()){Interlocked.Exchange(ref dirty,1);Add("Vigilancia","Cola de cambios llena; se realizará reconciliación limitada.");}
                     foreach(var burst in fileEvents.TakeBursts(DateTimeOffset.UtcNow))
                         Add("Acumulación posible",$"Se observaron {burst.Value} rutas nuevas distintas en una carpeta en cinco minutos. Revisar origen; no implica malware.",burst.Key);
-                    var policy=RuleStore.Load();
+                    var policy=ruleSettings;
                     var changes=await Task.Run(()=>fileEvents.Review(state.Roots,policy,s.MinimumFileMB,DateTimeOffset.UtcNow,stop.Token),stop.Token);
                     foreach(var item in changes) Recommend(item,policy,"Archivo nuevo o modificado detectado por evento");
                 }
@@ -212,7 +212,7 @@ internal sealed class GuardianHost : IDisposable
                     nextAudit=now.AddMinutes(5);
                     Interlocked.Exchange(ref dirty,0);
                     var result=await Task.Run(()=>AuditService.Scan(stop.Token, null, 10, YieldToUserOrGame),stop.Token);
-                    Reconcile(result,s);
+                    Reconcile(result,s,ruleSettings);
                 }
             }
             if(state.Alerts.FirstOrDefault()!=previous)state.NotificationPending=true;
@@ -308,9 +308,8 @@ internal sealed class GuardianHost : IDisposable
         state.Disks=volumes.Where(v=>v.Serial is not null).Select(v=>new GuardianDisk(now,v.Root,v.Serial!,v.FreeBytes,v.TotalBytes))
             .Concat(state.Disks).Where(d=>d.Date>=now.AddDays(-7)).OrderByDescending(d=>d.Date).Take(2016).ToArray();
     }
-    private void Reconcile(AuditResult r,GuardianSettings s)
+    private void Reconcile(AuditResult r,GuardianSettings s,RuleSettings policy)
     {
-        var policy=RuleStore.Load();
         var valid=r.Largest.Where(x=>!RuleStore.Excluded(x.Path,policy) && policy.Level!=1 && (RuleStore.Match(x,policy) is not null || x.Bytes>=Math.Clamp(s.MinimumFileMB,10,10000)*1048576L) &&
             x.Assessment.StartsWith("Revisar posible traslado",StringComparison.Ordinal)).ToDictionary(x=>x.Path,StringComparer.OrdinalIgnoreCase);
         var previous=state.Files?.GroupBy(x=>x.Path,StringComparer.OrdinalIgnoreCase).ToDictionary(g=>g.Key,g=>g.First(),StringComparer.OrdinalIgnoreCase);
@@ -349,22 +348,9 @@ internal sealed class GuardianHost : IDisposable
         if(state.Alerts.Any(a=>a.Kind=="Archivo"&&string.Equals(a.Path,item.Path,StringComparison.OrdinalIgnoreCase)&&a.Bytes==item.Bytes&&a.Date>DateTimeOffset.Now.AddHours(-24)))return;
         Add("Archivo",rule is not null&&policy.Level>=3?$"Regla recordada ({rule.Extension}): revisar traslado asistido.":$"{origin}: {item.Category}. Revisar traslado; no verificado.",item.Path,dest,item.Bytes);
     }
-    private static bool Recording()
-    {
-        foreach(var name in new[]{"obs64","obs32"}){var processes=Process.GetProcessesByName(name);try{if(processes.Length>0)return true;}finally{foreach(var p in processes)p.Dispose();}}
-        return false;
-    }
+    private static bool Recording()=>GamingSession.RecordingRunning();
     private static bool YieldToUserOrGame()=>OperationCoordinator.UserWaiting()||Busy();
-    private static bool Busy()
-    {
-        foreach(var name in BusyNames)
-        {
-            var processes=Process.GetProcessesByName(name);
-            try{if(processes.Length>0)return true;}
-            finally{foreach(var process in processes)process.Dispose();}
-        }
-        return false;
-    }
+    private static bool Busy()=>GamingSession.KnownGameOrRecordingRunning();
     private void RebuildWatchers(string[] roots)
     {
         ClearWatchers();

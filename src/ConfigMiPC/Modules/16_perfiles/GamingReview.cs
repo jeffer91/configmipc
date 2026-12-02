@@ -16,6 +16,16 @@ internal static class GamingReview
         advice.Add("No mide FPS, latencia de cuadros, GPU ni temperatura; no demuestra un cuello de botella del juego.");
         return advice.ToArray();
     }
+    internal static string PersistentPressure(GamingReading[] history,GamingReading latest)
+    {
+        var samples=history.Where(x=>x.Game==latest.Game&&x.Phase==latest.Phase&&x.Date<=latest.Date&&x.Date>=latest.Date.AddMinutes(-10)).OrderByDescending(x=>x.Date).Take(3).ToArray();
+        if(samples.Length<3||samples[0].Date-samples[^1].Date<TimeSpan.FromSeconds(15))return "Se requieren tres capturas comparables separadas en el tiempo para sugerir presión persistente.";
+        var sustained=new List<string>();
+        if(samples.All(x=>x.Cpu>=85))sustained.Add("CPU");
+        if(samples.All(x=>x.Memory>=85))sustained.Add("RAM");
+        if(samples.All(x=>x.Disk>=80))sustained.Add("disco");
+        return sustained.Count==0?"No se confirmó presión persistente en las tres capturas; no intensificar ajustes solo por estas mediciones.":"Presión repetida en "+string.Join(", ",sustained)+". Revisa aplicaciones autorizadas y rendimiento real; no se aplicaron cambios.";
+    }
     internal static async Task<string> Capture(CancellationToken token)
     {
         var session=GamingSession.Current();
@@ -28,11 +38,13 @@ internal static class GamingReview
         var activity=disk.Sample();
         token.ThrowIfCancellationRequested();
         if(!GamingSession.Active()||GamingSession.Current()!=session)throw new IOException("La sesión cambió durante la medición.");
-        var previous=History().FirstOrDefault(x=>x.Game==session.Game);
+        var history=History();
+        var previous=history.FirstOrDefault(x=>x.Game==session.Game);
         var reading=new GamingReading(session.Game,DateTimeOffset.Now,cpu,memory,activity,phase,Recommend(cpu,memory,activity));
-        LocalDatabase.Default.Write("gaming-review",History().Prepend(reading).Take(60).ToArray());
+        var updated=history.Prepend(reading).Take(60).ToArray();
+        LocalDatabase.Default.Write("gaming-review",updated);
         string Format(double? v)=>v is double x?$"{x:N1}%":"No disponible";
         string Delta(double? a,double? b)=>a is double x&&b is double y?$"{y-x:+0.0;-0.0;0.0} pp":"No disponible";
-        return $"{phase}\nCPU: {Format(cpu)} · RAM: {Format(memory)} · Disco: {Format(activity)}\n"+string.Join("\n",reading.Advice)+(previous is null?"":$"\nComparación con captura anterior ({previous.Phase}): CPU {Delta(previous.Cpu,cpu)}, RAM {Delta(previous.Memory,memory)}, disco {Delta(previous.Disk,activity)}. Compara escenas equivalentes; no implica mejora de FPS.");
+        return $"{phase}\nCPU: {Format(cpu)} · RAM: {Format(memory)} · Disco: {Format(activity)}\n"+string.Join("\n",reading.Advice)+"\n"+PersistentPressure(updated,reading)+(previous is null?"":$"\nComparación con captura anterior ({previous.Phase}): CPU {Delta(previous.Cpu,cpu)}, RAM {Delta(previous.Memory,memory)}, disco {Delta(previous.Disk,activity)}. Compara escenas equivalentes; no implica mejora de FPS.");
     }
 }

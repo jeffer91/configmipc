@@ -5,26 +5,25 @@ internal sealed record GameIdentity(string Name,int Id,long Started);
 internal sealed record GamingAuthorization(GameIdentity Game,DateTimeOffset Date);
 internal static class GamingSession
 {
+    private static readonly string[] GameNames=["FC26","FC26Trial","PokeMMO"];
+    private static readonly string[] RecordingNames=["obs64","obs32"];
+    internal static bool RecordingRunning()=>AnyRunning(RecordingNames);
+    private static bool AnyRunning(IEnumerable<string> names)
+    {
+        foreach(var name in names){var processes=Process.GetProcessesByName(name);try{if(processes.Length>0)return true;}finally{foreach(var p in processes)p.Dispose();}}
+        return false;
+    }
     internal static GameIdentity[] Detect()
     {
         var found=new List<GameIdentity>();
-        foreach(var name in new[]{"FC26","FC26Trial","PokeMMO"})
+        foreach(var name in GameNames)
         foreach(var p in Process.GetProcessesByName(name))
         {
             using(p){try{found.Add(new(name,p.Id,p.StartTime.ToUniversalTime().Ticks));}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}}
         }
         return found.ToArray();
     }
-    internal static bool KnownGameOrRecordingRunning()
-    {
-        foreach(var name in new[]{"FC26","FC26Trial","PokeMMO","obs64","obs32"})
-        {
-            var processes=Process.GetProcessesByName(name);
-            try{if(processes.Length>0)return true;}
-            finally{foreach(var process in processes)process.Dispose();}
-        }
-        return false;
-    }
+    internal static bool KnownGameOrRecordingRunning()=>AnyRunning(GameNames)||RecordingRunning();
     internal enum IdentityStatus { Active,Ended,Unknown }
     internal static IdentityStatus Probe(GameIdentity game)
     {

@@ -11,9 +11,9 @@ internal static class OptimizationFeedback
         var rows=Read().Where(x=>x.Category!=category||!string.Equals(x.Subject,subject,StringComparison.OrdinalIgnoreCase));
         LocalDatabase.Default.Write("optimization-feedback",rows.Prepend(new OptimizationRating(category,subject,verdict,DateTimeOffset.Now)).Take(1000).ToArray());
     }
-    internal static string Advice(string category,string subject)
+    internal static string Advice(string category,string subject,OptimizationRating[]? snapshot=null)
     {
-        var rating=Read().FirstOrDefault(x=>x.Category==category&&string.Equals(x.Subject,subject,StringComparison.OrdinalIgnoreCase));
+        var rating=(snapshot??Read()).FirstOrDefault(x=>x.Category==category&&string.Equals(x.Subject,subject,StringComparison.OrdinalIgnoreCase));
         return rating?.Verdict switch{"Útil"=>"Valoración anterior: útil; revisar condiciones actuales.","No útil"=>"No repetir como recomendación preferente; revisar o restaurar si procede.",_=>"Sin preferencia vigente."};
     }
 }
