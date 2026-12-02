@@ -10,6 +10,10 @@ public sealed partial class MainWindow : Window
     private bool externalOperation;
     private int renderedIndex=-1, requestedIndex=-1;
     private bool restoringSelection,refreshDeferred;
+    private string guardianSection="";
+    private NavigationRoute? deferredRoute;
+    private bool choosingRoute;
+    private readonly Dictionary<string,Button> areaButtons=new();
     private bool OperationActive=>diagnostic is not null||externalOperation;
     private readonly StackPanel content = new() { Margin = new Thickness(28) };
     private readonly ListBox menu = new() { BorderThickness = new Thickness(0), Padding = new Thickness(8), DisplayMemberPath = "Label" };
@@ -28,21 +32,25 @@ public sealed partial class MainWindow : Window
         var footer=new StackPanel();footer.Children.Add(operationProgress);footer.Children.Add(operationTime);cancelProgress.Click+=(_,_)=>{CancelDiagnostic();status.Text="Cancelación solicitada; espera a que termine la operación actual.";};footer.Children.Add(cancelProgress);footer.Children.Add(status);
         DockPanel.SetDock(footer,Dock.Bottom);root.Children.Add(footer);
         var navigation=new WrapPanel{Margin=new Thickness(10,4,10,4)};
-        foreach(var item in new[]{("Inicio",1),("Programas",10),("Archivos",6),("Rendimiento",15),("Guardian y Gaming",5),("Configuración",24)})
+        foreach(var area in NavigationLayout.Areas)
         {
-            var nav=new Button{Content=item.Item1,Margin=new Thickness(3)};
-            nav.Click+=(_,_)=>{if(menu.SelectedIndex==item.Item2-1)Render();else menu.SelectedIndex=item.Item2-1;};
-            navigation.Children.Add(nav);
+            var nav=new Button{Content=area.Label,Margin=new Thickness(3)};
+            nav.Click+=(_,_)=>NavigateRoute(area.Routes[0]);
+            areaButtons.Add(area.Label,nav);navigation.Children.Add(nav);
         }
         var copy=new Button{Content="Copiar resumen",Margin=new Thickness(3)};
         copy.Click+=(_,_)=>{try{CopyVisibleSummary();}catch(Exception ex){status.Text="No se pudo copiar: "+ex.Message;}};
         navigation.Children.Add(copy);
-        var advanced=new Button{Content="Más herramientas",Padding=new Thickness(10,6,10,6),Margin=new Thickness(3)};
-        advanced.Click+=(_,_)=>{menu.Visibility=menu.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;advanced.Content=menu.Visibility==Visibility.Visible?"Ocultar herramientas":"Más herramientas";};
-        navigation.Children.Add(advanced);navigation.Children.Add(updateNotice);ConfigureUpdates();DockPanel.SetDock(navigation,Dock.Top);root.Children.Add(navigation);
-        menu.Visibility=Visibility.Collapsed; menu.Width = 240; menu.Background = Brushes.White; menu.ItemsSource = ModuleCatalog.All;
-        menu.SelectionChanged += (_, _) => Render();
-        DockPanel.SetDock(menu, Dock.Left); root.Children.Add(menu);
+        navigation.Children.Add(updateNotice);ConfigureUpdates();DockPanel.SetDock(navigation,Dock.Top);root.Children.Add(navigation);
+        menu.ItemsSource=ModuleCatalog.All;
+        menu.SelectionChanged+=(_,_)=>{
+            if(!choosingRoute&&!restoringSelection&&menu.SelectedIndex!=renderedIndex)
+            {
+                if(OperationActive){requestedIndex=menu.SelectedIndex;deferredRoute=null;}
+                else guardianSection="";
+            }
+            Render();
+        };
         root.Children.Add(new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         Closing += (_,e)=>{if(diagnostic is not null||externalOperation){e.Cancel=true;status.Text="Hay una operación activa. Cancela la consulta o termina el instalador antes de cerrar.";}};
         Closed += (_, _) => CancelDiagnostic();
@@ -67,7 +75,32 @@ public sealed partial class MainWindow : Window
         content.Children.Add(button);
     }
     private void AddMutationButton(string label,Action action)=>AddAsyncButton(label,()=>RunDiagnostic(label,token=>{token.ThrowIfCancellationRequested();action();return Task.CompletedTask;}));
-    internal void VerifyNavigation(){for(int i=0;i<ModuleCatalog.All.Count;i++){menu.SelectedIndex=i;Render();if(renderError is not null)throw new InvalidOperationException($"Módulo {i+1}: {renderError}");}}
+    internal void VerifyNavigation()
+    {
+        foreach(var area in NavigationLayout.Areas)
+        foreach(var route in area.Routes)
+        {
+            NavigateRoute(route);
+            if(renderError is not null)throw new InvalidOperationException($"{area.Label} / {route.Label}: {renderError}");
+        }
+    }
+    private void NavigateRoute(NavigationRoute route)
+    {
+        if(OperationActive){deferredRoute=route;requestedIndex=-1;status.Text="Se abrirá "+route.Label+" cuando finalice la operación; no se cancelará.";return;}
+        choosingRoute=true;
+        try{guardianSection=route.Module==5?route.Section:"";if(menu.SelectedIndex==route.Module-1)Render();else menu.SelectedIndex=route.Module-1;}
+        finally{choosingRoute=false;}
+    }
+    private void AddWorkspaceNavigation(int module)
+    {
+        var area=NavigationLayout.AreaFor(module,guardianSection);
+        foreach(var pair in areaButtons){pair.Value.Background=Brush(pair.Key==area.Label?"#E0EAFF":"#FFFFFF");pair.Value.FontWeight=pair.Key==area.Label?FontWeights.SemiBold:FontWeights.Normal;}
+        if(area.Routes.Length<2)return;
+        var selector=new ComboBox{ItemsSource=area.Routes,DisplayMemberPath="Label",SelectedItem=area.Routes.FirstOrDefault(r=>r.Module==module&&r.Section==guardianSection),MinWidth=240,MaxWidth=420,HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,0,16)};
+        System.Windows.Automation.AutomationProperties.SetName(selector,"Herramientas de "+area.Label);
+        selector.SelectionChanged+=(_,_)=>{if(selector.SelectedItem is NavigationRoute route)NavigateRoute(route);};
+        content.Children.Add(selector);
+    }
     private void Render()
     {
         if(restoringSelection)return;
@@ -81,14 +114,27 @@ public sealed partial class MainWindow : Window
         renderedIndex=menu.SelectedIndex;
         renderError=null;
         content.Children.Clear();
-        AddText(module.Title, 29, true); AddText(module.Scope);
+        var route=NavigationLayout.AreaFor(module.Id,guardianSection).Routes.FirstOrDefault(r=>r.Module==module.Id&&r.Section==guardianSection);
+        AddText(route?.Label??module.Title,29,true);AddWorkspaceNavigation(module.Id);
+        if(module.Id!=5||guardianSection=="")AddText(module.Scope);
         try
         {
             switch (module.Id)
             {
                 case 1: Dashboard(); break;
                 case 2: Hardware(); break;
-                case 5: GuardianView(); break;
+                case 5:
+                    switch(guardianSection)
+                    {
+                        case "gaming":GamingWorkspace();break;
+                        case "performance":PerformanceWorkspace();break;
+                        case "startup":StartupWorkspace();break;
+                        case "habits":HabitsWorkspace();break;
+                        case "programs":ProgramReviewWorkspace();break;
+                        case "alerts":RecommendationWorkspace();break;
+                        default:GuardianView();break;
+                    }
+                    break;
                 case 6: Audit(); break;
                 case 7: MigrationView(); break;
                 case 8: RulesView(); break;
@@ -118,8 +164,10 @@ public sealed partial class MainWindow : Window
     private void ApplyDeferredNavigation()
     {
         if(OperationActive)return;
+        var route=deferredRoute;deferredRoute=null;
         var next=requestedIndex;requestedIndex=-1;
         bool refresh=refreshDeferred;refreshDeferred=false;
+        if(route is not null){NavigateRoute(route);return;}
         if(next>=0&&next!=menu.SelectedIndex)menu.SelectedIndex=next;
         else if(refresh)Render();
     }

@@ -92,6 +92,9 @@ var criticalAlert=optionalAlert with{Kind="Almacenamiento"};
 Assert(!RecommendationPolicy.Dismissed(criticalAlert,[denied with{Subject=RecommendationPolicy.Key(criticalAlert)}]),"No se ocultan avisos de almacenamiento");
 Assert(ResidueRecovery.EligibleName("cache.TMP")&&!ResidueRecovery.EligibleName("document.docx")&&!ResidueRecovery.EligibleName("settings.json"),"Retiro recuperable limitado a temporales");
 Assert(!new GamingPreference("FC26",false,false,true).AdaptiveReview,"Muestreo automático Gaming desactivado de fábrica");
+Assert(NavigationLayout.Areas.Length==6&&NavigationLayout.Areas.SelectMany(x=>x.Routes).Select(x=>x.Module).Distinct().Order().SequenceEqual(Enumerable.Range(1,24)),"Seis áreas conservan acceso a los 24 módulos");
+Assert(NavigationLayout.Areas.SelectMany(x=>x.Routes).Select(x=>(x.Module,x.Section)).Distinct().Count()==NavigationLayout.Areas.Sum(x=>x.Routes.Length),"Rutas de navegación no duplicadas");
+Assert(ResidueRecovery.CanReviewRestore("Copia verificada; retiro pendiente")&&!ResidueRecovery.CanReviewRestore("Copia pendiente; origen conservado"),"Recuperación de interrupciones exige copia verificada y revalidación");
 var folder=Path.Combine(Path.GetTempPath(),"ConfigMiPC-Smoke-"+Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(folder);
 try

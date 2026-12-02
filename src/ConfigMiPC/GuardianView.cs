@@ -53,6 +53,9 @@ public sealed partial class MainWindow
         AddMutationButton("Desactivar y quitar inicio automático",()=>{GuardianStore.Disable();Render();status.Text="Desactivación solicitada.";});
         AddButton("Actualizar estado y avisos",Render);
         AddText($"Cambios pendientes en último registro: {state.PendingEvents.Length} · revisión semanal: {state.LastWeeklyReview:g} · mensual: {state.LastMonthlyReview:g}");
+    }
+    private void GamingWorkspace()
+    {
         AddText("Gaming",19,true);
         var compatibilityGame=new ComboBox{ItemsSource=new[]{"FC26","PokeMMO"},SelectedIndex=0};content.Children.Add(compatibilityGame);
         var compatibilityGrid=MakeGrid(Array.Empty<CompatibilityRow>(),[("Componente","Component"),("Equipo","Observed"),("Referencia","Requirement"),("Resultado","Result")]);content.Children.Add(compatibilityGrid);
@@ -148,6 +151,9 @@ public sealed partial class MainWindow
             if(secondaryGrid.SelectedItem is not GamingApplication app){status.Text="Selecciona una aplicación.";return;}
             status.Text=GamingApplications.VerifyExit(app);
         });
+    }
+    private void PerformanceWorkspace()
+    {
         AddText("Diagnóstico rápido de rendimiento",19,true);
         AddText("Captura bajo demanda de tres segundos. Una carga alta no demuestra por sí sola un cuello de botella.");
         var performanceOutput=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,MinHeight=100,AcceptsReturn=true};
@@ -163,6 +169,9 @@ public sealed partial class MainWindow
         AddText("La consulta detallada usa proveedores de Windows. Las zonas térmicas ACPI no identifican necesariamente la temperatura de CPU o GPU.");
         AddText("Historial de capturas: compara solo cargas de trabajo equivalentes.");
         content.Children.Add(MakeGrid(PerformanceReview.History(),[("Fecha","Date"),("CPU %","Cpu"),("RAM %","Memory"),("Disco C/D %","Disk")]));
+    }
+    private void StartupWorkspace()
+    {
         AddText("Inicio automático del usuario",19,true);
         AddText("Entradas Run de tu cuenta. Impacto no medido; revisa su función antes de deshabilitar. No se detienen procesos activos.");
         var feedback=OptimizationFeedback.Read();
@@ -202,9 +211,17 @@ public sealed partial class MainWindow
             if(System.Windows.MessageBox.Show(this,$"¿Restaurar el inicio automático de {row.Name}?","Restaurar inicio",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             StartupReview.Restore(row.Backup);Render();
         });
+    }
+    private void HabitsWorkspace()
+    {
+        var state=GuardianStore.State();
         AddText("Hábitos de actividad y horarios sugeridos",19,true);
         AddText("Muestras locales de carga cada media hora a partir de consultas existentes; no registra texto, sitios web ni contenido de ventanas. No cambia horarios automáticamente.");
         AddText(GuardianHabits.Suggest(state.Habits,DateTimeOffset.Now));
+    }
+    private void ProgramReviewWorkspace()
+    {
+        var state=GuardianStore.State();
         AddText("Último uso observado de programas",19,true);
         AddText("Registro local de ventanas activas cada 30 segundos fuera de Gaming/Multimedia. Sin observación no significa que un programa no se utilice.");
         var usage=state.Usage.ToDictionary(x=>x.Key,x=>x.LastSeen,StringComparer.OrdinalIgnoreCase);
@@ -299,6 +316,10 @@ public sealed partial class MainWindow
         AddText("Historial de retiro de carpetas vacías",19,true);
         content.Children.Add(MakeGrid(ResidueRetirement.History(),[("Fecha","Date"),("Programa","Program"),("Ruta","Path"),("Estado","State")]));
         AddText("No se eliminan residuos automáticamente. La presencia de una carpeta no demuestra propiedad exclusiva.");
+    }
+    private void RecommendationWorkspace()
+    {
+        var state=GuardianStore.State();var feedback=OptimizationFeedback.Read();
         AddText("Bandeja de recomendaciones (últimos 30 días; hasta 200)",19,true);
         var policy=RuleStore.Load();
         var alerts=state.Alerts.Where(a=>RecommendationPolicy.Visible(a,policy,feedback)).ToArray();
@@ -318,6 +339,5 @@ public sealed partial class MainWindow
         AddText("Las recomendaciones son preliminares, pueden quedar obsoletas y no equivalen a espacio recuperable. El migrador verificará las rutas y dependencias.");
         AddText("Espacio cada 5 min; inventario cada 30 min; revisión diaria limitada a 10 segundos con CPU, RAM y actividad de disco bajas. Eventos de archivos independientes. Se posponen tareas durante juegos conocidos/OBS.");
         AddText("Cola de hasta 2.048 cambios en carpetas elegibles; se revisan archivos estables por grupos, además de reconciliar los 200 mayores. La cola se conserva en SQLite al actualizar el estado; los eventos posteriores al último guardado pueden perderse ante un cierre brusco. El destino mostrado es una carpeta propuesta; el migrador determina el nombre final.");
-        GroupGuardianSections();
     }
 }

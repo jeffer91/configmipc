@@ -62,12 +62,7 @@ public sealed partial class MainWindow
         if(state.LastUpdateAttempt is not null)OverviewText(alerts,"Actualizaciones: "+state.UpdateReviewStatus+" · "+state.LastUpdateAttempt.Value.LocalDateTime.ToString("g"));
         if(visibleAlerts.Length==0)OverviewText(alerts,"No hay avisos registrados; esto no certifica la salud del equipo.");
         foreach(var a in visibleAlerts.Take(5))OverviewText(alerts,$"{a.Date.LocalDateTime:g} · {a.Kind}: {a.Message}");
-        var actions=new WrapPanel();content.Children.Add(actions);
-        foreach(var item in new[]{("Guardian y Gaming",5),("Programas",10),("Archivos",6),("Rendimiento",15)})
-        {
-            var button=new Button{Content=item.Item1,Padding=new Thickness(12,8,12,8),Margin=new Thickness(0,0,8,8)};
-            button.Click+=(_,_)=>menu.SelectedIndex=item.Item2-1;actions.Children.Add(button);
-        }
+        AddButton("Revisar recomendaciones",()=>NavigateRoute(new("Recomendaciones",5,"alerts")));
         AddButton("Actualizar resumen",Render);
         var setup=new Expander{Header="Configuración inicial y comprobaciones",IsExpanded=false,Margin=new Thickness(0,8,0,0)};
         var guided=new StackPanel();bool built=false;

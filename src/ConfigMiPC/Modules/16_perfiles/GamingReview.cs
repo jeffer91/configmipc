@@ -1,7 +1,7 @@
 using System.IO;
 using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
-internal sealed record GamingReading(GameIdentity Game,DateTimeOffset Date,double? Cpu,double? Memory,double? Disk,string Phase,string[] Advice);
+internal sealed record GamingReading(GameIdentity Game,DateTimeOffset Date,double? Cpu,double? Memory,double? Disk,string Phase,string[] Advice,bool Lightweight=false);
 internal static class GamingReview
 {
     internal static GamingReading[] History()=>LocalDatabase.Default.Read<GamingReading[]>("gaming-review")??[];
@@ -18,7 +18,7 @@ internal static class GamingReview
     }
     internal static string PersistentPressure(GamingReading[] history,GamingReading latest)
     {
-        var samples=history.Where(x=>x.Game==latest.Game&&x.Phase==latest.Phase&&x.Date<=latest.Date&&x.Date>=latest.Date.AddMinutes(-10)).OrderByDescending(x=>x.Date).Take(3).ToArray();
+        var samples=history.Where(x=>x.Game==latest.Game&&x.Phase==latest.Phase&&x.Lightweight==latest.Lightweight&&x.Date<=latest.Date&&x.Date>=latest.Date.AddMinutes(-10)).OrderByDescending(x=>x.Date).Take(3).ToArray();
         if(samples.Length<3||samples[0].Date-samples[^1].Date<TimeSpan.FromSeconds(15))return "Se requieren tres capturas comparables separadas en el tiempo para sugerir presión persistente.";
         var sustained=new List<string>();
         if(samples.All(x=>x.Cpu>=85))sustained.Add("CPU");
@@ -39,8 +39,8 @@ internal static class GamingReview
         token.ThrowIfCancellationRequested();
         if(GamingSession.Probe(session.Game)!=GamingSession.IdentityStatus.Active||GamingSession.Current()!=session)throw new IOException("La sesión cambió durante la medición.");
         var history=History();
-        var previous=history.FirstOrDefault(x=>x.Game==session.Game);
-        var reading=new GamingReading(session.Game,DateTimeOffset.Now,cpu,memory,activity,phase,Recommend(cpu,memory,activity));
+        var previous=history.FirstOrDefault(x=>x.Game==session.Game&&x.Lightweight==lightweight);
+        var reading=new GamingReading(session.Game,DateTimeOffset.Now,cpu,memory,activity,phase,Recommend(cpu,memory,activity),lightweight);
         var updated=history.Prepend(reading).Take(60).ToArray();
         LocalDatabase.Default.Write("gaming-review",updated);
         string Format(double? v)=>v is double x?$"{x:N1}%":"No disponible";

@@ -74,12 +74,19 @@ internal static class ResidueRecovery
         CheckFolder(record,folder,token);CheckFile(file.Path,folder);CleanupService.Revalidate(file,source,token);
         token.ThrowIfCancellationRequested();SafetyGate.RequireRetirement();
         if(MigrationNative.VolumeId(target.Root)!=volume)throw new IOException("Cambió unidad de respaldo.");
+        if(GamingSession.KnownGameOrRecordingRunning())throw new IOException("Juego o grabación iniciados; copia conservada, retiro aplazado.");
         MigrationNative.MarkDelete(source);source.Dispose();
-        if(File.Exists(file.Path))throw new IOException("Retiro no confirmado; conserva copia.");
+        RequireAbsent(file.Path);
         row=row with{State="Retiro verificado; copia conservada"};Save(row);return row;
     });
+    private static void RequireAbsent(string path)
+    {
+        try{File.GetAttributes(path);throw new IOException("La ruta sigue ocupada o visible; no se confirma ausencia.");}
+        catch(FileNotFoundException){}
+    }
+    internal static bool CanReviewRestore(string state)=>state is "Retiro verificado; copia conservada" or "Copia verificada; retiro pendiente" or "Recuperación pendiente; copia conservada";
     internal static void Restore(ResidueCopy row,CancellationToken token)=>CleanupService.Exclusive(()=>{
-        if(!History().Contains(row)||row.State!="Retiro verificado; copia conservada")throw new IOException("Registro no recuperable automáticamente; revisar copias pendientes.");
+        if(!History().Contains(row)||!CanReviewRestore(row.State))throw new IOException("Registro no recuperable automáticamente; revisar copias pendientes.");
         var folder=Path.GetDirectoryName(row.File.Path)!;
         var expected=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),row.Program.Trim());
         if(!string.Equals(folder,expected,StringComparison.OrdinalIgnoreCase)||!EligibleName(row.File.Path))throw new IOException("Ruta original no válida.");
@@ -88,9 +95,16 @@ internal static class ResidueRecovery
         PreferredPaths.CheckDirectory(Path.GetDirectoryName(row.Backup)!);
         using var source=MigrationNative.OpenReadLocked(row.Backup);
         if(source.Length!=row.File.Bytes||CleanupService.Hash(source,token)!=row.File.Hash)throw new IOException("Copia alterada.");
-        if(File.Exists(row.File.Path))throw new IOException("Origen ocupado; no se sobrescribe.");
+        RequireAbsent(row.File.Path);
         Save(row with{State="Recuperación pendiente; copia conservada"});
-        CopyVerified(source,row.File.Path,row.File.Hash,row.CreatedUtc,row.File.ModifiedUtc,token);
+        var staging=row.File.Path+"."+Guid.NewGuid().ToString("N")+".configmipc-partial";
+        CopyVerified(source,staging,row.File.Hash,row.CreatedUtc,row.File.ModifiedUtc,token);
+        token.ThrowIfCancellationRequested();
+        PreferredPaths.CheckDirectory(folder);RuleStore.AssertAllowed(row.File.Path);RequireAbsent(row.File.Path);
+        if(MigrationNative.VolumeId(Path.GetPathRoot(row.File.Path)!)!=row.File.Volume||GamingSession.KnownGameOrRecordingRunning())throw new IOException("Cambió el volumen o la actividad; copia conservada.");
+        File.Move(staging,row.File.Path,false);
+        using var restored=MigrationNative.OpenReadLocked(row.File.Path);
+        if(CleanupService.Hash(restored,token)!=row.File.Hash)throw new IOException("Recuperación no confirmada; copia conservada.");
         Save(row with{State="Recuperado; copia conservada"});return true;
     });
 }
