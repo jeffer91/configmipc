@@ -59,6 +59,7 @@ internal static class NativeHardware
         const string bios=@"HARDWARE\DESCRIPTION\System\BIOS";
         return $"Fabricante: {Value(bios,"SystemManufacturer")}\nModelo: {Value(bios,"SystemProductName")}\nBIOS: {Value(bios,"BIOSVersion")}";
     }
+    internal static ulong? InstalledMemoryKiB()=>GetPhysicallyInstalledSystemMemory(out var kb)&&kb>0?kb:null;
     internal static string Memory()
     {
         var m=new MemoryStatus{Length=(uint)Marshal.SizeOf<MemoryStatus>()};

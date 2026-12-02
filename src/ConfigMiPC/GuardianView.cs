@@ -54,6 +54,14 @@ public sealed partial class MainWindow
         AddButton("Actualizar estado y avisos",Render);
         AddText($"Cambios pendientes en último registro: {state.PendingEvents.Length} · revisión semanal: {state.LastWeeklyReview:g} · mensual: {state.LastMonthlyReview:g}");
         AddText("Gaming",19,true);
+        var compatibilityGame=new ComboBox{ItemsSource=new[]{"FC26","PokeMMO"},SelectedIndex=0};content.Children.Add(compatibilityGame);
+        var compatibilityGrid=MakeGrid(Array.Empty<CompatibilityRow>(),[("Componente","Component"),("Equipo","Observed"),("Referencia","Requirement"),("Resultado","Result")]);content.Children.Add(compatibilityGrid);
+        AddAsyncButton("Comprobar requisitos del videojuego",async()=>await RunDiagnostic("Consultando hardware local...",async token=>{
+            var name=(string)compatibilityGame.SelectedItem;
+            compatibilityGrid.ItemsSource=await Task.Run(()=>GameCompatibility.Read(name),token);
+        }));
+        AddButton("Consultar requisitos oficiales",()=>ConfigMiPC.Core.WindowsQuery.Open((string)compatibilityGame.SelectedItem=="FC26"?GameCompatibility.FcSource:GameCompatibility.PokeSource));
+        AddText("Comparación parcial: no certifica compatibilidad ni FPS. Espacio libre se refiere a una instalación nueva.");
         var games=GamingSession.Detect();
         AddText(GamingSession.Active()?"Sesión autorizada activa.":"Sin sesión Gaming autorizada.");
         var gameGrid=MakeGrid(games,[("Juego","Name"),("Proceso","Id")]);
@@ -166,11 +174,14 @@ public sealed partial class MainWindow
             if(System.Windows.MessageBox.Show(this,$"¿Quitar {entry.Name} del inicio automático de tu cuenta? Comprueba que no sea indispensable. Se guardará una copia para restaurarlo.","Inicio automático",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             StartupReview.Disable(entry);Render();
         });
+        var startupResults=new StackPanel();
         AddAsyncButton("Consultar tiempos de arranque registrados por Windows",async()=>await RunDiagnostic("Consultando registros de inicio...",async token=>{
             var rows=await StartupImpact.Read(token);
-            AddText(rows.Length==0?"Sin eventos disponibles.":"Eventos históricos de arranque y degradación. No se atribuye el tiempo total de arranque a un programa ni se garantiza cobertura.");
-            content.Children.Add(MakeGrid(rows,[("Fecha UTC","Date"),("Evento","Event"),("Componente","Name"),("Tiempo (ms)","Milliseconds"),("Degradación (ms)","Degradation")]));
+            startupResults.Children.Clear();
+            OverviewText(startupResults,rows.Length==0?"Sin eventos disponibles.":"Eventos históricos de arranque y degradación. No se atribuye el tiempo total de arranque a un programa ni se garantiza cobertura.");
+            startupResults.Children.Add(MakeGrid(rows,[("Fecha UTC","Date"),("Evento","Event"),("Componente","Name"),("Tiempo (ms)","Milliseconds"),("Degradación (ms)","Degradation")]));
         }));
+        content.Children.Add(startupResults);
         var backupRows=StartupReview.History().Select(b=>new {Backup=b,b.Entry.Name,b.Date,b.State,Advice=OptimizationFeedback.Advice("Inicio",b.Entry.Name)}).ToArray();
         var backupGrid=MakeGrid(backupRows,[("Programa","Name"),("Fecha","Date"),("Estado","State"),("Aprendizaje","Advice")]);
         content.Children.Add(backupGrid);
@@ -225,6 +236,7 @@ public sealed partial class MainWindow
             if(row is null){status.Text="Selecciona un registro.";return;}
             var result=UninstallReview.Inspect(row.Record);Render();status.Text=result;
         });
+        var residueResults=new StackPanel();
         AddAsyncButton("Buscar posibles residuos adicionales",async ()=>{
             var row=uninstallRows.FirstOrDefault(x=>ReferenceEquals(x,uninstallGrid.SelectedItem));
             if(row is null){status.Text="Selecciona un registro.";return;}
@@ -234,18 +246,20 @@ public sealed partial class MainWindow
                         throw new InvalidOperationException("El programa todavía figura en el inventario.");
                     return ResidueReview.Scan(row.Record.App,token);
                 },token);
-                AddText(ResidueReport.Describe(candidates));
+                residueResults.Children.Clear();OverviewText(residueResults,ResidueReport.Describe(candidates));
                 var residueGrid=MakeGrid(candidates,[("Tipo","Kind"),("Ubicación","Location"),("Evidencia","Evidence"),("Bytes lógicos (si medidos)","Bytes")]);
-                content.Children.Add(residueGrid);
-                AddButton("Abrir carpeta residual para revisión manual",()=>{
+                residueResults.Children.Add(residueGrid);
+                var openResidual=new Button{Content="Abrir carpeta residual para revisión manual",HorizontalAlignment=HorizontalAlignment.Left};
+                openResidual.Click+=(_,_)=>{try{
                     if(residueGrid.SelectedItem is not ResidueCandidate candidate||candidate.Kind is not ("Carpeta" or "Instalación restante")){status.Text="Selecciona una carpeta.";return;}
                     ConfigMiPC.Core.PreferredPaths.CheckDirectory(candidate.Location);
                     var psi=new System.Diagnostics.ProcessStartInfo("explorer.exe"){UseShellExecute=false};
                     psi.ArgumentList.Add(candidate.Location);
                     using var process=System.Diagnostics.Process.Start(psi);
-                });
+                }catch(Exception ex){status.Text=ex.Message;}};residueResults.Children.Add(openResidual);
             });
         });
+        content.Children.Add(residueResults);
         AddAsyncButton("Retirar carpeta de instalación vacía",async ()=>{
             var row=uninstallRows.FirstOrDefault(x=>ReferenceEquals(x,uninstallGrid.SelectedItem));
             if(row is null){status.Text="Selecciona un registro.";return;}
@@ -269,5 +283,6 @@ public sealed partial class MainWindow
         AddText("Las recomendaciones son preliminares, pueden quedar obsoletas y no equivalen a espacio recuperable. El migrador verificará las rutas y dependencias.");
         AddText("Espacio cada 5 min; inventario cada 30 min; revisión diaria limitada a 10 segundos con CPU, RAM y actividad de disco bajas. Eventos de archivos independientes. Se posponen tareas durante juegos conocidos/OBS.");
         AddText("Cola de hasta 2.048 cambios en carpetas elegibles; se revisan archivos estables por grupos, además de reconciliar los 200 mayores. La cola se conserva en SQLite al actualizar el estado; los eventos posteriores al último guardado pueden perderse ante un cierre brusco. El destino mostrado es una carpeta propuesta; el migrador determina el nombre final.");
+        GroupGuardianSections();
     }
 }

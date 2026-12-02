@@ -78,6 +78,7 @@ Assert(GuardianHabits.Observe(habits,sampleTime.AddMinutes(5),false,20,40,10).Le
 Assert(GuardianHabits.Observe(habits,sampleTime.AddMinutes(30),true,null,null,null)[0].LowLoad==false,"Gaming no se considera horario de mantenimiento");
 Assert(StartupImpact.Parse("<Events><Event><System><EventID>100</EventID></System><EventData><Data Name='BootTime'>12345</Data></EventData></Event></Events>").Single().Milliseconds==12345,"Tiempo de arranque histórico");
 Assert(ResidueReport.Describe([new("Carpeta",@"C:\\App","prueba",1048576),new("Carpeta",@"C:\\App\\Cache","prueba",1048576)]).Contains("1 carpetas medidas"),"Residuos anidados no duplicados");
+Assert(GameCompatibility.MemoryResult(8UL*1048576)=="Alcanza RAM mínima"&&GameCompatibility.MemoryResult(12UL*1048576)=="Alcanza RAM recomendada"&&GameCompatibility.MemoryResult(null)=="No verificado","Compatibilidad RAM sin adivinar datos ausentes");
 var folder=Path.Combine(Path.GetTempPath(),"ConfigMiPC-Smoke-"+Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(folder);
 try

@@ -21,6 +21,25 @@ public sealed partial class MainWindow
         grid.Setters.Add(new Setter(DataGrid.HorizontalGridLinesBrushProperty,Brush("#E2E8F0")));
         Resources[typeof(DataGrid)]=grid;
     }
+    private void GroupGuardianSections()
+    {
+        var headings=new Dictionary<string,string>{
+            ["Gaming"]="Gaming y compatibilidad",["Diagnóstico rápido de rendimiento"]="Rendimiento",
+            ["Inicio automático del usuario"]="Inicio de Windows",["Hábitos de actividad y horarios sugeridos"]="Hábitos",
+            ["Último uso observado de programas"]="Uso y desinstalación de programas",
+            ["Bandeja de recomendaciones (últimos 30 días; hasta 200)"]="Recomendaciones y archivos"
+        };
+        var children=content.Children.Cast<UIElement>().ToArray();
+        var starts=children.Select((node,index)=>(node,index)).Where(x=>x.node is TextBox t&&headings.ContainsKey(t.Text)).ToArray();
+        for(int i=starts.Length-1;i>=0;i--)
+        {
+            int start=starts[i].index,end=i+1<starts.Length?starts[i+1].index:children.Length;
+            var title=headings[((TextBox)starts[i].node).Text];
+            var panel=new StackPanel{Margin=new Thickness(10)};
+            for(int n=start;n<end;n++){content.Children.Remove(children[n]);panel.Children.Add(children[n]);}
+            content.Children.Insert(start,new Expander{Header=title,Content=panel,IsExpanded=title=="Gaming y compatibilidad"&&Modules.GamingSession.Active(),Margin=new Thickness(0,6,0,8)});
+        }
+    }
     private void CopyVisibleSummary()
     {
         var lines=new List<string>();
