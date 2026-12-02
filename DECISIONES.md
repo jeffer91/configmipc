@@ -76,3 +76,6 @@ Opción explícita desactivada por defecto: consulta WinGet de solo inventario u
 
 ### Bloque 2 — rendimiento avanzado
 Captura rápida incorpora diferencia de tiempo CPU por PID y hora de inicio, normalizada por procesadores lógicos, hasta ocho procesos observables. Consulta detallada opcional reutiliza contadores GPU de Windows y añade zonas térmicas ACPI si existen; no atribuye esas zonas a CPU/GPU ni suma motores gráficos. No añade vigilancia permanente. Las dos compilaciones anteriores aprobadas; esta pendiente.
+
+### Bloque 2 — cierre técnico parcial
+Revisión de disco, rutas y reconstrucción de vigilancia pasan detrás del filtro de carga de Guardian. Retiro de carpeta vacía exige registro vigente y segunda comprobación de ruta y contenido; no elimina riesgo de carrera ni habilita retiro recursivo. Historial central incluye desinstalaciones y capturas de rendimiento. La compilación a352983 fue aprobada. Pendientes funcionales: atribución exclusiva de residuos no vacíos, impacto de arranque, aprendizaje transversal y pruebas en PC. No se declara cierre completo.

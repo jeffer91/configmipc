@@ -98,24 +98,6 @@ internal sealed class GuardianHost : IDisposable
                 var key=GuardianUsage.Observe(state.Apps);
                 if(key is not null)state.Usage=state.Usage.Where(x=>x.Key!=key).Prepend(new UsageObservation(key,now)).Take(5000).ToArray();
             }
-            if(!quiet && now>=nextDisk)
-            {
-                nextDisk=now.AddMinutes(5);
-                MeasureDisks(s,now);
-                ReviewRoutes();
-                Maintenance(now);
-            }
-            if(!quiet && now>=nextWatch)
-            {
-                nextWatch=now.AddMinutes(5);
-                var roots=AuditService.WatchRoots(stop.Token);
-                if(!roots.SequenceEqual(state.Roots,StringComparer.OrdinalIgnoreCase) || watchers.Count==0)
-                {
-                    RebuildWatchers(roots);
-                    state.Roots=roots;Interlocked.Exchange(ref dirty,1);
-                    Add("Rutas","Ubicaciones personales vigiladas actualizadas.");
-                }
-            }
             if(!quiet)diskProbe??=new DiskActivityProbe();
             var disk=quiet?null:diskProbe?.Sample();
             state.DiskBusyPercent=disk;
@@ -128,6 +110,24 @@ internal sealed class GuardianHost : IDisposable
             }
             else
             {
+                if( now>=nextDisk)
+                {
+                    nextDisk=now.AddMinutes(5);
+                    MeasureDisks(s,now);
+                    ReviewRoutes();
+                    Maintenance(now);
+                }
+                if( now>=nextWatch)
+                {
+                    nextWatch=now.AddMinutes(5);
+                    var roots=AuditService.WatchRoots(stop.Token);
+                    if(!roots.SequenceEqual(state.Roots,StringComparer.OrdinalIgnoreCase) || watchers.Count==0)
+                    {
+                        RebuildWatchers(roots);
+                        state.Roots=roots;Interlocked.Exchange(ref dirty,1);
+                        Add("Rutas","Ubicaciones personales vigiladas actualizadas.");
+                    }
+                }
                 if(now>=nextEventReview)
                 {
                     nextEventReview=now.AddSeconds(30);

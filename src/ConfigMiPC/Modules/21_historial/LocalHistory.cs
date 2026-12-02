@@ -48,6 +48,8 @@ internal static class LocalHistory
         items.AddRange(CleanupService.History().Select(x=>new HistoryItem(x.Date,"Limpieza",x.Path,x.State,x.Detail)));
         items.AddRange(Changes().Select(x=>new HistoryItem(x.Date,x.Subject,x.New,x.State,x.Old)));
         try{items.AddRange(GuardianStore.State().Alerts.Select(x=>new HistoryItem(x.Date,"Guardian / "+x.Kind,x.Path??"",x.Message,x.Destination)));}catch(IOException){}catch(JsonException){}
+        items.AddRange(UninstallReview.History().Select(x=>new HistoryItem(x.Date,"Desinstalación",x.App.Name,x.State,x.App.Location)));
+        items.AddRange(PerformanceReview.History().Select(x=>new HistoryItem(x.Date,"Rendimiento","Captura manual","Medición",string.Join("; ",x.Findings))));
         items.AddRange(StartupReview.History().Select(x=>new HistoryItem(x.Date,"Inicio de Windows",x.Entry.Name,x.State)));
         items.AddRange(ResidueRetirement.History().Select(x=>new HistoryItem(x.Date,"Retiro de carpeta",x.Program,x.State,x.Path)));
         items.AddRange(OptimizationFeedback.Read().Select(x=>new HistoryItem(x.Date,"Valoración / "+x.Category,x.Subject,x.Verdict)));

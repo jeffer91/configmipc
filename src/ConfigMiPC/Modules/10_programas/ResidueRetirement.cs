@@ -9,6 +9,7 @@ internal static class ResidueRetirement
     internal static void RemoveEmptyInstallFolder(UninstallReviewRecord record,CancellationToken token)
     {
         // No recursive deletion, no registry or service changes. Only the recorded empty install directory.
+        if(!UninstallReview.History().Contains(record))throw new IOException("Registro de desinstalación no vigente.");
         var app=record.App;
         if(string.IsNullOrWhiteSpace(app.Location)||!Path.IsPathFullyQualified(app.Location))throw new IOException("Ubicación no confirmada.");
         var path=Path.TrimEndingDirectorySeparator(Path.GetFullPath(app.Location));
@@ -30,6 +31,9 @@ internal static class ResidueRetirement
             var e=new ResidueRetirementEvent(Guid.NewGuid(),DateTimeOffset.Now,app.Name,path,"Retiro autorizado; pendiente de comprobación");
             Save(e);
             token.ThrowIfCancellationRequested();
+            PreferredPaths.CheckDirectory(path);
+            RuleStore.AssertAllowed(path);
+            if((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0||Directory.EnumerateFileSystemEntries(path).Any())throw new IOException("La carpeta cambió antes del retiro.");
             Directory.Delete(path,false);
             if(Directory.Exists(path))throw new IOException("No se confirmó el retiro.");
             Save(e with{State="Carpeta vacía retirada; 0 bytes de contenido"});
