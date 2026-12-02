@@ -79,3 +79,6 @@ Captura rápida incorpora diferencia de tiempo CPU por PID y hora de inicio, nor
 
 ### Bloque 2 — cierre técnico parcial
 Revisión de disco, rutas y reconstrucción de vigilancia pasan detrás del filtro de carga de Guardian. Retiro de carpeta vacía exige registro vigente y segunda comprobación de ruta y contenido; no elimina riesgo de carrera ni habilita retiro recursivo. Historial central incluye desinstalaciones y capturas de rendimiento. La compilación a352983 fue aprobada. Pendientes funcionales: atribución exclusiva de residuos no vacíos, impacto de arranque, aprendizaje transversal y pruebas en PC. No se declara cierre completo.
+
+### Bloque 3 — inicio Gaming
+Detección por nombre de FC26, FC26Trial y PokeMMO; identidad PID y hora de inicio. Aviso de detección y autorización explícita de sesión, caduca al terminar el proceso. Guardian ya aplaza análisis por juego independientemente de autorización. No se cambian planes ni prioridades ni se cierran procesos en esta etapa. Bloque 2 último CI aprobado; pruebas físicas y pendientes funcionales siguen abiertos.

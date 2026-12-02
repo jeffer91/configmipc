@@ -52,6 +52,17 @@ public sealed partial class MainWindow
         AddMutationButton("Desactivar y quitar inicio automático",()=>{GuardianStore.Disable();Render();status.Text="Desactivación solicitada.";});
         AddButton("Actualizar estado y avisos",Render);
         AddText($"Cambios pendientes en último registro: {state.PendingEvents.Length} · revisión semanal: {state.LastWeeklyReview:g} · mensual: {state.LastMonthlyReview:g}");
+        AddText("Gaming",19,true);
+        var games=GamingSession.Detect();
+        AddText(GamingSession.Active()?"Sesión autorizada activa.":"Sin sesión Gaming autorizada.");
+        var gameGrid=MakeGrid(games,[("Juego","Name"),("Proceso","Id")]);
+        content.Children.Add(gameGrid);
+        AddMutationButton("Autorizar sesión Gaming",()=>{
+            if(gameGrid.SelectedItem is not GameIdentity game){status.Text="Selecciona un juego activo.";return;}
+            if(System.Windows.MessageBox.Show(this,"¿Autorizar esta sesión? Por ahora solo se mantienen aplazados los análisis de Guardian; no se cierran aplicaciones ni se cambia energía.","Gaming",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            GamingSession.Authorize(game);Render();status.Text="Sesión autorizada.";
+        });
+        AddText("La autorización corresponde al proceso actual y caduca cuando termina. No autoriza cambios adicionales.");
         AddText("Diagnóstico rápido de rendimiento",19,true);
         AddText("Captura bajo demanda de tres segundos. Una carga alta no demuestra por sí sola un cuello de botella.");
         var performanceOutput=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,MinHeight=100,AcceptsReturn=true};

@@ -26,6 +26,7 @@ internal sealed class GuardianHost : IDisposable
     private DateTimeOffset nextMaintenance=DateTimeOffset.MinValue,nextCheckpoint=DateTimeOffset.MinValue;
     private string[]? lastAuditedRoots;
     private bool running,disposed,ownsMutex;
+    private GameIdentity? lastGame;
     private Dictionary<string,AuditItem> pending=new(StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> BusyNames=new(StringComparer.OrdinalIgnoreCase){"FC26","FC26Trial","PokeMMO","obs64","obs32"};
     internal GuardianHost(Action<int> shutdown) => this.shutdown=shutdown;
@@ -88,6 +89,13 @@ internal sealed class GuardianHost : IDisposable
             state.Error="";
             state.Status=s.Paused?"Pausado":"Activo";
             if(s.Paused){ClearWatchers();fileEvents.Clear();nextWatch=DateTimeOffset.MinValue;Interlocked.Exchange(ref dirty,1);return;}
+            var game=GamingSession.Detect().FirstOrDefault();
+            if(game!=lastGame)
+            {
+                if(game is not null)Notify("ConfigMiPC Gaming","Juego detectado: "+game.Name+". Abre ConfigMiPC para autorizar la sesión.");
+                else if(lastGame is not null)Add("Gaming","Juego finalizado. Guardian retomará las revisiones cuando la carga lo permita.");
+                lastGame=game;
+            }
             var busy=Busy();
             var profile=ProfileService.Load();
             var quiet=busy || profile.Name is "Gaming" or "Multimedia";
