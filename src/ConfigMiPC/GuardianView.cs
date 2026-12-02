@@ -18,13 +18,13 @@ public sealed partial class MainWindow
     {
         var s=GuardianStore.Settings();var state=GuardianStore.State();
         AddText(!s.Enabled?"Desactivado":state.IsRecent?state.Status:"Habilitado, sin actividad reciente",20,true);
-        AddText("Guardian funciona en un proceso separado y en la bandeja del sistema. No mueve ni elimina archivos.");
+        AddText("Guardian funciona en un proceso separado y en la bandeja del sistema. El inicio autorizado utiliza el Programador de tareas de Windows, con hasta tres reintentos ante fallos. No mueve ni elimina archivos.");
         AddText($"Última actividad: {(state.Heartbeat==default?"Sin registro":state.Heartbeat.ToLocalTime().ToString("g"))} · Disco: {state.SpaceLevel}");
         if(state.IsRecent)AddText($"Consumo de Guardian: {(state.GuardianCpuPercent is double cpu?cpu.ToString("N2")+" %":"Sin muestra")} CPU · {state.GuardianWorkingSetBytes/1048576d:N1} MB RAM residente.");
         if(state.LastAudit is not null)AddText($"Última auditoría: {state.LastAudit:g}"+(state.AuditPartial?" (parcial)":""));
         if(!string.IsNullOrWhiteSpace(state.Error))AddText("Último error: "+state.Error);
         var notifications=new CheckBox { Content="Mostrar notificaciones agrupadas",IsChecked=s.Notifications,Margin=new Thickness(0,8,0,8) };
-        var startup=new CheckBox { Content="Iniciar Guardian al iniciar sesión en Windows",IsChecked=!s.Enabled||s.StartWithWindows,Margin=new Thickness(0,8,0,8) };
+        var startup=new CheckBox { Content="Iniciar Guardian con Windows y recuperar tras fallos",IsChecked=!s.Enabled||s.StartWithWindows,Margin=new Thickness(0,8,0,8) };
         content.Children.Add(notifications);content.Children.Add(startup);
         var alert=new TextBox { Text=s.AlertGB.ToString(),Width=100,HorizontalAlignment=HorizontalAlignment.Left };
         AddText("Umbral histórico en GB (20 a 100); la evaluación actual es adaptativa por capacidad");content.Children.Add(alert);
@@ -33,6 +33,7 @@ public sealed partial class MainWindow
         AddMutationButton("Habilitar / guardar ajustes",()=>{
             if(!int.TryParse(alert.Text,out var gb)||gb<20||gb>100||!int.TryParse(min.Text,out var mb)||mb<10||mb>10000)throw new InvalidOperationException("Revisa los límites de las opciones.");
             GuardianStore.Executable();
+            if(startup.IsChecked==true && System.Windows.MessageBox.Show(this,"¿Autorizar el inicio de Guardian con Windows y hasta tres reintentos automáticos ante fallos? No se ejecutará como administrador.","Inicio de Guardian",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             GuardianStore.SetStartup(startup.IsChecked==true);
             GuardianStore.SaveSettings(new(true,false,notifications.IsChecked==true,startup.IsChecked==true,gb,mb));
             GuardianStore.Launch(true);Render();status.Text="Inicio solicitado. Actualiza para comprobar actividad.";

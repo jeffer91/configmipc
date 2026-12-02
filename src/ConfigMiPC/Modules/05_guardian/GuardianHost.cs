@@ -55,7 +55,7 @@ internal sealed class GuardianHost : IDisposable
             timer.Start();
             _=Tick();
         }
-        catch(Exception ex){try{state.Error=ex.Message;state.Status="No iniciado";state.Heartbeat=DateTimeOffset.MinValue;if(ownsMutex)GuardianStore.SaveState(state);}catch{}app.Shutdown();}
+        catch(Exception ex){try{state.Error=ex.Message;state.Status="No iniciado";state.Heartbeat=DateTimeOffset.MinValue;if(ownsMutex)GuardianStore.SaveState(state);}catch{}app.Shutdown(1);}
     }
     private void Safe(Action action){try{action();}catch(Exception ex){Notify("Guardian",ex.Message);}}
     private void Notify(string title,string body)

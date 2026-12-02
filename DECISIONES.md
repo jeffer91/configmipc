@@ -28,3 +28,6 @@ Implementación parcial: proceso de fondo separado de la ventana (todavía WPF),
 Pendiente: motor independiente ligero, recuperación automática ante fallos, detección de actividad de disco, acumulaciones y traslados agrupados, verificación de destinos efectivos y pruebas de rendimiento.
 Objetivos, no mediciones: CPU media <=0,5% normal y <=0,2% jugando; RAM residente <=50 MB. No declarar cumplimiento sin pruebas.
 Trabajar directamente en main, sin ramas adicionales.
+
+### Recuperación de Guardian
+Se incorpora tarea de inicio por usuario interactivo, sin elevación, sin límite de ejecución y con tres reintentos separados por un minuto ante salida con error. Se elimina el inicio duplicado por registro al guardar ajustes. Requiere autorización y validación en Windows. No detecta bloqueos sin salida ni garantiza recuperación tras cierre manual. El motor todavía utiliza WPF.

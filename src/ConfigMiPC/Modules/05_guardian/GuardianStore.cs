@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using Microsoft.Win32;
+using System.Security.Principal;
 using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
 
@@ -62,16 +63,47 @@ internal static class GuardianStore
         if(background) psi.ArgumentList.Add("--guardian");
         using var process=Process.Start(psi) ?? throw new InvalidOperationException("No se pudo iniciar ConfigMiPC.");
     }
+    private static string TaskName => "ConfigMiPC.Guardian."+ (WindowsIdentity.GetCurrent().User?.Value ?? throw new InvalidOperationException("Cuenta no identificada."));
+    private static dynamic Scheduler()
+    {
+        var type=Type.GetTypeFromProgID("Schedule.Service")??throw new IOException("Programador de tareas no disponible.");
+        dynamic service=Activator.CreateInstance(type)!;service.Connect();return service;
+    }
+    private static bool TaskExists()
+    {
+        try{dynamic service=Scheduler();dynamic task=service.GetFolder("\\").GetTask(TaskName);return task.Enabled && string.Equals((string)task.Definition.Actions.Item(1).Path,Executable(),StringComparison.OrdinalIgnoreCase);}
+        catch{return false;}
+    }
+    private static void RegisterTask()
+    {
+        dynamic service=Scheduler();dynamic folder=service.GetFolder("\\");dynamic definition=service.NewTask(0);
+        string sid=WindowsIdentity.GetCurrent().User!.Value;
+        definition.RegistrationInfo.Description="Guardian de ConfigMiPC: inicio y recuperación autorizados.";
+        definition.Principal.UserId=sid;definition.Principal.LogonType=3;definition.Principal.RunLevel=0;
+        definition.Settings.Enabled=true;definition.Settings.StartWhenAvailable=true;definition.Settings.DisallowStartIfOnBatteries=false;definition.Settings.StopIfGoingOnBatteries=false;
+        definition.Settings.ExecutionTimeLimit="PT0S";definition.Settings.MultipleInstances=2;definition.Settings.RestartInterval="PT1M";definition.Settings.RestartCount=3;
+        dynamic trigger=definition.Triggers.Create(9);trigger.UserId=sid;trigger.Enabled=true;
+        dynamic action=definition.Actions.Create(0);action.Path=Executable();action.Arguments="--guardian";action.WorkingDirectory=Path.GetDirectoryName(Executable());
+        folder.RegisterTaskDefinition(TaskName,definition,6,sid,null,3,null);
+        if(!TaskExists())throw new IOException("No se confirmó la tarea de Guardian.");
+    }
+    private static void RemoveTask()
+    {
+        dynamic service=Scheduler();dynamic folder=service.GetFolder("\\");
+        try{folder.DeleteTask(TaskName,0);}catch(System.Runtime.InteropServices.COMException ex) when(unchecked((uint)ex.HResult)==0x80070002){}
+    }
     internal static bool HasStartup()
     {
+        if(TaskExists())return true;
         using var key=Registry.CurrentUser.OpenSubKey(RunKey);
         return key?.GetValue(RunName) is string value && string.Equals(value,$"\"{Executable()}\" --guardian",StringComparison.OrdinalIgnoreCase);
     }
     internal static void SetStartup(bool enabled)
     {
         using var key=Registry.CurrentUser.CreateSubKey(RunKey) ?? throw new InvalidOperationException("No se pudo acceder al inicio del usuario.");
-        if(enabled) key.SetValue(RunName,$"\"{Executable()}\" --guardian",RegistryValueKind.String);
-        else key.DeleteValue(RunName,false);
+        if(enabled) RegisterTask();
+        else RemoveTask();
+        key.DeleteValue(RunName,false);
     }
     internal static void Disable()
     {
