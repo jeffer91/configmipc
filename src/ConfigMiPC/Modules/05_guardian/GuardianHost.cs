@@ -22,7 +22,7 @@ internal sealed class GuardianHost : IDisposable
     private DateTimeOffset nextEventReview=DateTimeOffset.MinValue;
     private DateTimeOffset nextMaintenance=DateTimeOffset.MinValue,nextCheckpoint=DateTimeOffset.MinValue;
     private string[]? lastAuditedRoots;
-    private bool running,disposed,ownsMutex;
+    private bool running,disposed,ownsMutex,notificationPending;
     private Dictionary<string,AuditItem> pending=new(StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> BusyNames=new(StringComparer.OrdinalIgnoreCase){"FC26","FC26Trial","PokeMMO","obs64","obs32"};
     internal GuardianHost(System.Windows.Application app) => this.app=app;
@@ -102,10 +102,11 @@ internal sealed class GuardianHost : IDisposable
                     Add("Rutas","Ubicaciones personales vigiladas actualizadas.");
                 }
             }
+            var busy=Busy();
             var profile=ProfileService.Load();
             var cpu=await PerformanceService.Cpu(stop.Token,500);
             highCpuSamples=cpu is >=85 ? Math.Min(3,highCpuSamples+1) : 0;
-            if(Busy() || profile.Name is "Gaming" or "Multimedia" || PerformanceService.LowBattery() || highCpuSamples>=3)
+            if(busy || profile.Name is "Gaming" or "Multimedia" || PerformanceService.LowBattery() || highCpuSamples>=3)
             {
                 state.Status="Activo · análisis intensivo pospuesto por perfil, juego, grabación, batería o carga alta";
             }
@@ -129,6 +130,12 @@ internal sealed class GuardianHost : IDisposable
                         foreach(var a in found.Where(a=>!old.TryGetValue(a.Key,out var b)||b.Version!=a.Version||b.Location!=a.Location).Take(30))
                             Add("Programas",$"Instalación o cambio registrado: {a.Name} {a.Version}. Ubicación declarada: {(string.IsNullOrWhiteSpace(a.Location)?"No disponible":a.Location)}. Requiere verificar.",a.Location);
                     }
+                    if(state.Apps is not null)
+                    {
+                        var currentKeys=found.Select(a=>a.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                        foreach(var removed in state.Apps.Where(a=>!currentKeys.Contains(a.Key)).Take(30))
+                            Add("Desinstalación posible",$"Ya no se encuentra {removed.Name} en el inventario. ¿Quieres revisar posibles residuos? No se eliminará nada automáticamente.",removed.Location);
+                    }
                     state.Apps=found;state.LastInventory=DateTimeOffset.Now;
                 }
                 var intervalDue=state.LastAudit is null||now-state.LastAudit.Value>=TimeSpan.FromHours(1);
@@ -140,10 +147,11 @@ internal sealed class GuardianHost : IDisposable
                     Reconcile(result,s);
                 }
             }
-            if(s.Notifications && state.Alerts.FirstOrDefault()!=previous)
+            if(state.Alerts.FirstOrDefault()!=previous)notificationPending=true;
+            if(s.Notifications && notificationPending && !busy && profile.Name is not ("Gaming" or "Multimedia"))
             {
-                var count=state.Alerts.TakeWhile(a=>a!=previous).Count();
-                Notify("ConfigMiPC Guardian",$"{count} aviso(s) nuevo(s). Abre Guardian para revisar.");
+                Notify("ConfigMiPC Guardian",state.Alerts.FirstOrDefault()?.Message ?? "Revisa las recomendaciones pendientes.");
+                notificationPending=false;
             }
         }
         catch(OperationCanceledException){}
@@ -255,12 +263,13 @@ internal sealed class GuardianHost : IDisposable
     }
     private static bool Busy()
     {
-        bool busy=false;
-        foreach(var p in Process.GetProcesses())
+        foreach(var name in BusyNames)
         {
-            using(p){try{if(BusyNames.Contains(p.ProcessName))busy=true;}catch(InvalidOperationException){}}
+            var processes=Process.GetProcessesByName(name);
+            try{if(processes.Length>0)return true;}
+            finally{foreach(var process in processes)process.Dispose();}
         }
-        return busy;
+        return false;
     }
     private void RebuildWatchers(string[] roots)
     {

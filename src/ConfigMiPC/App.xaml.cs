@@ -42,6 +42,7 @@ public partial class App : System.Windows.Application
         }
         MainWindow = new MainWindow();
         MainWindow.Show();
+        try{if(GuardianStore.Settings().Enabled)GuardianStore.Launch(true);}catch(Exception ex){System.Diagnostics.Trace.WriteLine("Guardian: "+ex.Message);}
         if(e.Args.Contains("--updated",StringComparer.Ordinal))System.Windows.MessageBox.Show(MainWindow,"Actualización instalada. Se abrió el ejecutable principal.","ConfigMiPC");
     }
     protected override void OnExit(ExitEventArgs e)
