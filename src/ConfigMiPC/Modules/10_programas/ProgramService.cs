@@ -4,17 +4,17 @@ using System.Text;
 using System.Text.RegularExpressions;
 using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
-internal sealed record ProgramEntry(string Name,string? Id,string Url,string Method);
+internal sealed record ProgramEntry(string Name,string? Id,string Url,string Method,string Source="winget",string Category="Utilidades");
 internal static class ProgramService
 {
     internal static readonly ProgramEntry[] Catalog=[
-        new("EA Sports FC 26",null,"https://www.ea.com/games/ea-sports-fc/fc-26","Instalación guiada; verificar plataforma y licencia"),
+        new("EA Sports FC 26",null,"https://www.ea.com/games/ea-sports-fc/fc-26","Instalación guiada; verificar plataforma y licencia","manual","Juegos"),
         new("EA App","ElectronicArts.EADesktop","https://www.ea.com/ea-app","WinGet; biblioteca de juegos guiada"),
         new("Word web gratuito",null,"https://word.cloud.microsoft/","Web"),
         new("Excel web gratuito",null,"https://excel.cloud.microsoft/","Web"),
         new("Foxit PDF Reader","Foxit.FoxitReader","https://www.foxit.com/pdf-reader/","WinGet"),
-        new("Claude",null,"https://claude.ai/","Web"),
-        new("ChatGPT",null,"https://chatgpt.com/","Web"),
+        new("Claude",null,"https://claude.ai/download","Instalador oficial","manual","IA y comunicación"),
+        new("ChatGPT","9PLM9XGG6VKS","https://apps.microsoft.com/detail/9PLM9XGG6VKS","Microsoft Store","msstore","IA y comunicación"),
         new("Visual Studio Code","Microsoft.VisualStudioCode","https://code.visualstudio.com/","WinGet"),
         new("Brave","Brave.Brave","https://brave.com/download/","WinGet"),
         new("Git","Git.Git","https://git-scm.com/downloads","WinGet"),
@@ -25,8 +25,44 @@ internal static class ProgramService
         new("Python 3.13","Python.Python.3.13","https://www.python.org/downloads/","WinGet"),
         new("7-Zip","7zip.7zip","https://www.7-zip.org/","WinGet"),
         new("Telegram","Telegram.TelegramDesktop","https://desktop.telegram.org/","WinGet"),
-        new("WhatsApp",null,"https://web.whatsapp.com/","Web"),
-        new("PokeMMO",null,"https://pokemmo.com/en/downloads/","Instalación guiada")
+        new("WhatsApp","9NKSQGP7F2NH","https://apps.microsoft.com/detail/9NKSQGP7F2NH","Microsoft Store","msstore","IA y comunicación"),
+        new("PokeMMO",null,"https://pokemmo.com/en/downloads/","Instalación guiada","manual","Juegos"),
+        new("Power BI Desktop","9NTXR16HNW1T","https://apps.microsoft.com/detail/9NTXR16HNW1T","Microsoft Store","msstore","Productividad"),
+        new("Windows Terminal","9N0DX20HK701","https://apps.microsoft.com/detail/9N0DX20HK701","Microsoft Store","msstore","Desarrollo"),
+        new("PowerPoint gratuito",null,"https://powerpoint.cloud.microsoft/","Web","manual","Productividad"),
+        new("Microsoft Teams","Microsoft.Teams","https://www.microsoft.com/microsoft-teams/download-app","WinGet","winget","Productividad"),
+        new("Zoom","Zoom.Zoom","https://zoom.us/download","WinGet","winget","Productividad"),
+        new("Zotero","DigitalScholar.Zotero","https://www.zotero.org/download/","WinGet","winget","Productividad"),
+        new("LibreOffice","TheDocumentFoundation.LibreOffice","https://www.libreoffice.org/download/","WinGet","winget","Productividad"),
+        new("FirmaEC",null,"https://www.firmadigital.gob.ec/","Instalación oficial guiada","manual","Productividad"),
+        new("Bizagi Modeler",null,"https://www.bizagi.com/en/platform/modeler","Instalación oficial guiada","manual","Productividad"),
+        new("Discord","Discord.Discord","https://discord.com/download","WinGet","winget","IA y comunicación"),
+        new("GitHub CLI","GitHub.cli","https://cli.github.com/","WinGet","winget","Desarrollo"),
+        new("Postman","Postman.Postman","https://www.postman.com/downloads/","WinGet","winget","Desarrollo"),
+        new("DBeaver Community","dbeaver.dbeaver","https://dbeaver.io/download/","WinGet","winget","Desarrollo"),
+        new("DB Browser for SQLite","DBBrowserForSQLite.DBBrowserForSQLite","https://sqlitebrowser.org/","WinGet","winget","Desarrollo"),
+        new(".NET SDK 10","Microsoft.DotNet.SDK.10","https://dotnet.microsoft.com/download","WinGet","winget","Desarrollo"),
+        new("Audacity","Audacity.Audacity","https://www.audacityteam.org/download/","WinGet","winget","Multimedia"),
+        new("VLC","VideoLAN.VLC","https://www.videolan.org/vlc/","WinGet","winget","Multimedia"),
+        new("CapCut",null,"https://www.capcut.com/","Instalador oficial","manual","Multimedia"),
+        new("TikTok LIVE Studio",null,"https://www.tiktok.com/studio/download","Instalador oficial","manual","Multimedia"),
+        new("HandBrake","HandBrake.HandBrake","https://handbrake.fr/","WinGet","winget","Multimedia"),
+        new("GIMP","GIMP.GIMP.3","https://www.gimp.org/downloads/","WinGet","winget","Multimedia"),
+        new("Inkscape","Inkscape.Inkscape","https://inkscape.org/","WinGet","winget","Multimedia"),
+        new("ShareX","ShareX.ShareX","https://getsharex.com/","WinGet","winget","Multimedia"),
+        new("Kdenlive","KDE.Kdenlive","https://kdenlive.org/","WinGet","winget","Multimedia"),
+        new("PowerToys","Microsoft.PowerToys","https://learn.microsoft.com/windows/powertoys/","WinGet","winget","Utilidades"),
+        new("Everything","voidtools.Everything","https://www.voidtools.com/","WinGet","winget","Utilidades"),
+        new("WizTree","AntibodySoftware.WizTree","https://diskanalyzer.com/","WinGet","winget","Utilidades"),
+        new("CrystalDiskInfo","CrystalDewWorld.CrystalDiskInfo","https://crystalmark.info/","WinGet","winget","Utilidades"),
+        new("HWiNFO","REALiX.HWiNFO","https://www.hwinfo.com/","WinGet","winget","Utilidades"),
+        new("Dropbox","Dropbox.Dropbox","https://www.dropbox.com/install","WinGet","winget","Utilidades"),
+        new("MEGA","Mega.MEGASync","https://mega.io/desktop","WinGet","winget","Utilidades"),
+        new("Rufus",null,"https://rufus.ie/","Portable oficial guiado","manual","Utilidades"),
+        new("Sysinternals Suite",null,"https://learn.microsoft.com/sysinternals/downloads/sysinternals-suite","Portable oficial guiado","manual","Utilidades"),
+        new("NVIDIA App","Nvidia.NVIDIAApp","https://www.nvidia.com/software/nvidia-app/","WinGet","winget","Juegos"),
+        new("Steam","Valve.Steam","https://store.steampowered.com/about/","WinGet","winget","Juegos"),
+        new("MSI Afterburner",null,"https://www.msi.com/Landing/afterburner/graphics-cards","Instalador oficial","manual","Juegos")
     ];
     private static string Winget()
     {
@@ -53,14 +89,14 @@ internal static class ProgramService
     }
     internal static Task<string> ListInstalled(bool upgrades,CancellationToken token)=>ReadCommand(upgrades?["list","--upgrade-available","--source","winget","--disable-interactivity"]:["list","--source","winget","--disable-interactivity"],token);
     internal static Task<string> ListExact(string id,CancellationToken token)=>ReadCommand(["list","--id",ValidateId(id),"--exact","--source","winget","--disable-interactivity"],token);
-    private static async Task<string> ReadCommand(string[] args,CancellationToken token)
+    internal static async Task<string> ReadCommand(string[] args,CancellationToken token)
     {
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(token);timeout.CancelAfter(TimeSpan.FromSeconds(90));
         using var p=Process.Start(Info(args,false))??throw new IOException("No se pudo iniciar WinGet.");
         var stdout=p.StandardOutput.ReadToEndAsync();var stderr=p.StandardError.ReadToEndAsync();
         try{await p.WaitForExitAsync(timeout.Token);}
         catch(OperationCanceledException){try{if(!p.HasExited)p.Kill(entireProcessTree:true);}catch{}if(!token.IsCancellationRequested)throw new TimeoutException("WinGet superó 90 segundos.");throw;}
-        return $"Código: {p.ExitCode}\n"+await stdout+"\n"+await stderr;
+        return $"Código: {p.ExitCode}\n"+await stdout.WaitAsync(timeout.Token)+"\n"+await stderr.WaitAsync(timeout.Token);
     }
     internal enum Presence{Installed,Missing,Unknown}
     internal static Presence InterpretList(string output,string id)

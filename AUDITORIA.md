@@ -74,3 +74,6 @@ RC6 registró timeout en las seis primeras consultas tras 149 segundos. Se incor
 
 ## RC9
 Selector explícito de paquetes WinGet, selección de todos/pendientes, comprobación previa y posterior, cola interactiva con parada segura, persistencia de resultados y alta de IDs revisados. Web y juegos separados. Resumen compacto con verificación de rutas vigente hasta siete días, registro de consulta de hardware y configuración conjunta de cachés npm/pip. El actualizador comprueba SHA-256 del ejecutable principal después del reemplazo y rechaza nombres temporales. Pendiente validar físicamente instalación y actualización. No se certifica la ubicación de todos los componentes de terceros ni se eliminan respaldos automáticamente.
+
+## RC10
+Centro de programas con búsqueda por nombre en WinGet y Microsoft Store, inventario por fuente, filtros, catálogo ampliado, instalación de faltantes y actualización separada de paquetes confirmados, registros por fuente e ID. Store consulta y configura volúmenes Appx existentes; si D no está registrado se usa Configuración de Windows. No se fuerzan rutas, no se aceptan licencias de aplicaciones automáticamente, ni se instalan aplicaciones ausentes en modo actualización. Los resultados de tablas ambiguas o truncadas no se ejecutan. Pendiente validar fuentes por región y pruebas físicas de instaladores y Appx.

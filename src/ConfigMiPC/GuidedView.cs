@@ -33,7 +33,7 @@ public sealed partial class MainWindow
         try{target=PreferredPaths.Target();}catch{}
         bool structure=false,routes=false,cache=false,guardian=false;
         int detected=0;int programCount=ProgramService.Catalog.Count(x=>x.Id is not null);
-        try{var results=LocalDatabase.Default.Read<Dictionary<string,string>>("program-results");if(results is not null)detected=ProgramService.Catalog.Count(x=>x.Id is not null&&results.TryGetValue(x.Id,out var value)&&value.StartsWith("Instalado"));}catch{}
+        try{var results=LocalDatabase.Default.Read<Dictionary<string,string>>("program-results");if(results is not null)detected=ProgramService.Catalog.Count(x=>x.Id is not null&&(results.TryGetValue(PackageCenter.Key(x.Source,x.Id),out var value)||results.TryGetValue(x.Id,out value))&&(value.StartsWith("Instalado")||value.StartsWith("Actualizado")||value.StartsWith("Actualización disponible")));}catch{}
         if(target is not null)
         {
             try{structure=SetupService.Folders.All(n=>{try{PreferredPaths.CheckDirectory(Path.Combine(target.Root,n));return true;}catch{return false;}});}catch{}

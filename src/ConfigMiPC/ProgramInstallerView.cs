@@ -1,107 +1,213 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using ConfigMiPC.Core;
 using ConfigMiPC.Modules;
 namespace ConfigMiPC;
 public sealed partial class MainWindow
 {
-    private sealed record InstallRow(ProgramEntry Entry,CheckBox Pick,TextBlock State);
+    private sealed class PackageItem
+    {
+        internal ProgramEntry Entry;
+        internal CheckBox Pick=new();
+        internal TextBlock State=new(){TextWrapping=TextWrapping.Wrap};
+        internal DockPanel Panel=new(){Margin=new Thickness(0,2,0,2)};
+        internal string Code="unknown";
+        internal PackageItem(ProgramEntry entry){Entry=entry;}
+    }
     private void AddProgramInstaller()
     {
-        var rows=new List<InstallRow>();
-        var list=new StackPanel();
+        AddText("Centro de programas · buscar, instalar y actualizar",22,true);
+        var rows=new List<PackageItem>();var list=new StackPanel();
         var summary=new TextBlock{Margin=new Thickness(0,6,0,8),TextWrapping=TextWrapping.Wrap};
-        var order=new[]{"Brave.Brave","7zip.7zip","Git.Git","Microsoft.VisualStudioCode","GitHub.GitHubDesktop","OpenJS.NodeJS.LTS","Python.Python.3.13","Gyan.FFmpeg","Foxit.FoxitReader","OBSProject.OBSStudio","Telegram.TelegramDesktop","ElectronicArts.EADesktop"};
-        var packages=ProgramService.Catalog.Where(x=>x.Id is not null).OrderBy(x=>{var i=Array.IndexOf(order,x.Id);return i<0?999:i;}).ToList();
-        try{foreach(var id in LocalDatabase.Default.Read<string[]>("extra-programs")??[])if(!packages.Any(x=>x.Id==id))packages.Add(new(id,ProgramService.ValidateId(id),"https://github.com/microsoft/winget-pkgs","WinGet"));}catch{}
-        var states=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
-        try{states=LocalDatabase.Default.Read<Dictionary<string,string>>("program-results")??states;}catch{}
-        void Refresh()=>summary.Text=$"{rows.Count(r=>r.Pick.IsChecked==true)} seleccionados / {rows.Count} instalables · {rows.Count(r=>r.State.Text.StartsWith("Instalado"))} detectados · {rows.Count(r=>r.State.Text.StartsWith("Error"))} con incidencias";
-        void AddRow(ProgramEntry item)
+        var filter=new TextBox{MinWidth=220,Margin=new Thickness(0,4,0,6)};
+        var mode=new ComboBox{ItemsSource=new[]{"Todos","Pendientes","Instalados","Actualizaciones","Revisar","Guiados / web"},SelectedIndex=0,Margin=new Thickness(0,4,0,6)};
+        var details=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,MaxHeight=180,MinHeight=55,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+        var storeState=new TextBlock{Text="Microsoft Store: destino sin comprobar",TextWrapping=TextWrapping.Wrap};
+        var saved=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        try{saved=LocalDatabase.Default.Read<Dictionary<string,string>>("program-results")??saved;}catch{}
+        string Key(ProgramEntry e)=>PackageCenter.Key(e.Source,e.Id!);
+        void Refresh()
         {
-            var pick=new CheckBox{Content=item.Name,MinWidth=210,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,3,12,3)};
-            var state=new TextBlock{Text=states.TryGetValue(item.Id!,out var value)?"Anterior: "+value:"Sin comprobar",TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center};
-            var row=new DockPanel();DockPanel.SetDock(pick,Dock.Left);row.Children.Add(pick);row.Children.Add(state);list.Children.Add(row);
-            rows.Add(new(item,pick,state));pick.Checked+=(_,_)=>Refresh();pick.Unchecked+=(_,_)=>Refresh();Refresh();
+            summary.Text=$"{rows.Count(r=>r.Pick.IsChecked==true)} seleccionados · {rows.Count(r=>r.Code is "installed" or "upgrade")} instalados · {rows.Count(r=>r.Code=="missing")} pendientes · {rows.Count(r=>r.Code=="upgrade")} actualizables · {rows.Count(r=>r.Code is "unknown" or "error")} por comprobar";
+            foreach(var r in rows)
+            {
+                var match=string.IsNullOrWhiteSpace(filter.Text)||(r.Entry.Name+" "+r.Entry.Id+" "+r.Entry.Category+" "+r.Entry.Method).Contains(filter.Text.Trim(),StringComparison.OrdinalIgnoreCase);
+                bool visible=mode.SelectedIndex switch{1=>r.Code=="missing",2=>r.Code is "installed" or "upgrade",3=>r.Code=="upgrade",4=>r.Code is "unknown" or "error",5=>r.Entry.Id is null,_=>true};
+                r.Panel.Visibility=match&&visible?Visibility.Visible:Visibility.Collapsed;
+            }
         }
-        foreach(var item in packages)AddRow(item);
-        void SetState(InstallRow r,string value){r.State.Text=value;states[r.Entry.Id!]=value;LocalDatabase.Default.Write("program-results",states);Refresh();}
-        void Select(Func<InstallRow,bool> predicate){foreach(var row in rows)row.Pick.IsChecked=predicate(row);}
-        async Task Verify(bool selectMissing)
+        void AddRow(ProgramEntry e)
         {
-            await RunDiagnostic("Verificando programas...",async token=>{
-                if(selectMissing)Select(_=>false);
-                int done=0;
-                foreach(var row in rows)
+            if(e.Id is not null&&rows.Any(r=>r.Entry.Id is not null&&Key(r.Entry)==Key(e)))return;
+            var r=new PackageItem(e);r.Pick.Content=e.Name+" · "+e.Method;r.Pick.MinWidth=300;r.Pick.Margin=new Thickness(0,0,12,0);
+            r.Pick.IsEnabled=e.Id is not null;
+            r.Code=e.Id is null?"guided":"unknown";
+            r.State.Text=e.Id is null?"Abrir sitio oficial; no automatizado":saved.TryGetValue(Key(e),out var old)?"Anterior: "+old:"Sin comprobar";
+            DockPanel.SetDock(r.Pick,Dock.Left);r.Panel.Children.Add(r.Pick);
+            if(e.Id is null){var b=new Button{Content="Abrir",Margin=new Thickness(0,0,8,0)};b.Click+=(_,_)=>{try{ProgramService.OpenOfficial(e);}catch(Exception ex){status.Text=ex.Message;}};DockPanel.SetDock(b,Dock.Left);r.Panel.Children.Add(b);}
+            r.Panel.Children.Add(r.State);list.Children.Add(r.Panel);rows.Add(r);r.Pick.Checked+=(_,_)=>Refresh();r.Pick.Unchecked+=(_,_)=>Refresh();
+        }
+        void Set(PackageItem r,string code,string label)
+        {
+            r.Code=code;r.State.Text=label;r.State.Foreground=Brush(code is "installed"?"#16754B":code is "error"?"#B42318":"#986000");
+            if(r.Entry.Id is not null)saved[Key(r.Entry)]=label;
+            Refresh();
+        }
+        void Save(){LocalDatabase.Default.Write("program-results",saved);}
+        bool Consent()=>System.Windows.MessageBox.Show(this,"¿Autorizar consultas a los catálogos WinGet y Microsoft Store? Se aceptan los términos de las fuentes para consultar paquetes; no se aceptan licencias de aplicaciones automáticamente.","Fuentes de programas",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;
+        foreach(var e in ProgramService.Catalog.OrderBy(e=>e.Category).ThenBy(e=>e.Name))AddRow(e);
+        try
+        {
+            foreach(var e in LocalDatabase.Default.Read<ProgramEntry[]>("extra-programs-v2")??[])if(e.Id is not null)AddRow(e);
+            foreach(var id in LocalDatabase.Default.Read<string[]>("extra-programs")??[])AddRow(new(id,ProgramService.ValidateId(id),"https://github.com/microsoft/winget-pkgs","WinGet"));
+        }catch{}
+        async Task Scan(CancellationToken token)
+        {
+            foreach(var r in rows.Where(r=>r.Entry.Id is not null))Set(r,"unknown","Sin comprobar en esta consulta");
+            int done=0;
+            foreach(var source in new[]{"winget","msstore"})
+            {
+                ReportProgress(done,4,"Consultando instalados · "+source);
+                var installed=await PackageCenter.List(source,false,token);
+                ReportProgress(++done,4,"Consultando actualizaciones · "+source);
+                var upgrades=await PackageCenter.List(source,true,token);
+                ReportProgress(++done,4,source);
+                var ins=PackageCenter.Parse(installed,source);var ups=PackageCenter.Parse(upgrades,source);
+                details.Text=source+"\n"+installed+"\nActualizaciones:\n"+upgrades;
+                foreach(var item in ins.Concat(ups).DistinctBy(x=>PackageCenter.Key(x.Source,x.Id)))AddRow(new(item.Name,item.Id,"https://"+(source=="msstore"?"apps.microsoft.com/detail/"+item.Id:"github.com/microsoft/winget-pkgs"),source=="msstore"?"Microsoft Store":"WinGet",source,"Detectados"));
+                var map=ins.Select(x=>PackageCenter.Key(x.Source,x.Id)).ToHashSet();var updates=ups.Select(x=>PackageCenter.Key(x.Source,x.Id)).ToHashSet();
+                foreach(var r in rows.Where(r=>r.Entry.Id is not null&&r.Entry.Source==source))
                 {
-                    token.ThrowIfCancellationRequested();ReportProgress(done,rows.Count,row.Entry.Name);
-                    ProgramService.Presence presence;
-                    try{presence=await ProgramService.Detect(row.Entry.Id!,token);}
-                    catch(OperationCanceledException){throw;}
-                    catch(Exception ex){SetState(row,"Error de consulta: "+ex.Message);break;}
-                    SetState(row,presence switch{ProgramService.Presence.Installed=>"Instalado (ubicación por revisar)",ProgramService.Presence.Missing=>"Pendiente",_=>"No confirmado: revisar WinGet"});
-                    if(selectMissing)row.Pick.IsChecked=presence==ProgramService.Presence.Missing;
-                    ReportProgress(++done,rows.Count,row.Entry.Name);
+                    var key=Key(r.Entry);
+                    if(updates.Contains(key))Set(r,"upgrade","Actualización disponible");
+                    else if(map.Contains(key))Set(r,"installed",PackageCenter.Success(upgrades)||PackageCenter.Absent(upgrades)?"Instalado · sin actualización detectada":"Instalado · actualización sin comprobar");
+                    else if(PackageCenter.Success(installed)||PackageCenter.Absent(installed))Set(r,"missing","No localizado · comprobar antes de instalar");
+                    else Set(r,"unknown","Consulta de fuente no completada");
                 }
-            });
+                Save();
+            }
+            Refresh();
         }
-        async Task InstallRows(InstallRow[] chosen)
+        async Task RunQueue(bool upgrade,bool all)
         {
-            if(chosen.Length==0){status.Text="Selecciona al menos un programa.";return;}
-            var plans=chosen.Select(r=>(Row:r,Folder:ProgramService.ProposedFolder(r.Entry.Id!))).ToArray();
-            if(System.Windows.MessageBox.Show(this,"¿Instalar los paquetes seleccionados, uno por uno? Se omiten los ya detectados. Los instaladores pueden pedir permisos, acuerdos y usar C. No se aceptan acuerdos automáticamente.\n"+string.Join("\n",plans.Select(p=>p.Row.Entry.Name)),"Confirmar cola",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-            await RunDiagnostic("Instalando programas...",async token=>{
-                int done=0;
-                foreach(var plan in plans)
+            if(!Consent())return;
+            var chosen=rows.Where(r=>r.Entry.Id is not null&&(all||r.Pick.IsChecked==true)).ToArray();
+            if(chosen.Length==0){status.Text="Selecciona programas.";return;}
+            if(System.Windows.MessageBox.Show(this,(upgrade?"¿Solo actualizar aplicaciones ya instaladas con actualización disponible? No se instalarán ausentes.":"¿Instalar únicamente los programas que falten? No se actualizarán los existentes.")+"\nLos instaladores pueden pedir permisos, licencias y utilizar C. La cola se detiene ante fallos de ejecución.","Confirmar cola",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            await RunDiagnostic(upgrade?"Actualizando programas...":"Instalando pendientes...",async token=>{
+                if(!upgrade&&chosen.Any(r=>r.Entry.Source=="msstore"))
                 {
-                    token.ThrowIfCancellationRequested();var r=plan.Row;ReportProgress(done,plans.Length,r.Entry.Name);
-                    ProgramService.Presence before;
-                    try{before=await ProgramService.Detect(r.Entry.Id!,token);}
-                    catch(OperationCanceledException){throw;}
-                    catch(Exception ex){SetState(r,"Error de consulta: "+ex.Message);break;}
-                    if(before==ProgramService.Presence.Installed){SetState(r,"Instalado (omitido; ubicación por revisar)");}
-                    else if(before==ProgramService.Presence.Unknown){SetState(r,"No confirmado: instalación omitida");}
-                    else
+                    var target=PreferredPaths.Target();
+                    var actual=await PackageCenter.StoreVolume(token);
+                    storeState.Text="Microsoft Store: "+actual;
+                    if(!string.Equals(Path.GetPathRoot(actual),target.Root,StringComparison.OrdinalIgnoreCase))throw new IOException("Configura primero el volumen Microsoft Store en "+target.Root+". No se instalarán paquetes Store en otro destino sin revisión.");
+                }
+                var updateKeys=new HashSet<string>();
+                if(upgrade)
+                {
+                    foreach(var src in chosen.Select(r=>r.Entry.Source).Distinct())
                     {
-                        SetState(r,"Instalando...");
-                        try
-                        {
-                            var result=await ProgramService.Install(r.Entry.Id!,plan.Folder);
-                            var presence=await ProgramService.Detect(r.Entry.Id!,token);
-                            SetState(r,presence==ProgramService.Presence.Installed?(result.Contains("Ruta declarada coincidente:")?"Instalado · ruta declarada coincidente":"Instalado · ubicación por revisar"):"Revisar: instalación no confirmada");
-                            LocalHistory.Add("Programas",r.Entry.Id!,result);
-                        }
-                        catch(OperationCanceledException){throw;}
-                        catch(Exception ex){SetState(r,"Error: "+ex.Message);break;}
+                        var raw=await PackageCenter.List(src,true,token);
+                        if(!PackageCenter.Success(raw)&&!PackageCenter.Absent(raw))throw new IOException("No se pudieron comprobar actualizaciones de "+src);
+                        foreach(var item in PackageCenter.Parse(raw,src))updateKeys.Add(PackageCenter.Key(item.Source,item.Id));
                     }
-                    ReportProgress(++done,plans.Length,r.Entry.Name);
                 }
+                int done=0;
+                foreach(var r in chosen)
+                {
+                    token.ThrowIfCancellationRequested();var e=r.Entry;
+                    ReportProgress(done,chosen.Length,"Comprobando "+e.Name);
+                    try
+                    {
+                        if(upgrade&&!updateKeys.Contains(Key(e))){Set(r,"unknown","Omitido: sin actualización confirmada");ReportProgress(++done,chosen.Length,e.Name);continue;}
+                        var before=PackageCenter.Detect(await PackageCenter.Exact(e,token),e);
+                        if(before==ProgramService.Presence.Unknown){Set(r,"unknown","Omitido: instalación no confirmada");ReportProgress(++done,chosen.Length,e.Name);continue;}
+                        if(upgrade&&before!=ProgramService.Presence.Installed){Set(r,"missing","Omitido: no instalado");ReportProgress(++done,chosen.Length,e.Name);continue;}
+                        if(!upgrade&&before==ProgramService.Presence.Installed){Set(r,"installed","Instalado · omitido");ReportProgress(++done,chosen.Length,e.Name);continue;}
+                        ReportProgress(done,chosen.Length,"Validando paquete "+e.Name);
+                        var ficha=await PackageCenter.Show(e,token);
+                        if(!PackageCenter.Success(ficha)){Set(r,"error","Paquete no disponible en la fuente");ReportProgress(++done,chosen.Length,e.Name);continue;}
+                        if(!upgrade&&e.Source=="msstore")
+                        {
+                            var actual=await PackageCenter.StoreVolume(token);
+                            if(!string.Equals(Path.GetPathRoot(actual),PreferredPaths.Target().Root,StringComparison.OrdinalIgnoreCase))throw new IOException("Cambió el volumen Store.");
+                        }
+                        Set(r,"unknown",upgrade?"Actualizando...":"Descargando / instalando (ventana del instalador)");
+                        ReportProgress(done,chosen.Length,(upgrade?"Actualizando ":"Instalando ")+e.Name);
+                        await PackageCenter.Execute(e,upgrade,!upgrade&&e.Source=="winget"?ProgramService.ProposedFolder(e.Id!):null);
+                        ReportProgress(done,chosen.Length,"Verificando "+e.Name);
+                        var after=PackageCenter.Detect(await PackageCenter.Exact(e,token),e);
+                        if(after!=ProgramService.Presence.Installed){Set(r,"error","Resultado no confirmado");Save();break;}
+                        if(upgrade)
+                        {
+                            var raw=await PackageCenter.List(e.Source,true,token);
+                            if(!PackageCenter.Success(raw)&&!PackageCenter.Absent(raw)){Set(r,"unknown","Actualización ejecutada; verificación pendiente");Save();break;}
+                            if(PackageCenter.Parse(raw,e.Source).Any(x=>PackageCenter.Key(x.Source,x.Id)==Key(e))){Set(r,"upgrade","Sigue disponible una actualización");Save();ReportProgress(++done,chosen.Length,e.Name);continue;}
+                        }
+                        var location=await Task.Run(()=>PackageCenter.Location(e,token),token);
+                        Set(r,"installed",(upgrade?"Actualizado":"Instalado")+" · "+location);
+                        LocalHistory.Add("Programas",Key(e),r.State.Text);Save();
+                    }
+                    catch(OperationCanceledException){throw;}
+                    catch(Exception ex){Set(r,"error","Error: "+ex.Message);Save();break;}
+                    ReportProgress(++done,chosen.Length,e.Name);
+                }
+                Save();
             });
         }
-        AddButton("Seleccionar todo",()=>Select(_=>true));
-        AddButton("Deseleccionar todo",()=>Select(_=>false));
-        AddAsyncButton("Seleccionar solo pendientes",()=>Verify(true));
-        AddAsyncButton("Verificar instalaciones",()=>Verify(false));
-        content.Children.Add(summary);content.Children.Add(list);
-        AddAsyncButton("Instalar seleccionados",()=>InstallRows(rows.Where(r=>r.Pick.IsChecked==true).ToArray()));
-        AddAsyncButton("Instalar todos los compatibles",()=>InstallRows(rows.ToArray()));
-        AddAsyncButton("Reintentar fallidos",()=>InstallRows(rows.Where(r=>states.TryGetValue(r.Entry.Id!,out var s)&&(s.StartsWith("Error")||s.StartsWith("Revisar"))).ToArray()));
-        AddButton("Cancelar cola después del instalador actual",()=>diagnostic?.Cancel());
-        var extra=RuleInput("Añadir otro programa: ID exacto WinGet (consulta la ficha primero)");
-        AddAsyncButton("Comprobar y agregar ID",async()=>{
-            var id=ProgramService.ValidateId(extra.Text.Trim());
-            if(rows.Any(r=>string.Equals(r.Entry.Id,id,StringComparison.OrdinalIgnoreCase)))return;
-            await RunDiagnostic("Consultando nuevo paquete...",async token=>{
-                var details=await ProgramService.Query(id,true,token);
-                if(!details.StartsWith("Código: 0\n",StringComparison.Ordinal))throw new IOException("No se encontró un paquete válido.");
-                if(System.Windows.MessageBox.Show(this,details+"\n¿Agregar este paquete al catálogo local?","Revisar editor y paquete",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-                var ids=(LocalDatabase.Default.Read<string[]>("extra-programs")??[]).Append(id).Distinct(StringComparer.OrdinalIgnoreCase).Take(100).ToArray();
-                LocalDatabase.Default.Write("extra-programs",ids);AddRow(new(id,id,"https://github.com/microsoft/winget-pkgs","WinGet"));
+        AddText("Destino: programas tradicionales en la unidad preferida cuando el fabricante lo permite; paquetes Store en el volumen administrado por Windows.");
+        content.Children.Add(storeState);
+        AddAsyncButton("Comprobar volumen Microsoft Store",async()=>await RunDiagnostic("Consultando volumen Store...",async t=>storeState.Text="Microsoft Store: "+await PackageCenter.StoreVolume(t)));
+        AddAsyncButton("Configurar Store en unidad preferida",async()=>{
+            var target=PreferredPaths.Target();
+            if(System.Windows.MessageBox.Show(this,"¿Cambiar el volumen predeterminado de paquetes para todo Windows a "+target.Root+"? No se trasladan aplicaciones existentes. Puede requerir permisos o registrar el volumen desde Configuración.","Confirmar",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            await RunDiagnostic("Configurando volumen Store...",async t=>{
+                var actual=await PackageCenter.StoreVolume(t,target.Root);
+                storeState.Text="Microsoft Store: "+actual;
+                if(!string.Equals(Path.GetPathRoot(actual),target.Root,StringComparison.OrdinalIgnoreCase))throw new IOException("No se confirmó la unidad preferida.");
             });
         });
-        AddText("Servicios web y juegos guiados",17,true);
-        foreach(var entry in ProgramService.Catalog.Where(x=>x.Id is null))AddButton("Abrir "+entry.Name+" · "+entry.Method,()=>ProgramService.OpenOfficial(entry));
-        AddText("La cola se detiene ante un error de instalación o consulta. Los elementos no confirmados se omiten. Los juegos requieren licencia o sesión; los servicios web no se instalan como programas.");
+        AddButton("Abrir configuración de almacenamiento (registrar D si hace falta)",()=>System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:savelocations"){UseShellExecute=true}));
+        AddButton("Abrir biblioteca de Microsoft Store / actualizaciones",()=>System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-windows-store://downloadsandupdates"){UseShellExecute=true}));
+        AddText("Buscar en catálogo / filtrar estado",17,true);content.Children.Add(filter);content.Children.Add(mode);
+        filter.TextChanged+=(_,_)=>Refresh();mode.SelectionChanged+=(_,_)=>Refresh();
+        AddAsyncButton("Detectar instalados, pendientes y actualizaciones",async()=>{if(Consent())await RunDiagnostic("Inventario de programas...",Scan);});
+        void Select(Func<PackageItem,bool> pred){foreach(var r in rows)r.Pick.IsChecked=r.Entry.Id is not null&&pred(r);}
+        var controls=new WrapPanel();
+        void Small(string label,Action action){var b=new Button{Content=label,Margin=new Thickness(0,3,6,3),Padding=new Thickness(9,5,9,5)};b.Click+=(_,_)=>action();controls.Children.Add(b);}
+        Small("Seleccionar todo",()=>Select(_=>true));Small("Deseleccionar",()=>Select(_=>false));Small("Solo pendientes",()=>Select(r=>r.Code=="missing"));Small("Solo actualizables",()=>Select(r=>r.Code=="upgrade"));Small("Visibles",()=>Select(r=>r.Panel.Visibility==Visibility.Visible));content.Children.Add(controls);
+        AddAsyncButton("Instalar seleccionados (solo faltantes)",()=>RunQueue(false,false));
+        AddAsyncButton("Instalar todo el catálogo compatible",()=>RunQueue(false,true));
+        AddAsyncButton("Solo actualizar seleccionados",()=>RunQueue(true,false));
+        AddAsyncButton("Solo actualizar todos los detectados",async()=>{
+            if(!Consent())return;
+            await RunDiagnostic("Detectando actualizaciones...",Scan);
+            if(diagnostic is null)await RunQueue(true,true);
+        });
+        AddButton("Cancelar cola después del instalador actual",()=>diagnostic?.Cancel());
+        content.Children.Add(summary);content.Children.Add(list);
+        AddText("Buscar nuevos programas en WinGet y Microsoft Store",19,true);
+        var query=RuleInput("Nombre del programa");
+        var sourcePicker=new ComboBox{ItemsSource=new[]{"winget","msstore"},SelectedIndex=0};content.Children.Add(sourcePicker);
+        var found=MakeGrid(Array.Empty<PackageRow>(),[("Programa","Name"),("ID","Id"),("Origen","Source"),("Versión","Version")]);content.Children.Add(found);
+        AddAsyncButton("Buscar en la fuente seleccionada",async()=>{
+            if(!Consent())return;
+            await RunDiagnostic("Buscando paquetes...",async t=>{var src=(string)sourcePicker.SelectedItem;var raw=await PackageCenter.Search(query.Text,src,t);details.Text=raw;found.ItemsSource=PackageCenter.Parse(raw,src);});
+        });
+        AddAsyncButton("Revisar ficha y añadir resultado seleccionado",async()=>{
+            if(found.SelectedItem is not PackageRow item){status.Text="Selecciona un resultado.";return;}
+            if(!Consent())return;
+            var entry=new ProgramEntry(item.Name,item.Id,item.Source=="msstore"?"https://apps.microsoft.com/detail/"+item.Id:"https://github.com/microsoft/winget-pkgs",item.Source=="msstore"?"Microsoft Store":"WinGet",item.Source,"Añadidos");
+            await RunDiagnostic("Comprobando ficha...",async t=>{
+                var raw=await PackageCenter.Show(entry,t);details.Text=raw;if(!PackageCenter.Success(raw))throw new IOException("Ficha no disponible.");
+                if(System.Windows.MessageBox.Show(this,raw+"\n¿Añadir este paquete al catálogo?","Confirmar editor y fuente",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+                var extra=(LocalDatabase.Default.Read<ProgramEntry[]>("extra-programs-v2")??[]).Append(entry).DistinctBy(e=>Key(e)).Take(200).ToArray();LocalDatabase.Default.Write("extra-programs-v2",extra);AddRow(entry);Refresh();
+            });
+        });
+        var advanced=new Expander{Header="Detalles de consultas y diagnóstico",Content=details,Margin=new Thickness(0,8,0,8)};content.Children.Add(advanced);
+        AddText("Los servicios web y juegos guiados no se cuentan como instalaciones automáticas. Las ubicaciones declaradas no prueban todos los componentes. Microsoft Store gestiona sus actualizaciones según sus preferencias.");
+        Refresh();
     }
 }
