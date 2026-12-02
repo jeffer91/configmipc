@@ -58,3 +58,6 @@ Primer retiro: únicamente carpeta de instalación vacía, nombre exacto, hija d
 
 ### Bloque 2 — inicio de Windows
 Inventario nativo bajo demanda de Run de la cuenta actual, copia local previa del comando y tipo de registro, retiro individual autorizado y restauración sin sobrescribir entradas existentes. Guardian se gestiona aparte. No se detienen procesos activos ni se modifican servicios, tareas o inicio de otros usuarios. Impacto real y recomendaciones personalizadas pendientes; validación Windows pendiente.
+
+### Bloque 2 — actualizaciones agrupadas
+Se reutiliza la cola existente de WinGet/Store, con selección limitada a filas confirmadas como actualizables antes de la autorización. Comprobación de actividad antes de consultar la cola y antes de cada instalador: FC26, PokeMMO, OBS, batería baja, CPU >=75% o RAM >=85%, o medición no disponible. Se conserva la selección pendiente; no se interrumpe un instalador iniciado. Detección automática periódica y cobertura de otros juegos pendientes. Validación pendiente.

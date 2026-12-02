@@ -94,7 +94,7 @@ public sealed partial class MainWindow
         async Task RunQueue(bool upgrade,bool all)
         {
             if(!Consent())return;
-            var chosen=rows.Where(r=>r.Entry.Id is not null&&(all||r.Pick.IsChecked==true)).ToArray();
+            var chosen=rows.Where(r=>r.Entry.Id is not null&&(all||r.Pick.IsChecked==true)&&(!upgrade||r.Code=="upgrade")).ToArray();
             var useSilent=silentMode.IsChecked==true;
             if(chosen.Length==0){status.Text="Selecciona programas.";return;}
             if(System.Windows.MessageBox.Show(this,(upgrade?"¿Solo actualizar aplicaciones ya instaladas con actualización disponible? No se instalarán ausentes.":"¿Instalar únicamente los programas que falten? No se actualizarán los existentes.")+"\nLos instaladores pueden pedir permisos, licencias y utilizar C. Los fallos aislados se registran; la cola se pausa ante problemas generales o reinicios.\n"+string.Join("\n",chosen.Where(r=>!upgrade||r.Code=="upgrade").Select(r=>r.Entry.Name+" · "+r.Entry.Source)),"Confirmar cola",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
@@ -103,6 +103,7 @@ public sealed partial class MainWindow
                 void Checkpoint()=>LocalDatabase.Default.Write(upgrade?"upgrade-remaining":"install-remaining",remaining.ToArray());
                 void Finished(PackageItem r){remaining.Remove(Key(r.Entry));Save();Checkpoint();}
                 Checkpoint();
+                if(upgrade&&await UpdateActivityGate.Reason(token) is string initialReason)throw new IOException("Actualizaciones aplazadas: "+initialReason+" Selección conservada.");
                 bool storeReady=true;
                 if(!upgrade&&chosen.Any(r=>r.Entry.Source=="msstore"))
                 {
@@ -142,6 +143,7 @@ public sealed partial class MainWindow
                             var actual=await PackageCenter.StoreVolume(token);
                             if(!string.Equals(Path.GetPathRoot(actual),Path.GetPathRoot(Environment.SystemDirectory),StringComparison.OrdinalIgnoreCase))throw new IOException("Cambió el volumen Store.");
                         }
+                        if(upgrade&&await UpdateActivityGate.Reason(token) is string reason){Set(r,"upgrade","Aplazado: "+reason);Save();break;}
                         Set(r,"unknown",upgrade?"Actualizando...":"Descargando / instalando; atiende permisos si aparecen");
                         ReportProgress(done,chosen.Length,(upgrade?"Actualizando ":"Instalando ")+e.Name);
                         var result=await PackageCenter.Execute(e,upgrade,!upgrade&&e.Source=="winget"?ProgramService.ProposedFolder(e.Id!):null,useSilent);
@@ -182,6 +184,7 @@ public sealed partial class MainWindow
                 if(remaining.Count>0||errors>0)throw new IOException($"Cola con {errors} incidencias y {remaining.Count} pendientes de reanudar. Revisa el resumen y los registros.");
             });
         }
+        AddText("Las actualizaciones se limitan a los paquetes confirmados y autorizados. Se aplazan si se detectan juegos conocidos, OBS, batería baja o carga elevada; la selección se conserva.");
         AddText("Destino: programas tradicionales en el destino nativo del instalador (preferencia C:); paquetes Store en el volumen administrado por Windows.");
         content.Children.Add(storeState);
         AddAsyncButton("Comprobar volumen Microsoft Store",async()=>await RunDiagnostic("Consultando volumen Store...",async t=>storeState.Text="Microsoft Store: "+await PackageCenter.StoreVolume(t)));
