@@ -9,7 +9,7 @@ namespace ConfigMiPC.Modules;
 internal sealed record GuardianSettings(bool Enabled = false, bool Paused = false, bool Notifications = true, bool StartWithWindows = false, int AlertGB = 30, int MinimumFileMB = 100);
 internal sealed record GuardianAlert(DateTimeOffset Date, string Kind, string Message, string? Path = null, string? Destination = null, long Bytes = 0);
 internal sealed record GuardianDisk(DateTimeOffset Date, string Root, string Serial, long FreeBytes, long TotalBytes);
-internal sealed record GuardianApp(string Key, string Name, string Version, string Location);
+internal sealed record GuardianApp(string Key, string Name, string Version, string Location, string ExecutableHint = "");
 internal sealed class GuardianState
 {
     public DateTimeOffset Heartbeat { get; set; }

@@ -50,8 +50,20 @@ public sealed partial class MainWindow
         AddText("Último uso observado de programas",19,true);
         AddText("Registro local de ventanas activas cada 30 segundos fuera de Gaming/Multimedia. Sin observación no significa que un programa no se utilice.");
         var usage=state.Usage.ToDictionary(x=>x.Key,x=>x.LastSeen,StringComparer.OrdinalIgnoreCase);
-        var usageRows=(state.Apps??[]).Select(a=>new { a.Name, LastSeen=usage.TryGetValue(a.Key,out var last)?last.ToLocalTime().ToString("g"):"Sin evidencia", Review=usage.TryGetValue(a.Key,out var seen)?GuardianUsage.ReviewLevel(seen,DateTimeOffset.Now):"No evaluable" }).ToArray();
-        content.Children.Add(MakeGrid(usageRows,[("Programa","Name"),("Último uso observado","LastSeen"),("Evaluación","Review")]));
+        var kept=UsagePreferences.Read().Select(x=>x.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var usageRows=(state.Apps??[]).Select(a=>new { a.Key, a.Name, LastSeen=usage.TryGetValue(a.Key,out var last)?last.ToLocalTime().ToString("g"):"Sin evidencia", Review=kept.Contains(a.Key)?"Conservar por decisión del usuario":usage.TryGetValue(a.Key,out var seen)?GuardianUsage.ReviewLevel(seen,DateTimeOffset.Now):"No evaluable" }).ToArray();
+        var usageGrid=MakeGrid(usageRows,[("Programa","Name"),("Último uso observado","LastSeen"),("Evaluación","Review")]);
+        content.Children.Add(usageGrid);
+        AddMutationButton("Conservar programa seleccionado",()=>{
+            var row=usageRows.FirstOrDefault(x=>ReferenceEquals(x,usageGrid.SelectedItem));
+            if(row is null){status.Text="Selecciona un programa.";return;}
+            UsagePreferences.Set(row.Key,true);Render();
+        });
+        AddMutationButton("Volver a evaluar programa seleccionado",()=>{
+            var row=usageRows.FirstOrDefault(x=>ReferenceEquals(x,usageGrid.SelectedItem));
+            if(row is null){status.Text="Selecciona un programa.";return;}
+            UsagePreferences.Set(row.Key,false);Render();
+        });
         AddText("Bandeja de recomendaciones (últimos 30 días; hasta 200)",19,true);
         var policy=RuleStore.Load();
         var alerts=state.Alerts.Where(a=>a.Kind!="Archivo"||a.Path is null||(!RuleStore.Excluded(a.Path,policy)&&policy.Level!=1)).ToArray();

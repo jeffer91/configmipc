@@ -10,6 +10,8 @@ internal static class GuardianUsage
     internal static string? Match(string executable,IEnumerable<GuardianApp> apps)
     {
         if(!Path.IsPathFullyQualified(executable))return null;
+        var exact=apps.Where(a=>string.Equals(IconExecutable(a.ExecutableHint),executable,StringComparison.OrdinalIgnoreCase)).Select(a=>a.Key).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if(exact.Length>0)return exact.Length==1?exact[0]:null;
         var matches=new List<string>();
         foreach(var app in apps)
         {
@@ -25,6 +27,15 @@ internal static class GuardianUsage
             catch(ArgumentException){}
         }
         return matches.Count==1?matches[0]:null;
+    }
+    private static string? IconExecutable(string? hint)
+    {
+        if(string.IsNullOrWhiteSpace(hint))return null;
+        var value=Environment.ExpandEnvironmentVariables(hint.Trim());
+        var comma=value.LastIndexOf(',');
+        if(comma>=0&&int.TryParse(value[(comma+1)..],out _))value=value[..comma];
+        value=value.Trim().Trim('"');
+        return Path.IsPathFullyQualified(value)&&value.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)?value:null;
     }
     internal static string? Observe(GuardianApp[]? apps)
     {

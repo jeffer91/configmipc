@@ -146,7 +146,7 @@ internal sealed class GuardianHost : IDisposable
                     {
                         var old=state.Apps.ToDictionary(a=>a.Key,StringComparer.OrdinalIgnoreCase);
                         foreach(var a in found.Where(a=>!old.TryGetValue(a.Key,out var b)||b.Version!=a.Version||b.Location!=a.Location).Take(30))
-                            Add("Programas",$"Instalación o cambio registrado: {a.Name} {a.Version}. Ubicación declarada: {(string.IsNullOrWhiteSpace(a.Location)?"No disponible":a.Location)}. Requiere verificar.",a.Location);
+                            Add("Programas",$"Instalación o cambio registrado: {a.Name} {a.Version}. Ubicación declarada: {(string.IsNullOrWhiteSpace(a.Location)?"No disponible":a.Location)}. "+InstallationLocation(a.Location),a.Location);
                     }
                     if(state.Apps is not null)
                     {
@@ -191,6 +191,12 @@ internal sealed class GuardianHost : IDisposable
             }
             running=false;
         }
+    }
+    private static string InstallationLocation(string location)
+    {
+        if(string.IsNullOrWhiteSpace(location)||!Path.IsPathFullyQualified(location))return "Ubicación sin confirmar.";
+        var root=Path.GetPathRoot(location);
+        return string.Equals(root,@"C:\",StringComparison.OrdinalIgnoreCase)?"Coincide con la unidad preferida C:; verificar.": "Fuera de C:; revisar si conviene conservar la ubicación. No trasladar directamente.";
     }
     private void ReviewRoutes()
     {

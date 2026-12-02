@@ -40,3 +40,6 @@ Entrada propia del ejecutable: Guardian usa bucle de mensajes WinForms sin crear
 
 ### Bloque 2 — observación local inicial
 Se registra únicamente la última observación de ventana activa atribuible de forma inequívoca al directorio declarado de un programa. Muestreo cada 30 segundos fuera de perfiles silenciosos; sin títulos de ventanas, contenido ni frecuencia de uso. Sin evidencia no se clasifica como inactivo. Umbrales preliminares 30/60/90 días desde última observación; no autorizan desinstalación. Aplicaciones portables, directorios compartidos, subdirectorios y sesiones no observadas pueden quedar sin evidencia. Validación pendiente.
+
+### Bloque 2 — reconocimiento y decisiones
+Se utiliza DisplayIcon ejecutable como indicio exacto y único, además de la ubicación declarada. Preferencia local reversible de conservar un programa, separada del estado de Guardian para evitar sobrescrituras. Las nuevas instalaciones detectadas indican si su ubicación declarada coincide con C:; no se mueve software. No se atribuyen todavía servicios, tareas ni componentes adicionales. Validación pendiente.

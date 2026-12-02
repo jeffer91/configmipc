@@ -20,7 +20,8 @@ internal static class GuardianInventory
                 var version=sub.GetValue("DisplayVersion")?.ToString() ?? "";
                 var location=sub.GetValue("InstallLocation")?.ToString() ?? "";
                 var identity=$"{hive}|{id}|{name}";
-                apps[identity]=new(identity,name,version,location);
+                var hint=sub.GetValue("DisplayIcon")?.ToString()??"";
+                apps[identity]=new(identity,name,version,location,hint);
                 if(apps.Count>5000) throw new InvalidOperationException("Inventario supera el límite de 5.000 entradas.");
             }
         }
