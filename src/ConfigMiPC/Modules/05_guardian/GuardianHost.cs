@@ -27,6 +27,7 @@ internal sealed class GuardianHost : IDisposable
     private string[]? lastAuditedRoots;
     private bool running,disposed,ownsMutex;
     private GameIdentity? lastGame;
+    private DateTimeOffset nextGamingRecovery=DateTimeOffset.MinValue;
     private Dictionary<string,AuditItem> pending=new(StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> BusyNames=new(StringComparer.OrdinalIgnoreCase){"FC26","FC26Trial","PokeMMO","obs64","obs32"};
     internal GuardianHost(Action<int> shutdown) => this.shutdown=shutdown;
@@ -88,6 +89,15 @@ internal sealed class GuardianHost : IDisposable
             if(now>=nextMaintenance){state.Alerts=state.Alerts.Where(a=>a.Date>now.AddDays(-30)).Take(200).ToArray();nextMaintenance=now.AddHours(1);}
             state.Error="";
             state.Status=s.Paused?"Pausado":"Activo";
+            if(now>=nextGamingRecovery)
+            {
+                nextGamingRecovery=now.AddMinutes(1);
+                try
+                {
+                    if(await GamingTuning.RestoreEnded(stop.Token))Add("Gaming","Ajustes de sesión finalizada revisados y restaurados cuando correspondía.");
+                }
+                catch(Exception ex) when(ex is not OperationCanceledException){Add("Gaming","Restauración pendiente: "+ex.Message);}
+            }
             if(s.Paused){ClearWatchers();fileEvents.Clear();nextWatch=DateTimeOffset.MinValue;Interlocked.Exchange(ref dirty,1);return;}
             var game=GamingSession.Detect().FirstOrDefault();
             if(game!=lastGame)

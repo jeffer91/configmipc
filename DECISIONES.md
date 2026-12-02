@@ -91,3 +91,6 @@ Ajustes explícitos opcionales: plan Alto rendimiento existente y prioridad Norm
 
 ### Bloque 3 — diagnóstico adaptativo inicial
 Captura manual de un segundo durante sesión autorizada, CPU global, RAM y actividad disco; recomendaciones por umbrales orientativos, historial local de 60 capturas y comparación por identidad de sesión. Sin enumeración global de procesos, PowerShell ni vigilancia adicional permanente. No mide FPS/GPU ni prueba causalidad; no aplica cambios. CI anterior aprobado. Automatización adaptativa y restauración pendientes.
+
+### Bloque 3 — restauración automática inicial
+Consentimiento explícito incluido al aplicar ajustes; registro persistente AutoRestore (registros antiguos false). Guardian comprueba cada minuto incluso pausado, restaura cuando no detecta juegos conocidos y conserva cambios externos distintos. Reintento ante fallo; requiere Guardian activo. No reabre aplicaciones. Coordinación concurrente y validación física pendientes. Solo main para desarrollo; rama histórica desarrollo-v1 sin commits exclusivos, eliminación no disponible por conector.

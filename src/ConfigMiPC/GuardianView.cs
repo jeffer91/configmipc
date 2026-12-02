@@ -65,12 +65,13 @@ public sealed partial class MainWindow
         AddText("La autorización corresponde al proceso actual y caduca cuando termina. No autoriza cambios adicionales.");
         var gamingEnergy=new CheckBox{Content="Usar plan Alto rendimiento existente"};
         var gamingPriority=new CheckBox{Content="Elevar prioridad normal del juego a superior a normal"};
-        content.Children.Add(gamingEnergy);content.Children.Add(gamingPriority);
+        var gamingAutoRestore=new CheckBox{Content="Autorizar restauración automática al finalizar los juegos (requiere Guardian)",IsChecked=true};
+        content.Children.Add(gamingEnergy);content.Children.Add(gamingPriority);content.Children.Add(gamingAutoRestore);
         AddText(GamingTuning.Pending() is null?"Sin ajustes Gaming pendientes de restaurar.":"Hay ajustes Gaming pendientes de restaurar.");
         AddAsyncButton("Aplicar ajustes Gaming autorizados",async()=>{
-            if(System.Windows.MessageBox.Show(this,"¿Aplicar los ajustes seleccionados? Se conservará el estado original para restaurarlo manualmente.","Gaming",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            if(System.Windows.MessageBox.Show(this,"¿Aplicar los ajustes seleccionados? Se conservará el estado original. Si seleccionaste restauración automática, autorizas también esa recuperación.","Gaming",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             bool energy=gamingEnergy.IsChecked==true,priority=gamingPriority.IsChecked==true;
-            await RunDiagnostic("Aplicando ajustes Gaming...",async token=>{await GamingTuning.Apply(energy,priority,token);status.Text="Ajustes revisados. Restauración disponible.";});
+            await RunDiagnostic("Aplicando ajustes Gaming...",async token=>{await GamingTuning.Apply(energy,priority,token,gamingAutoRestore.IsChecked==true);status.Text="Ajustes revisados. Restauración disponible.";});
         });
         AddAsyncButton("Restaurar ajustes Gaming",async()=>{
             if(System.Windows.MessageBox.Show(this,"¿Restaurar los ajustes Gaming registrados?","Gaming",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;

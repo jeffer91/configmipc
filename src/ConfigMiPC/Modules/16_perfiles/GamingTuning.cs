@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
-internal sealed record GamingChange(GameIdentity Game,string? OriginalPlan,string? TargetPlan,ProcessPriorityClass? OriginalPriority,bool PriorityRequested);
+internal sealed record GamingChange(GameIdentity Game,string? OriginalPlan,string? TargetPlan,ProcessPriorityClass? OriginalPriority,bool PriorityRequested,bool AutoRestore=false);
 internal static class GamingTuning
 {
     private const string Key="gaming-change";
@@ -15,7 +15,7 @@ internal static class GamingTuning
         try{if(p.HasExited||p.StartTime.ToUniversalTime().Ticks!=game.Started||!string.Equals(p.ProcessName,game.Name,StringComparison.OrdinalIgnoreCase))throw new IOException("Identidad del juego cambió.");return p;}
         catch{p.Dispose();throw;}
     }
-    internal static async Task Apply(bool energy,bool priority,CancellationToken token)
+    internal static async Task Apply(bool energy,bool priority,CancellationToken token,bool autoRestore=false)
     {
         if(!energy&&!priority)throw new IOException("Selecciona un ajuste.");
         if(Pending() is not null)throw new IOException("Existe una restauración pendiente.");
@@ -31,10 +31,17 @@ internal static class GamingTuning
         bool changePriority=prior==ProcessPriorityClass.Normal;
         token.ThrowIfCancellationRequested();
         if(!GamingSession.Active())throw new IOException("La sesión terminó.");
-        Save(new(session.Game,original,target,prior,changePriority));
+        Save(new(session.Game,original,target,prior,changePriority,autoRestore));
         if(target is not null)await ProfileService.SetGamingPlan(target,token);
         if(changePriority){using var current=Open(session.Game);if(current.PriorityClass!=prior)throw new IOException("La prioridad cambió externamente.");current.PriorityClass=ProcessPriorityClass.AboveNormal;if(current.PriorityClass!=ProcessPriorityClass.AboveNormal)throw new IOException("Prioridad no confirmada.");}
         LocalHistory.Add("Gaming",session.Game.Name,"Ajustes autorizados; restauración pendiente");
+    }
+    internal static async Task<bool> RestoreEnded(CancellationToken token)
+    {
+        var change=Pending();
+        if(change is null||!change.AutoRestore||GamingSession.Detect().Length!=0)return false;
+        await Restore(token);
+        return true;
     }
     internal static async Task Restore(CancellationToken token)
     {
