@@ -93,6 +93,17 @@ public sealed partial class MainWindow
                 content.Children.Add(MakeGrid(candidates,[("Tipo","Kind"),("Ubicación","Location"),("Evidencia","Evidence"),("Bytes lógicos (si medidos)","Bytes")]));
             });
         });
+        AddAsyncButton("Retirar carpeta de instalación vacía",async ()=>{
+            var row=uninstallRows.FirstOrDefault(x=>ReferenceEquals(x,uninstallGrid.SelectedItem));
+            if(row is null){status.Text="Selecciona un registro.";return;}
+            if(System.Windows.MessageBox.Show(this,$"¿Retirar únicamente la carpeta vacía {row.Record.App.Location}? No se eliminarán archivos, subcarpetas ni componentes del registro. Se comprobará nuevamente antes de ejecutar.","Retiro autorizado",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            await RunDiagnostic("Comprobando carpeta vacía...",async token=>{
+                await Task.Run(()=>ResidueRetirement.RemoveEmptyInstallFolder(row.Record,token),token);
+                Render();status.Text="Carpeta vacía retirada y registrada.";
+            });
+        });
+        AddText("Historial de retiro de carpetas vacías",19,true);
+        content.Children.Add(MakeGrid(ResidueRetirement.History(),[("Fecha","Date"),("Programa","Program"),("Ruta","Path"),("Estado","State")]));
         AddText("No se eliminan residuos automáticamente. La presencia de una carpeta no demuestra propiedad exclusiva.");
         AddText("Bandeja de recomendaciones (últimos 30 días; hasta 200)",19,true);
         var policy=RuleStore.Load();

@@ -52,3 +52,6 @@ Revisión bajo demanda y cancelable después de comprobar ausencia del inventari
 
 ### Bloque 2 — tareas y medición acotada
 Se consultan tareas programadas por ruta del ejecutable, hasta 100 carpetas y 1000 tareas. Medición lógica de carpetas candidatas con presupuesto global de dos segundos y 2000 entradas por carpeta, sin seguir puntos de reanálisis detectados; medición incompleta se muestra sin valor. No implica espacio recuperable ni propiedad exclusiva. No se autoriza eliminación. Validación pendiente.
+
+### Bloque 2 — retiro limitado autorizado
+Primer retiro: únicamente carpeta de instalación vacía, nombre exacto, hija directa de Archivos de programa, sin enlace detectado, sin solapamiento declarado ni entrada instalada. Confirmación explícita, reglas existentes, SafetyGate, exclusión de operaciones y registro previo/posterior. No borra archivos, subcarpetas, servicios ni claves. No demuestra propiedad exclusiva de componentes no vacíos ni garantiza espacio recuperado. Validación pendiente.
