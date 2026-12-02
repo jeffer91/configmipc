@@ -63,6 +63,16 @@ public sealed partial class MainWindow
             GamingSession.Authorize(game);Render();status.Text="Sesión autorizada.";
         });
         AddText("La autorización corresponde al proceso actual y caduca cuando termina. No autoriza cambios adicionales.");
+        AddText("Aplicaciones secundarias candidatas",19,true);
+        AddText("Guarda tu trabajo antes de cerrar. La memoria mostrada corresponde al proceso visible, no a toda la aplicación.");
+        var secondaryGrid=MakeGrid(GamingApplications.Read(),[("Aplicación","Name"),("Proceso","Id"),("RAM residente MB","MemoryMB")]);
+        content.Children.Add(secondaryGrid);
+        AddMutationButton("Solicitar cierre de aplicación seleccionada",()=>{
+            if(secondaryGrid.SelectedItem is not GamingApplication app){status.Text="Selecciona una aplicación.";return;}
+            if(!GamingSession.Active()){status.Text="Autoriza primero una sesión Gaming activa.";return;}
+            if(System.Windows.MessageBox.Show(this,"¿Solicitar el cierre normal de "+app.Name+"? Guarda tu trabajo. No se forzará el cierre.","Gaming",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            status.Text=GamingApplications.RequestClose(app);
+        });
         AddText("Diagnóstico rápido de rendimiento",19,true);
         AddText("Captura bajo demanda de tres segundos. Una carga alta no demuestra por sí sola un cuello de botella.");
         var performanceOutput=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,MinHeight=100,AcceptsReturn=true};

@@ -82,3 +82,6 @@ Revisión de disco, rutas y reconstrucción de vigilancia pasan detrás del filt
 
 ### Bloque 3 — inicio Gaming
 Detección por nombre de FC26, FC26Trial y PokeMMO; identidad PID y hora de inicio. Aviso de detección y autorización explícita de sesión, caduca al terminar el proceso. Guardian ya aplaza análisis por juego independientemente de autorización. No se cambian planes ni prioridades ni se cierran procesos en esta etapa. Bloque 2 último CI aprobado; pruebas físicas y pendientes funcionales siguen abiertos.
+
+### Bloque 3 — aplicaciones secundarias
+Lista limitada de aplicaciones interactivas conocidas, con PID, hora de inicio y RAM residente del proceso visible. Cierre normal individual con sesión vigente y confirmación explícita, identidad revalidada y registro de solicitud; no Kill, suspensión, cierre de servicios ni reapertura automática. No garantiza cierre ni memoria recuperada. CI anterior aprobado; nuevo pendiente.
