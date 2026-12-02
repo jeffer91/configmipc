@@ -19,10 +19,14 @@ jobs:
       - name: Pruebas de humo aisladas
         run: dotnet run --project tests/ConfigMiPC.SmokeTests/ConfigMiPC.SmokeTests.csproj -c Release
       - name: Publicar candidato
-        run: dotnet publish src/ConfigMiPC/ConfigMiPC.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -o artifacts
+        run: dotnet publish src/ConfigMiPC/ConfigMiPC.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -p:SourceRevisionId=${{ github.sha }} -o artifacts
+      - name: Incorporar lanzador portable
+        shell: pwsh
+        run: Copy-Item Abrir-ConfigMiPC.cmd artifacts/
       - name: Probar navegación del ejecutable autocontenido
         shell: pwsh
         run: |
+          $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = Join-Path $env:RUNNER_TEMP 'ConfigMiPC-bundle-test'
           $p = Start-Process -FilePath (Join-Path $pwd 'artifacts/ConfigMiPC.exe') -ArgumentList '--verify-ui' -PassThru
           if (!$p.WaitForExit(120000)) { $p.Kill(); throw 'La prueba de navegación excedió 120 segundos' }
           if ($p.ExitCode -ne 0) { throw "Falló navegación de 24 módulos: $($p.ExitCode)" }

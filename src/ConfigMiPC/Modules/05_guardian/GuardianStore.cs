@@ -54,6 +54,8 @@ internal static class GuardianStore
     internal static void Launch(bool background)
     {
         var psi=new ProcessStartInfo(Executable()) { UseShellExecute=false };
+        var bundle=Environment.GetEnvironmentVariable("DOTNET_BUNDLE_EXTRACT_BASE_DIR");
+        if(!string.IsNullOrWhiteSpace(bundle))psi.Environment["DOTNET_BUNDLE_EXTRACT_BASE_DIR"]=bundle;
         if(background) psi.ArgumentList.Add("--guardian");
         using var process=Process.Start(psi) ?? throw new InvalidOperationException("No se pudo iniciar ConfigMiPC.");
     }

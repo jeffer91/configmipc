@@ -30,3 +30,6 @@ Guardian conserva la cola de cambios en cada checkpoint, detecta cambios de Desc
 RC5 coordina operaciones de la interfaz y Guardian por una exclusión local y permite una sola ventana por sesión de usuario. Si una operación está activa, reintenta al terminar. La administración de un disco sin particiones se abre mediante Windows, sin formateo automático.
 
 El módulo Descargas permite configurar las seis carpetas personales de Windows en destinos vacíos del disco preferido. No mueve datos ni modifica carpetas sincronizadas. Las no vacías se omiten; revisa el resultado individual.
+
+## Uso portable sin Git
+Descarga el ZIP y SHA256-package.txt de la publicación del commit de main. Compara el SHA-256 con GitHub, extrae todo en una carpeta local nueva y abre Abrir-ConfigMiPC.cmd. El lanzador portable no necesita Git y mantiene la extracción de bibliotecas en la carpeta de la aplicación. No se instala una versión automáticamente. El módulo Actualizaciones identifica la publicación exacta de main y verifica su ZIP mediante el digest publicado por GitHub. Conserva la versión previa y desactiva Guardian antes de cambiar.

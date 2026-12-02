@@ -40,7 +40,16 @@ public sealed partial class MainWindow
             await RunDiagnostic("Copiando respaldo...",async token=>{await Task.Run(()=>BackupService.CopyPersonal(open.FileName,save.FileName,token),token);output.Text="Copia verificada mediante SHA-256.";});
         });
         AddButton("Cancelar consulta u operación",()=>diagnostic?.Cancel());
-        AddText("Las copias interrumpidas pueden dejar un archivo parcial; no se borra automáticamente. No es una imagen del sistema ni un respaldo masivo.");
+        AddButton("Respaldar varios archivos seleccionados",async()=>{
+            var open=new Microsoft.Win32.OpenFileDialog{CheckFileExists=true,Multiselect=true};
+            if(open.ShowDialog(this)!=true)return;
+            using var folder=new System.Windows.Forms.FolderBrowserDialog{Description="Selecciona una carpeta existente en otro volumen"};
+            if(folder.ShowDialog()!=System.Windows.Forms.DialogResult.OK)return;
+            var files=open.FileNames;var dest=folder.SelectedPath;
+            if(System.Windows.MessageBox.Show(this,$"¿Copiar {files.Length} archivos a {dest}? No se sobrescriben archivos. Los originales se conservan.","Confirmar respaldo",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            await RunDiagnostic("Respaldando selección...",async token=>{output.Text=string.Join(Environment.NewLine,await Task.Run(()=>BackupService.CopyMany(files,dest,token),token));});
+        });
+        AddText("Las copias interrumpidas pueden dejar un archivo .configmipc-partial; no se publica como copia terminada ni se elimina automáticamente. No es una imagen del sistema ni un respaldo recursivo de carpetas.");
     }
     private void HistoryView()
     {
@@ -65,24 +74,25 @@ public sealed partial class MainWindow
     }
     private void UpdateView()
     {
-        AddText("Consulta la última publicación estable del repositorio oficial de ConfigMiPC. No descarga ni ejecuta actualizaciones automáticamente.");
+        AddText("Consulta el paquete portable publicado para el commit actual de main. No ejecuta actualizaciones automáticamente.");
         var output=QueryBox();ReleaseCheck? release=null;
         AddButton("Buscar actualización",async()=>{
             release=null;
             await RunDiagnostic("Consultando GitHub...",async token=>{
                 release=await UpdateService.Check(token);
-                output.Text=release is null?"No hay una publicación estable disponible.":$"Versión publicada: {release.Tag}\n"+(release.Newer?"Existe una versión más reciente.":"No se detecta una versión superior.")+$"\nEjecutable verificable: {(release.Digest is null?"No disponible":release.AssetName)}";
+                output.Text=release is null?"El commit actual de main aún no tiene un paquete publicado.":$"Versión publicada: {release.Tag}\n"+(release.Different?"El commit publicado es distinto del instalado.":"El commit publicado coincide con el instalado.")+$"\nPaquete verificable: {release.AssetName}";
             });
         });
         SettingsLink("Abrir publicaciones oficiales","https://github.com/jeffer91/configmipc/releases");
-        AddButton("Verificar ejecutable descargado",async()=>{
+        AddButton("Abrir publicación exacta de main",()=>{if(release is null){status.Text="Consulta primero la publicación.";return;}WindowsQuery.Open(release.Page);});
+        AddButton("Verificar ZIP descargado",async()=>{
             if(release is null){status.Text="Consulta primero la publicación.";return;}
             var checkedRelease=release;
-            var open=new Microsoft.Win32.OpenFileDialog{Filter="Ejecutable|*.exe"};
+            var open=new Microsoft.Win32.OpenFileDialog{Filter="Paquete portable|*.zip"};
             if(open.ShowDialog(this)!=true)return;
             await RunDiagnostic("Verificando SHA-256...",async token=>{await Task.Run(()=>UpdateService.Verify(open.FileName,checkedRelease,token),token);output.Text="El tamaño y SHA-256 coinciden con GitHub. No se ha ejecutado el archivo.";});
         });
-        AddText("La coincidencia de hash no sustituye una firma digital del editor. Antes de sustituir el ejecutable, exporta preferencias y detén Guardian; conserva la versión anterior para revertir manualmente.");
+        AddText("La coincidencia de hash no sustituye una firma digital del editor. Extrae una nueva versión en una carpeta separada. Antes de cambiar de versión, exporta preferencias y desactiva Guardian. Conserva la anterior. No se sustituye el ejecutable en uso.");
     }
     private void SettingsView()
     {

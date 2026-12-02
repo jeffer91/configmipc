@@ -20,7 +20,7 @@ internal sealed class GuardianHost : IDisposable
     private int dirty=1,highCpuSamples;
     private readonly GuardianEvents fileEvents=new();
     private DateTimeOffset nextEventReview=DateTimeOffset.MinValue;
-    private DateTimeOffset nextMaintenance=DateTimeOffset.MinValue;
+    private DateTimeOffset nextMaintenance=DateTimeOffset.MinValue,nextCheckpoint=DateTimeOffset.MinValue;
     private string[]? lastAuditedRoots;
     private bool running,disposed,ownsMutex;
     private Dictionary<string,AuditItem> pending=new(StringComparer.OrdinalIgnoreCase);
@@ -150,10 +150,10 @@ internal sealed class GuardianHost : IDisposable
         catch(Exception ex){state.Error=ex.Message;state.Status="Activo · revisión requerida";}
         finally
         {
-            if(!disposed)
+            if(!disposed&&DateTimeOffset.Now>=nextCheckpoint)
             {
                 state.Heartbeat=DateTimeOffset.Now;
-                try{state.PendingEvents=fileEvents.Snapshot();GuardianStore.SaveState(state);}catch(Exception ex){state.Error=ex.Message;}
+                try{state.PendingEvents=fileEvents.Snapshot();GuardianStore.SaveState(state);nextCheckpoint=DateTimeOffset.Now.AddSeconds(30);}catch(Exception ex){state.Error=ex.Message;}
             }
             running=false;
         }

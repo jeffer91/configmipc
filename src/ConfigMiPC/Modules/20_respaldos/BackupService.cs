@@ -60,6 +60,21 @@ internal static class BackupService
         });
         LocalHistory.Add("Restauración","Reglas y excepciones","Preferencias compatibles incorporadas; nivel actual conservado");
     }
+    internal static string[] CopyMany(string[] sources,string destination,CancellationToken token)
+    {
+        if(sources.Length is <1 or >500)throw new IOException("Selecciona entre 1 y 500 archivos.");
+        LocalPath(destination);PreferredPaths.CheckDirectory(destination);
+        var results=new List<string>();
+        foreach(var source in sources.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            token.ThrowIfCancellationRequested();
+            var output=Path.Combine(destination,Path.GetFileName(source));
+            try{CopyPersonal(source,output,token);results.Add("Verificado: "+output);}
+            catch(OperationCanceledException){throw;}
+            catch(Exception ex){results.Add("No completado: "+source+" — "+ex.Message);}
+        }
+        return results.ToArray();
+    }
     internal static void CopyPersonal(string sourcePath,string destination,CancellationToken token)
     {
         LocalPath(sourcePath);LocalPath(destination);
@@ -73,15 +88,21 @@ internal static class BackupService
         var hash=CleanupService.Hash(source,token);
         source.Position=0;
         LocalHistory.Add("Respaldo",destination,"Copia iniciada; origen conservado");
-        using(var output=new FileStream(destination,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.Read,131072,FileOptions.WriteThrough))
+        var staging=destination+"."+Guid.NewGuid().ToString("N")+".configmipc-partial";
+        if(File.Exists(destination))throw new IOException("El destino ya existe; no se sobrescribe.");
+        using(var output=new FileStream(staging,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.Read,131072,FileOptions.WriteThrough))
         {
-            MigrationNative.Check(output.SafeFileHandle,destination);
+            MigrationNative.Check(output.SafeFileHandle,staging);
             byte[] buffer=new byte[131072];int n;
             while((n=source.Read(buffer))>0){token.ThrowIfCancellationRequested();output.Write(buffer,0,n);}
             output.Flush(true);
             if(output.Length!=source.Length||CleanupService.Hash(output,token)!=hash||CleanupService.Hash(source,token)!=hash||MigrationNative.VolumeId(Path.GetPathRoot(destination)!)!=destVolume)throw new IOException("Copia incompleta o no verificable; origen conservado.");
             MigrationNative.CopyTimes(output,File.GetCreationTimeUtc(sourcePath),File.GetLastWriteTimeUtc(sourcePath));output.Flush(true);
         }
+        token.ThrowIfCancellationRequested();
+        PreferredPaths.CheckDirectory(Path.GetDirectoryName(destination)!);
+        if(MigrationNative.VolumeId(Path.GetPathRoot(destination)!)!=destVolume)throw new IOException("Cambió el destino; se conserva el archivo parcial.");
+        File.Move(staging,destination,false);
         LocalHistory.Add("Respaldo",destination,"Copia SHA-256 verificada; origen conservado");
     }
 }
