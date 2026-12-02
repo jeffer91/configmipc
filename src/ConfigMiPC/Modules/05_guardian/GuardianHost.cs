@@ -66,6 +66,7 @@ internal sealed class GuardianHost : IDisposable
     {
         var now=DateTimeOffset.Now;
         if(state.Alerts.Any(a=>a.Kind==kind && a.Message==message && a.Path==path && a.Date>now.AddHours(-24)))return;
+        state.NotificationPending=true;
         state.Alerts=state.Alerts.Prepend(new GuardianAlert(now,kind,message,path,destination,bytes)).Where(a=>a.Date>now.AddDays(-30)).Take(200).ToArray();
     }
     private async Task Tick()
@@ -89,6 +90,7 @@ internal sealed class GuardianHost : IDisposable
             var busy=Busy();
             var profile=ProfileService.Load();
             var quiet=busy || profile.Name is "Gaming" or "Multimedia";
+            timer!.Interval=TimeSpan.FromSeconds(quiet?30:10);
             if(!quiet && now>=nextDisk)
             {
                 nextDisk=now.AddMinutes(5);
@@ -108,8 +110,9 @@ internal sealed class GuardianHost : IDisposable
                 }
             }
             var cpu=quiet?null:await PerformanceService.Cpu(stop.Token,250);
+            var memory=quiet?null:PerformanceService.MemoryLoad();
             highCpuSamples=cpu is >=85 ? Math.Min(3,highCpuSamples+1) : 0;
-            if(busy || profile.Name is "Gaming" or "Multimedia" || PerformanceService.LowBattery() || highCpuSamples>=1)
+            if(busy || profile.Name is "Gaming" or "Multimedia" || PerformanceService.LowBattery() || highCpuSamples>=1 || memory is >=85)
             {
                 state.Status="Activo · análisis intensivo pospuesto por perfil, juego, grabación, batería o carga alta";
             }
@@ -142,7 +145,7 @@ internal sealed class GuardianHost : IDisposable
                     state.Apps=found;state.LastInventory=DateTimeOffset.Now;
                 }
                 var intervalDue=state.LastAudit is null||now-state.LastAudit.Value.Date<now.Date;
-                if(now>=nextAudit && intervalDue && cpu is < 50)
+                if(now>=nextAudit && intervalDue && cpu is < 50 && memory is < 80)
                 {
                     nextAudit=now.AddMinutes(5);
                     Interlocked.Exchange(ref dirty,0);
@@ -170,7 +173,7 @@ internal sealed class GuardianHost : IDisposable
                     if(previousCpu is TimeSpan prior && elapsed>0)state.GuardianCpuPercent=Math.Max(0,100*(total-prior).TotalMilliseconds/elapsed/Environment.ProcessorCount);
                     previousCpu=total;previousCpuTime=state.Heartbeat;state.GuardianWorkingSetBytes=self.WorkingSet64;
                 }
-                try{state.PendingEvents=fileEvents.Snapshot();GuardianStore.SaveState(state);nextCheckpoint=DateTimeOffset.Now.AddSeconds(30);}catch(Exception ex){state.Error=ex.Message;}
+                try{state.PendingEvents=fileEvents.Snapshot();GuardianStore.SaveState(state);nextCheckpoint=DateTimeOffset.Now.AddSeconds(60);}catch(Exception ex){state.Error=ex.Message;}
             }
             running=false;
         }
@@ -299,7 +302,7 @@ internal sealed class GuardianHost : IDisposable
                 w.Changed+=(_,e)=>{fileEvents.Signal(e.FullPath);Interlocked.Exchange(ref dirty,1);};
                 w.Deleted+=(_,_)=>Interlocked.Exchange(ref dirty,1);
                 w.Renamed+=(_,e)=>{fileEvents.Signal(e.FullPath);Interlocked.Exchange(ref dirty,1);};
-                w.Error+=(_,_)=>Interlocked.Exchange(ref dirty,1);
+                w.Error+=(_,_)=>{fileEvents.MarkOverflow();Interlocked.Exchange(ref dirty,1);};
                 w.EnableRaisingEvents=true;watchers.Add(w);
             }
             catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException){w?.Dispose();Add("Vigilancia","No se pudo vigilar una ubicación; se usará auditoría periódica.",root);}

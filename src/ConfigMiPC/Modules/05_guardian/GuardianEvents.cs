@@ -18,6 +18,7 @@ internal sealed class GuardianEvents
         foreach(var entry in (snapshot??[]).Where(x=>!string.IsNullOrWhiteSpace(x.Key)&&x.Key.Length<=32767&&x.Value<=now&&now-x.Value<TimeSpan.FromHours(24)).Take(Capacity))
             events[entry.Key]=entry.Value;
     }
+    internal void MarkOverflow()=>Interlocked.Exchange(ref overflow,1);
     internal bool TakeOverflow()=>Interlocked.Exchange(ref overflow,0)!=0;
     internal void Signal(string path)
     {

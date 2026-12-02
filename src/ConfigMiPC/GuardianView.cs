@@ -20,6 +20,7 @@ public sealed partial class MainWindow
         AddText(!s.Enabled?"Desactivado":state.IsRecent?state.Status:"Habilitado, sin actividad reciente",20,true);
         AddText("Guardian funciona en un proceso separado y en la bandeja del sistema. No mueve ni elimina archivos.");
         AddText($"Última actividad: {(state.Heartbeat==default?"Sin registro":state.Heartbeat.ToLocalTime().ToString("g"))} · Disco: {state.SpaceLevel}");
+        if(state.IsRecent)AddText($"Consumo de Guardian: {(state.GuardianCpuPercent is double cpu?cpu.ToString("N2")+" %":"Sin muestra")} CPU · {state.GuardianWorkingSetBytes/1048576d:N1} MB RAM residente.");
         if(state.LastAudit is not null)AddText($"Última auditoría: {state.LastAudit:g}"+(state.AuditPartial?" (parcial)":""));
         if(!string.IsNullOrWhiteSpace(state.Error))AddText("Último error: "+state.Error);
         var notifications=new CheckBox { Content="Mostrar notificaciones agrupadas",IsChecked=s.Notifications,Margin=new Thickness(0,8,0,8) };
@@ -53,7 +54,7 @@ public sealed partial class MainWindow
         AddMutationButton("Ignorar archivo seleccionado",()=>{if(alertGrid.SelectedItem is not GuardianAlert a||a.Kind!="Archivo"||a.Path is null)return;var p=RuleStore.ValidateScope(a.Path,false);RuleStore.Change(x=>x with{Exceptions=x.Exceptions!.Append(new PersonalException(Guid.NewGuid(),p,false,true)).ToArray()});Render();});
         AddMutationButton("Recordar recomendación para carpeta y extensión",()=>{if(alertGrid.SelectedItem is not GuardianAlert a||a.Kind!="Archivo"||a.Path is null)return;var r=RuleStore.NewRule(System.IO.Path.GetDirectoryName(a.Path)!,System.IO.Path.GetExtension(a.Path),Math.Max(1,a.Bytes/1048576L),0);if(System.Windows.MessageBox.Show(this,$"¿Recordar recomendaciones para {r.Folder}, extensión {r.Extension}, mínimo {r.MinimumMB} MB? No autoriza traslados.","Guardar regla",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;RuleStore.Change(x=>x with{Rules=x.Rules!.Append(r).ToArray()});Render();});
         AddText("Las recomendaciones son preliminares, pueden quedar obsoletas y no equivalen a espacio recuperable. El migrador verificará las rutas y dependencias.");
-        AddText("Espacio cada 5 min; inventario cada 30 min; revisión diaria limitada a 10 segundos con CPU baja. Eventos de archivos independientes. Se posponen tareas durante juegos conocidos/OBS.");
+        AddText("Espacio cada 5 min; inventario cada 30 min; revisión diaria limitada a 10 segundos con CPU y RAM bajas. Eventos de archivos independientes. Se posponen tareas durante juegos conocidos/OBS.");
         AddText("Cola de hasta 2.048 cambios en carpetas elegibles; se revisan archivos estables por grupos, además de reconciliar los 200 mayores. La cola se conserva en SQLite al actualizar el estado; los eventos posteriores al último guardado pueden perderse ante un cierre brusco. El destino mostrado es una carpeta propuesta; el migrador determina el nombre final.");
     }
 }

@@ -1,22 +1,30 @@
-# Decisiones de ConfigMiPC — corte 4/18
+# ConfigMiPC — 18 decisiones confirmadas
+1. Diagnóstico automático y autorización antes de cambios.
+2. Gaming agresivo adaptativo por sesión autorizada, sin interferir con antitrampas ni procesos esenciales.
+3. Optimización, no antivirus.
+4. Avisos oportunos, diferidos durante juegos y grabaciones.
+5. Espacio libre adaptativo; umbrales iniciales 10/15/20/25%, con mínimo crítico de 10 GiB.
+6. C: Windows, programas y juegos; D: archivos personales. Desinstalación oficial y residuos exclusivos verificados, con autorización.
+7. Recomendar programas poco utilizados únicamente por tiempo desde último uso conocido.
+8. Una revisión rápida diaria, pospuesta si hay carga o juegos.
+9. Diagnosticar arranque y recomendar cambios autorizados y reversibles.
+10. Actualizaciones agrupadas y selectivas, autorizadas.
+11. Diagnóstico CPU, RAM, GPU, disco y temperaturas disponibles; verificar resultados.
+12. Detectar instalaciones externas, componentes y cambios atribuibles.
+13. Aprendizaje local ligero de hábitos y decisiones.
+14. Diseño claro, minimalista, texto seleccionable, panel general y asistente de cinco programas.
+15. Actualización propia autorizada, verificada y con recuperación.
+16. Exportación a D: y restauración selectiva tras formateo.
+17. Priorizar el computador actual; migración futura mediante exportación.
+18. Historial, comparación, recomendación de reversión y aprendizaje.
 
-Confirmadas por el usuario (1 diciembre 2026):
-1. Inteligencia avanzada: diagnóstico y vigilancia automáticos, aprendizaje local de decisiones; solicitar autorización antes de cambios en archivos, programas o sistema. No crear un producto de seguridad ni protección documental adicional.
-2. Gaming agresivo y adaptativo: preguntar al detectar el juego; autorización por sesión para acciones descritas, preservar procesos indispensables, documentos abiertos y antitrampas; restaurar cambios reversibles al salir. No interrumpir partidas con avisos ordinarios.
-3. Optimizar C: y aprovechar D: (o unidad secundaria seleccionada). Detectar archivos pesados y acumulaciones, proponer destino y espacio recuperable, preguntar antes de mover. Detectar desinstalaciones y proponer revisión de residuos; no eliminar componentes compartidos ni documentos del usuario.
-4. Avisos inmediatos cuando no se juega ni graba; diferir avisos ordinarios durante esas actividades.
+## Tres bloques
+1. Guardian, arquitectura y almacenamiento.
+2. Inteligencia, programas y optimización.
+3. Gaming, interfaz, actualización propia y recuperación integral.
 
-Requisitos transversales: Guardian independiente de la ventana, inicio con Windows autorizado, recuperación ante fallos, consumo mínimo. Objetivos de prueba: CPU media <=0,5% normal y <=0,2% jugando; RAM <=50 MB para el motor de fondo. No son mediciones. Preferir eventos, evitar PowerShell recurrente y análisis intensivos durante juegos.
-
-## Estado de implementación de este corte
-- Recuperación de arranque de Guardian habilitado al abrir la interfaz.
-- Diferimiento de avisos ordinarios durante procesos conocidos de juego/OBS y perfiles manuales correspondientes; aviso pendiente en memoria durante la sesión.
-- Detección preliminar de desaparición de entradas de inventario, sin eliminación automática.
-- Consulta de procesos conocidos por nombre.
-- Pendientes: supervisor independiente, motor ligero separado, autorización y optimización Gaming real, restauración, detección de acumulaciones y traslado interactivo por lotes, análisis verificable de residuos, aprendizaje ampliado, avisos persistentes, pruebas Windows y medición de consumo. No declarar completados.
-- Mantener mecanismos de integridad y confirmación existentes.
-
-## Siguiente conversación (sin decidir)
-5. Objetivo de espacio libre de C: (50 GB, 30%, o adaptativo).
-6. Tratamiento de programas instalados en C: (aviso, reinstalación compatible, o procedimiento adaptativo con autorización).
-No decidir ni implementar estas preferencias hasta recibir respuesta.
+## Estado del bloque 1
+Implementación parcial: proceso de fondo separado de la ventana (todavía WPF), destinos nativos de instalación, revisión diaria limitada, umbrales adaptativos, avisos persistentes, telemetría de CPU y RAM, reducción de frecuencia durante juegos y aplazamiento por memoria alta. No se ha validado en Windows.
+Pendiente: motor independiente ligero, recuperación automática ante fallos, detección de actividad de disco, acumulaciones y traslados agrupados, verificación de destinos efectivos y pruebas de rendimiento.
+Objetivos, no mediciones: CPU media <=0,5% normal y <=0,2% jugando; RAM residente <=50 MB. No declarar cumplimiento sin pruebas.
+Trabajar directamente en main, sin ramas adicionales.

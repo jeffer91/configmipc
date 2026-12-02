@@ -14,6 +14,16 @@ internal static class PerformanceService
         var total=b.Value.Total-a.Value.Total;
         return total<=0?null:Math.Clamp(100d*(1d-(b.Value.Idle-a.Value.Idle)/(double)total),0,100);
     }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MemoryStatus { public uint Length, Load; public ulong TotalPhysical, AvailablePhysical, TotalPage, AvailablePage, TotalVirtual, AvailableVirtual, ExtendedVirtual; }
+    [DllImport("kernel32.dll",SetLastError=true)]
+    [return:MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GlobalMemoryStatusEx(ref MemoryStatus status);
+    internal static uint? MemoryLoad()
+    {
+        var status=new MemoryStatus{Length=(uint)Marshal.SizeOf<MemoryStatus>()};
+        return GlobalMemoryStatusEx(ref status)?status.Load:null;
+    }
     internal static bool LowBattery()
     {
         var p=System.Windows.Forms.SystemInformation.PowerStatus;
