@@ -28,6 +28,7 @@ internal sealed class GuardianHost : IDisposable
     private string[]? lastAuditedRoots;
     private bool running,disposed,ownsMutex;
     private GameIdentity? lastGame;
+    private OptimizationRating[]? cycleFeedback;
     private DateTimeOffset nextGamingRecovery=DateTimeOffset.MinValue;
     private Dictionary<string,AuditItem> pending=new(StringComparer.OrdinalIgnoreCase);
     internal GuardianHost(Action<int> shutdown) => this.shutdown=shutdown;
@@ -69,9 +70,11 @@ internal sealed class GuardianHost : IDisposable
     private void Add(string kind,string message,string? path=null,string? destination=null,long bytes=0)
     {
         var now=DateTimeOffset.Now;
-        if(state.Alerts.Any(a=>a.Kind==kind && a.Message==message && a.Path==path && a.Date>now.AddHours(-24)))return;
+        var alert=new GuardianAlert(now,kind,message,path,destination,bytes);
+        if(RecommendationPolicy.Optional(alert)&&RecommendationPolicy.Dismissed(alert,cycleFeedback??=OptimizationFeedback.Read()))return;
+        if(state.Alerts.Any(a=>a.Bytes==bytes&&a.Destination==destination&&a.Kind==kind && a.Message==message && a.Path==path && a.Date>now.AddHours(-24)))return;
         state.NotificationPending=true;
-        state.Alerts=state.Alerts.Prepend(new GuardianAlert(now,kind,message,path,destination,bytes)).Where(a=>a.Date>now.AddDays(-30)).Take(200).ToArray();
+        state.Alerts=state.Alerts.Prepend(alert).Where(a=>a.Date>now.AddDays(-30)).Take(200).ToArray();
     }
     private async Task Tick()
     {
@@ -86,6 +89,7 @@ internal sealed class GuardianHost : IDisposable
             var s=GuardianStore.Settings();
             if(!s.Enabled){shutdown(0);return;}
             var now=DateTimeOffset.Now;
+            cycleFeedback=null;
             var previous=state.Alerts.FirstOrDefault();
             var ruleSettings=RuleStore.Load();
             if(now>=nextMaintenance){state.Alerts=state.Alerts.Where(a=>a.Date>now.AddDays(-30)).Take(200).ToArray();nextMaintenance=now.AddHours(1);}
@@ -218,7 +222,8 @@ internal sealed class GuardianHost : IDisposable
             if(state.Alerts.FirstOrDefault()!=previous)state.NotificationPending=true;
             if(s.Notifications && state.NotificationPending && !Busy() && profile.Name is not ("Gaming" or "Multimedia"))
             {
-                Notify("ConfigMiPC Guardian",state.Alerts.FirstOrDefault()?.Message ?? "Revisa las recomendaciones pendientes.");
+                var latest=state.Alerts.FirstOrDefault();
+                if(latest is not null&&RecommendationPolicy.Visible(latest,ruleSettings,cycleFeedback??=OptimizationFeedback.Read()))Notify("ConfigMiPC Guardian",latest.Message);
                 state.NotificationPending=false;
             }
         }

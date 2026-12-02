@@ -85,6 +85,11 @@ using(var self=System.Diagnostics.Process.GetCurrentProcess())
     Assert(GamingSession.Probe(identity)==GamingSession.IdentityStatus.Active,"Identidad exacta de proceso activo");
     Assert(GamingSession.Probe(identity with{Started=identity.Started-1})==GamingSession.IdentityStatus.Ended,"PID reutilizado no equivale a sesión original");
 }
+var optionalAlert=new GuardianAlert(DateTimeOffset.Now,"Archivo","Revisar",@"C:\\Users\\Test\\file.mp4",@"D:\\Videos",123);
+var denied=new OptimizationRating("Recomendación",RecommendationPolicy.Key(optionalAlert),"No útil",DateTimeOffset.Now);
+Assert(RecommendationPolicy.Dismissed(optionalAlert,[denied])&&!RecommendationPolicy.Dismissed(optionalAlert with{Bytes=456},[denied]),"Aprendizaje conserva rechazo solo para evidencia equivalente");
+var criticalAlert=optionalAlert with{Kind="Almacenamiento"};
+Assert(!RecommendationPolicy.Dismissed(criticalAlert,[denied with{Subject=RecommendationPolicy.Key(criticalAlert)}]),"No se ocultan avisos de almacenamiento");
 var folder=Path.Combine(Path.GetTempPath(),"ConfigMiPC-Smoke-"+Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(folder);
 try

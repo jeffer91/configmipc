@@ -56,7 +56,8 @@ public sealed partial class MainWindow
         if(recent.Any(x=>x.State is "En espera" or "En ejecución" or "Revisión necesaria"))OverviewText(operations,"Revisa operaciones pendientes o interrumpidas en Historial; no se ejecutan nuevamente sin autorización.");
         var alerts=OverviewCard(content,"Recomendaciones y avisos");
         var rules=RuleStore.Load();
-        var visibleAlerts=state.Alerts.Where(a=>a.Kind!="Archivo"||a.Path is null||(!RuleStore.Excluded(a.Path,rules)&&rules.Level!=1)).ToArray();
+        var ratings=OptimizationFeedback.Read();
+        var visibleAlerts=state.Alerts.Where(a=>RecommendationPolicy.Visible(a,rules,ratings)).ToArray();
         OverviewText(alerts,$"{visibleAlerts.Length} avisos vigentes según reglas · {state.AvailableUpdates.Length} actualizaciones en última consulta");
         if(state.LastUpdateAttempt is not null)OverviewText(alerts,"Actualizaciones: "+state.UpdateReviewStatus+" · "+state.LastUpdateAttempt.Value.LocalDateTime.ToString("g"));
         if(visibleAlerts.Length==0)OverviewText(alerts,"No hay avisos registrados; esto no certifica la salud del equipo.");

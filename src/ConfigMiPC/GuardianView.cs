@@ -273,9 +273,17 @@ public sealed partial class MainWindow
         AddText("No se eliminan residuos automáticamente. La presencia de una carpeta no demuestra propiedad exclusiva.");
         AddText("Bandeja de recomendaciones (últimos 30 días; hasta 200)",19,true);
         var policy=RuleStore.Load();
-        var alerts=state.Alerts.Where(a=>a.Kind!="Archivo"||a.Path is null||(!RuleStore.Excluded(a.Path,policy)&&policy.Level!=1)).ToArray();
+        var alerts=state.Alerts.Where(a=>RecommendationPolicy.Visible(a,policy,feedback)).ToArray();
         var alertGrid=MakeGrid(alerts,[("Fecha","Date"),("Tipo","Kind"),("Recomendación","Message"),("Origen","Path"),("Destino propuesto","Destination"),("Bytes lógicos","Bytes")]);
         content.Children.Add(alertGrid);
+        var showDismissed=new CheckBox{Content="Ver recomendaciones descartadas",Margin=new Thickness(0,4,0,4)};content.Children.Add(showDismissed);
+        showDismissed.Checked+=(_,_)=>alertGrid.ItemsSource=state.Alerts.Where(a=>RecommendationPolicy.Dismissed(a,feedback)).ToArray();
+        showDismissed.Unchecked+=(_,_)=>alertGrid.ItemsSource=alerts;
+        AddMutationButton("Descartar / volver a evaluar aviso seleccionado",()=>{
+            if(alertGrid.SelectedItem is not GuardianAlert a||!RecommendationPolicy.Optional(a)){status.Text="Selecciona una recomendación opcional; los avisos críticos no se ocultan.";return;}
+            bool dismiss=!RecommendationPolicy.Dismissed(a,OptimizationFeedback.Read());
+            RecommendationPolicy.Set(a,dismiss);Render();status.Text=dismiss?"Preferencia guardada; no se repetirá una recomendación idéntica.":"Recomendación habilitada para revisión.";
+        });
         AddButton("Revisar archivo seleccionado en migrador",()=>{if(alertGrid.SelectedItem is not GuardianAlert a||a.Kind!="Archivo"||a.Path is null){status.Text="Selecciona una recomendación de archivo.";return;}migrationInput=a.Path;menu.SelectedIndex=6;});
         AddMutationButton("Ignorar archivo seleccionado",()=>{if(alertGrid.SelectedItem is not GuardianAlert a||a.Kind!="Archivo"||a.Path is null)return;var p=RuleStore.ValidateScope(a.Path,false);RuleStore.Change(x=>x with{Exceptions=x.Exceptions!.Append(new PersonalException(Guid.NewGuid(),p,false,true)).ToArray()});Render();});
         AddMutationButton("Recordar recomendación para carpeta y extensión",()=>{if(alertGrid.SelectedItem is not GuardianAlert a||a.Kind!="Archivo"||a.Path is null)return;var r=RuleStore.NewRule(System.IO.Path.GetDirectoryName(a.Path)!,System.IO.Path.GetExtension(a.Path),Math.Max(1,a.Bytes/1048576L),0);if(System.Windows.MessageBox.Show(this,$"¿Recordar recomendaciones para {r.Folder}, extensión {r.Extension}, mínimo {r.MinimumMB} MB? No autoriza traslados.","Guardar regla",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;RuleStore.Change(x=>x with{Rules=x.Rules!.Append(r).ToArray()});Render();});
