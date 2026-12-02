@@ -12,11 +12,11 @@ public sealed partial class MainWindow
         AddButton("Abrir almacenamiento de Windows",()=>Process.Start(new ProcessStartInfo("ms-settings:storagesense"){UseShellExecute=true}));
         var report=new TextBlock{TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,8)};content.Children.Add(report);
         var grid=MakeGrid(Array.Empty<ReviewFile>(),[("Ruta","Path"),("MB","SizeMB"),("Modificado UTC","ModifiedUtc")]);content.Children.Add(grid);
-        AddButton("Analizar temporales sin eliminarlos",async()=>await RunDiagnostic("Analizando temporales...",async token=>{
+        AddAsyncButton("Analizar temporales sin eliminarlos",async()=>await RunDiagnostic("Analizando temporales...",async token=>{
             var scan=await Task.Run(()=>CleanupService.Scan(token),token);token.ThrowIfCancellationRequested();
             grid.ItemsSource=scan.Files;report.Text=$"{scan.Files.Length} candidatos · {scan.Files.Sum(x=>x.Bytes)/1048576d:N2} MB lógicos · {scan.Skipped} omitidos"+(scan.Partial?" · parcial":"");
         }));
-        AddButton("Retirar temporal seleccionado",async()=>{
+        AddAsyncButton("Retirar temporal seleccionado",async()=>{
             if(grid.SelectedItem is not ReviewFile item){status.Text="Selecciona un temporal.";return;}
             if(System.Windows.MessageBox.Show(this,$"¿Eliminar definitivamente {item.Path} ({item.SizeMB:N2} MB)? Puede afectar a una aplicación si aún lo necesita. No se enviará a la papelera.","Confirmar retiro",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             await RunDiagnostic("Validando temporal...",async token=>{
@@ -37,7 +37,7 @@ public sealed partial class MainWindow
         var grid=MakeGrid(Array.Empty<DuplicateItem>(),[("Grupo","Group"),("Ruta","Path"),("MB","SizeMB"),("Modificado","Modified")]);content.Children.Add(grid);
         DuplicateItem? keep=null;
         var keepText=new TextBlock{Text="Copia a conservar: ninguna.",TextWrapping=TextWrapping.Wrap};content.Children.Add(keepText);
-        AddButton("Buscar duplicados sin eliminar",async()=>await RunDiagnostic("Buscando duplicados...",async token=>{
+        AddAsyncButton("Buscar duplicados sin eliminar",async()=>await RunDiagnostic("Buscando duplicados...",async token=>{
             keep=null;keepText.Text="Copia a conservar: ninguna.";grid.ItemsSource=Array.Empty<DuplicateItem>();
             var progress=new Progress<string>(s=>{if(!token.IsCancellationRequested)status.Text=s;});
             var scan=await Task.Run(()=>DuplicateService.Scan(token,progress),token);token.ThrowIfCancellationRequested();
@@ -48,7 +48,7 @@ public sealed partial class MainWindow
             if(grid.SelectedItem is not DuplicateItem item){status.Text="Selecciona una copia.";return;}
             keep=item;keepText.Text="Conservar: "+item.Path;
         });
-        AddButton("Retirar otra copia seleccionada",async()=>{
+        AddAsyncButton("Retirar otra copia seleccionada",async()=>{
             if(grid.SelectedItem is not DuplicateItem item||keep is null||item.Group!=keep.Group||item.Path==keep.Path){status.Text="Selecciona una copia distinta del grupo que conservarás.";return;}
             var chosen=keep;
             if(System.Windows.MessageBox.Show(this,$"¿Eliminar definitivamente {item.Path} y conservar {chosen.Path}? Se revalidará el contenido. No se envía a papelera y no garantiza recuperar dependencias o metadatos.","Confirmar duplicado",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;

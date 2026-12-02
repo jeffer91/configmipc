@@ -17,7 +17,7 @@ public sealed partial class MainWindow
             grid.ItemsSource=SetupService.Preview();
         });
         var shortcuts=new CheckBox{Content="Crear accesos gratuitos a Word, Excel, ChatGPT, Claude y WhatsApp",IsChecked=true,Margin=new Thickness(0,8,0,8)};content.Children.Add(shortcuts);
-        AddButton("Autorizar creación de estructura",async()=>{
+        AddAsyncButton("Autorizar creación de estructura",async()=>{
             if(root is null||volume is null){status.Text="Realiza la vista previa primero.";return;}
             var r=root;var v=volume;var web=shortcuts.IsChecked==true;
             if(System.Windows.MessageBox.Show(this,$"¿Crear las carpetas propuestas en {r} y los accesos seleccionados? No se moverán ni sobrescribirán archivos.","Configurar todo",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;

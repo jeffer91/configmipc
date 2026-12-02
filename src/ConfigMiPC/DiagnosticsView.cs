@@ -26,7 +26,7 @@ public sealed partial class MainWindow
     {
         AddText("Consulta de Windows de solo lectura. Los sensores o datos no disponibles se indican como tales.");
         var output = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MinHeight = 150, MaxHeight = 500, Margin = new Thickness(0,12,0,0) };
-        AddButton("Consultar hardware", async () => await RunDiagnostic("Consultando hardware...", async token =>
+        AddAsyncButton("Consultar hardware",async () => await RunDiagnostic("Consultando hardware...", async token =>
         {
             output.Text = await HardwareService.ReadAsync(token);
         }));
@@ -55,7 +55,7 @@ public sealed partial class MainWindow
         AddText("Analiza únicamente carpetas personales conocidas del disco del sistema, incluidas ubicaciones antiguas tras redirección. No recorre todo el disco.");
         AddText("Omite enlaces, carpetas protegidas, sincronización reconocible y atributos de riesgo. No comprueba archivos abiertos, enlaces físicos ni dependencias; los tamaños son lógicos, no espacio recuperable garantizado.");
         var resultPanel = new StackPanel();
-        AddButton("Iniciar auditoría de solo lectura", async () => await RunDiagnostic("Analizando carpetas personales...", async token =>
+        AddAsyncButton("Iniciar auditoría de solo lectura",async () => await RunDiagnostic("Analizando carpetas personales...", async token =>
         {
             resultPanel.Children.Clear();
             var progress = new Progress<string>(msg=> { if (!token.IsCancellationRequested) status.Text = msg; });

@@ -25,10 +25,10 @@ public sealed partial class MainWindow
             copy.Click+=async (_,_)=>{
                 if(System.Windows.MessageBox.Show(this,"¿Crear únicamente esta copia? No se eliminará el original.","Autorizar copia",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
                 copy.IsEnabled=false;
-                await RunDiagnostic("Copiando y verificando SHA-256...",async token=>{
+                try{await RunDiagnostic("Copiando y verificando SHA-256...",async token=>{
                     var r=await Task.Run(()=>MigrationService.CopyVerified(plan,token),token);
                     planPanel.Children.Add(new TextBlock{Text="Copia verificada. Registro: "+r.Id+". Revisa la bandeja de traslados antes de autorizar el retiro.",TextWrapping=TextWrapping.Wrap});
-                });
+                });}catch(Exception ex){status.Text="No completado: "+ex.Message;}finally{copy.IsEnabled=true;}
             };
             planPanel.Children.Add(copy);
         });
@@ -47,7 +47,7 @@ public sealed partial class MainWindow
         var grid=MakeGrid(rows,[("Fecha","Date"),("Estado","Stage"),("Origen","Source"),("Destino","Destination"),("MB","SizeMB"),("Detalle","Detail")]);
         content.Children.Add(grid);
         AddButton("Actualizar registro",Render);
-        AddButton(restore?"Recuperar archivo seleccionado":"Autorizar retiro del original seleccionado",async ()=>{
+        AddAsyncButton(restore?"Recuperar archivo seleccionado":"Autorizar retiro del original seleccionado",async ()=>{
             if(grid.SelectedItem is not MigrationRecord r){status.Text="Selecciona un registro.";return;}
             var prompt=restore?$"¿Recuperar {r.Source} sin sobrescribir y conservando {r.Destination}?":$"¿Retirar definitivamente el original {r.Source}? Se comprobará nuevamente la copia {r.Destination} y el contenido. No es un respaldo independiente.";
             if(System.Windows.MessageBox.Show(this,prompt,"Autorización específica",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;

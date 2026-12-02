@@ -13,8 +13,8 @@ public sealed partial class MainWindow
         var input=RuleInput("Nombre a buscar o ID exacto");
         AddButton("Usar ID del catálogo",()=>{if(grid.SelectedItem is ProgramEntry e&&e.Id is not null)input.Text=e.Id;});
         var output=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,MinHeight=100,MaxHeight=300,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
-        AddButton("Buscar en WinGet",async()=>await RunDiagnostic("Buscando paquetes...",async t=>output.Text=await ProgramService.Query(input.Text,false,t)));
-        AddButton("Consultar ficha del ID exacto",async()=>await RunDiagnostic("Consultando paquete...",async t=>output.Text=await ProgramService.Query(input.Text,true,t)));
+        AddAsyncButton("Buscar en WinGet",async()=>await RunDiagnostic("Buscando paquetes...",async t=>output.Text=await ProgramService.Query(input.Text,false,t)));
+        AddAsyncButton("Consultar ficha del ID exacto",async()=>await RunDiagnostic("Consultando paquete...",async t=>output.Text=await ProgramService.Query(input.Text,true,t)));
         content.Children.Add(output);
         var install=new Button{Content="Autorizar instalación interactiva del ID",HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,10,0,10),Padding=new Thickness(12)};
         install.Click+=async(_,_)=>{
@@ -31,7 +31,7 @@ public sealed partial class MainWindow
         };
         content.Children.Add(install);
         AddText("Para una instalación consecutiva, selecciona varios paquetes WinGet en el catálogo con Ctrl o Mayús.");
-        AddButton("Instalar selección consecutivamente",async()=>{
+        AddAsyncButton("Instalar selección consecutivamente",async()=>{
             var selected=grid.SelectedItems.Cast<ProgramEntry>().Where(x=>x.Id is not null).DistinctBy(x=>x.Id).ToArray();
             if(selected.Length==0){status.Text="Selecciona uno o más programas del catálogo con ID WinGet.";return;}
             var plans=selected.Select(x=>(Entry:x,Folder:ProgramService.ProposedFolder(x.Id!))).ToArray();
@@ -49,14 +49,14 @@ public sealed partial class MainWindow
             });
         });
         AddButton("Detener cola después del instalador actual",()=>diagnostic?.Cancel());
-        AddButton("Consultar inventario registrado",async()=>await RunDiagnostic("Leyendo inventario...",async t=>{
+        AddAsyncButton("Consultar inventario registrado",async()=>await RunDiagnostic("Leyendo inventario...",async t=>{
             var list=await Task.Run(()=>GuardianInventory.Read(t),t);
             output.Text=string.Join(Environment.NewLine,list.Select(a=>$"{a.Name} {a.Version} | {a.Location}"));
         }));
         AddText("Administración de programas instalados",19,true);
-        AddButton("Listar paquetes instalados (WinGet)",async()=>await RunDiagnostic("Consultando...",async t=>output.Text=await ProgramService.ListInstalled(false,t)));
-        AddButton("Buscar actualizaciones disponibles",async()=>await RunDiagnostic("Consultando...",async t=>output.Text=await ProgramService.ListInstalled(true,t)));
-        AddButton("Comprobar ID instalado",async()=>await RunDiagnostic("Consultando ID...",async t=>output.Text=await ProgramService.ListExact(input.Text,t)));
+        AddAsyncButton("Listar paquetes instalados (WinGet)",async()=>await RunDiagnostic("Consultando...",async t=>output.Text=await ProgramService.ListInstalled(false,t)));
+        AddAsyncButton("Buscar actualizaciones disponibles",async()=>await RunDiagnostic("Consultando...",async t=>output.Text=await ProgramService.ListInstalled(true,t)));
+        AddAsyncButton("Comprobar ID instalado",async()=>await RunDiagnostic("Consultando ID...",async t=>output.Text=await ProgramService.ListExact(input.Text,t)));
         foreach(var pair in new[]{("upgrade","Actualizar"),("repair","Reparar"),("uninstall","Desinstalar")})
         {
             var op=pair.Item1;var label=pair.Item2;
@@ -117,7 +117,7 @@ public sealed partial class MainWindow
     private void CacheView()
     {
         var cacheGrid=MakeGrid(Array.Empty<CacheSample>(),[("Aplicación","Application"),("Ruta","Path"),("MB lógicos","MB"),("Archivos","Files"),("Parcial","Partial")]);content.Children.Add(cacheGrid);
-        AddButton("Medir cachés conocidas (solo lectura)",async()=>await RunDiagnostic("Midiendo cachés...",async token=>cacheGrid.ItemsSource=await Task.Run(()=>CacheInventory.Read(token),token)));
+        AddAsyncButton("Medir cachés conocidas (solo lectura)",async()=>await RunDiagnostic("Midiendo cachés...",async token=>cacheGrid.ItemsSource=await Task.Run(()=>CacheInventory.Read(token),token)));
         AddText("La medición cubre rutas conocidas, no todas las aplicaciones ni perfiles. No borra ni mueve datos.");
         AddText("Configura únicamente variables de entorno de usuario documentadas para npm y pip. Los datos antiguos no se eliminan ni se trasladan.");
         foreach(var tool in new[]{"npm","pip"})

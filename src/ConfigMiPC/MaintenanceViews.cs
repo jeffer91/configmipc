@@ -10,13 +10,13 @@ public sealed partial class MainWindow
     {
         AddText("Exporta preferencias, inventario y reglas en un archivo con SHA-256. Contiene rutas locales y datos del equipo: guárdalo de forma privada. Otro volumen no garantiza otro disco físico; utiliza un dispositivo independiente para respaldos importantes.");
         var output=QueryBox();
-        AddButton("Exportar configuración e inventario",async()=>{
+        AddAsyncButton("Exportar configuración e inventario",async()=>{
             var dlg=new Microsoft.Win32.SaveFileDialog{FileName="ConfigMiPC-respaldo-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+".json",Filter="Respaldo JSON|*.json",OverwritePrompt=true};
             if(dlg.ShowDialog(this)!=true)return;
             await RunDiagnostic("Exportando...",async token=>{await Task.Run(()=>BackupService.Export(dlg.FileName,token),token);output.Text="Respaldo escrito y verificado: "+dlg.FileName;});
         });
         BackupPayload? reviewed=null;
-        AddButton("Inspeccionar respaldo",async()=>{
+        AddAsyncButton("Inspeccionar respaldo",async()=>{
             var dlg=new Microsoft.Win32.OpenFileDialog{Filter="Respaldo JSON|*.json"};
             if(dlg.ShowDialog(this)!=true)return;
             reviewed=null;
@@ -31,7 +31,7 @@ public sealed partial class MainWindow
             BackupService.ImportRules(reviewed);output.Text="Preferencias compatibles incorporadas.";
         });
         AddText("Copia personal verificada",19,true);
-        AddButton("Respaldar archivo individual en otro volumen",async()=>{
+        AddAsyncButton("Respaldar archivo individual en otro volumen",async()=>{
             var open=new Microsoft.Win32.OpenFileDialog{CheckFileExists=true,Multiselect=false};
             if(open.ShowDialog(this)!=true)return;
             var save=new Microsoft.Win32.SaveFileDialog{FileName=Path.GetFileName(open.FileName),OverwritePrompt=true};
@@ -40,7 +40,7 @@ public sealed partial class MainWindow
             await RunDiagnostic("Copiando respaldo...",async token=>{await Task.Run(()=>BackupService.CopyPersonal(open.FileName,save.FileName,token),token);output.Text="Copia verificada mediante SHA-256.";});
         });
         AddButton("Cancelar consulta u operación",()=>diagnostic?.Cancel());
-        AddButton("Respaldar varios archivos seleccionados",async()=>{
+        AddAsyncButton("Respaldar varios archivos seleccionados",async()=>{
             var open=new Microsoft.Win32.OpenFileDialog{CheckFileExists=true,Multiselect=true};
             if(open.ShowDialog(this)!=true)return;
             using var folder=new System.Windows.Forms.FolderBrowserDialog{Description="Selecciona una carpeta existente en otro volumen"};
@@ -76,7 +76,7 @@ public sealed partial class MainWindow
     {
         AddText("Consulta el paquete portable publicado para el commit actual de main. No ejecuta actualizaciones automáticamente.");
         var output=QueryBox();ReleaseCheck? release=null;
-        AddButton("Buscar actualización",async()=>{
+        AddAsyncButton("Buscar actualización",async()=>{
             release=null;
             await RunDiagnostic("Consultando GitHub...",async token=>{
                 release=await UpdateService.Check(token);
@@ -85,7 +85,7 @@ public sealed partial class MainWindow
         });
         SettingsLink("Abrir publicaciones oficiales","https://github.com/jeffer91/configmipc/releases");
         AddButton("Abrir publicación exacta de main",()=>{if(release is null){status.Text="Consulta primero la publicación.";return;}WindowsQuery.Open(release.Page);});
-        AddButton("Verificar ZIP descargado",async()=>{
+        AddAsyncButton("Verificar ZIP descargado",async()=>{
             if(release is null){status.Text="Consulta primero la publicación.";return;}
             var checkedRelease=release;
             var open=new Microsoft.Win32.OpenFileDialog{Filter="Paquete portable|*.zip"};

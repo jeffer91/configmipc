@@ -10,7 +10,7 @@ public sealed partial class MainWindow
         var output=new TextBox{IsReadOnly=true,AcceptsReturn=true,TextWrapping=TextWrapping.NoWrap,MinHeight=170,MaxHeight=480,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,Margin=new Thickness(0,8,0,12)};
         content.Children.Add(output);return output;
     }
-    private void QueryButton(string label,TextBox output,Func<CancellationToken,Task<string>> query)=>AddButton(label,async()=>await RunDiagnostic(label+"...",async token=>output.Text=await query(token)));
+    private void QueryButton(string label,TextBox output,Func<CancellationToken,Task<string>> query)=>AddAsyncButton(label,async()=>await RunDiagnostic(label+"...",async token=>output.Text=await query(token)));
     private void SettingsLink(string text,string uri)=>AddButton(text,()=>WindowsQuery.Open(uri));
     private void PerformanceView()
     {
@@ -29,13 +29,13 @@ public sealed partial class MainWindow
         var output=QueryBox();QueryButton("Listar planes de energía disponibles",output,ProfileService.Plans);
         QueryButton("Consultar plan activo",output,ProfileService.Active);
         var id=RuleInput("GUID opcional de un plan existente; vacío conserva el plan de Windows");
-        AddButton("Guardar perfil",async()=>{
+        AddAsyncButton("Guardar perfil",async()=>{
             if(picker.SelectedItem is not string name)return;
             var plan=id.Text.Trim();
             if(System.Windows.MessageBox.Show(this,$"¿Activar perfil {name}? "+(plan.Length>0?$"Se solicitará el plan {plan}. Se registrará el plan anterior.":"Se conservará el plan de energía."),"Perfil",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             await RunDiagnostic("Guardando perfil...",async token=>{await ProfileService.Apply(name,plan,token);output.Text="Perfil guardado: "+name+(plan.Length==0?" · energía sin cambios":" · plan activo comprobado");});
         });
-        AddButton("Restaurar último plan de energía",async()=>{
+        AddAsyncButton("Restaurar último plan de energía",async()=>{
             if(System.Windows.MessageBox.Show(this,"¿Restaurar el plan anterior si el actual sigue siendo el aplicado por ConfigMiPC?","Restaurar",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             await RunDiagnostic("Restaurando plan...",async token=>{await ProfileService.Restore(token);output.Text="Plan anterior comprobado.";});
         });

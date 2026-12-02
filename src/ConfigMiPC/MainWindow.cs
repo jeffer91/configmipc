@@ -42,6 +42,12 @@ public sealed partial class MainWindow : Window
         button.Click += (_, _) => { try { action(); } catch (Exception ex) { status.Text = "No completado: " + ex.Message; } };
         content.Children.Add(button);
     }
+    private void AddAsyncButton(string label,Func<Task> action)
+    {
+        var button=new Button{Content=label,HorizontalAlignment=HorizontalAlignment.Left,Padding=new Thickness(14,8,14,8),Margin=new Thickness(0,8,0,12)};
+        button.Click+=async(_,_)=>{button.IsEnabled=false;try{await action();}catch(Exception ex){status.Text="No completado: "+ex.Message;}finally{button.IsEnabled=true;}};
+        content.Children.Add(button);
+    }
     private void AddMutationButton(string label,Action action)=>AddButton(label,()=>{using var lease=OperationGate.Enter();action();});
     internal void VerifyNavigation(){for(int i=0;i<ModuleCatalog.All.Count;i++){menu.SelectedIndex=i;Render();if(renderError is not null)throw new InvalidOperationException($"Módulo {i+1}: {renderError}");}}
     private void Render()
