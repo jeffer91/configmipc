@@ -8,7 +8,7 @@ public sealed partial class MainWindow
     private void ProgramsView()
     {
         AddText("Catálogo inicial y búsqueda de otros paquetes en WinGet. Revisa el editor, la fuente y los términos de cada instalador.");
-        var grid=MakeGrid(ProgramService.Catalog,[("Programa","Name"),("ID","Id"),("Método","Method")]);content.Children.Add(grid);
+        var grid=MakeGrid(ProgramService.Catalog,[("Programa","Name"),("ID","Id"),("Método","Method")]);grid.SelectionMode=DataGridSelectionMode.Extended;content.Children.Add(grid);
         AddButton("Abrir sitio oficial del programa seleccionado",()=>{if(grid.SelectedItem is ProgramEntry entry)ProgramService.OpenOfficial(entry);});
         var input=RuleInput("Nombre a buscar o ID exacto");
         AddButton("Usar ID del catálogo",()=>{if(grid.SelectedItem is ProgramEntry e&&e.Id is not null)input.Text=e.Id;});
@@ -18,17 +18,37 @@ public sealed partial class MainWindow
         content.Children.Add(output);
         var install=new Button{Content="Autorizar instalación interactiva del ID",HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,10,0,10),Padding=new Thickness(12)};
         install.Click+=async(_,_)=>{
+            bool ownsExternal=false;
             if(externalOperation){status.Text="Ya hay una operación de programas.";return;}
             try{
                 if(externalOperation)throw new InvalidOperationException("Ya hay una operación de programas.");
                 var id=ProgramService.ValidateId(input.Text);var folder=ProgramService.ProposedFolder(id);
                 if(System.Windows.MessageBox.Show(this,$"¿Solicitar instalación de {id} desde WinGet en {folder}? Comprueba primero la ficha. El instalador puede ignorar la ruta o requerir permisos. No se aceptarán acuerdos automáticamente.","Instalar",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-                using var lease=ConfigMiPC.Core.OperationGate.Enter();externalOperation=true;
+                using var lease=ConfigMiPC.Core.OperationGate.Enter();externalOperation=true;ownsExternal=true;
                 install.IsEnabled=false;status.Text="Instalador en ejecución. Para cancelar usa su propia ventana.";
                 output.Text=await ProgramService.Install(id,folder);status.Text="Instalador finalizado. Revisa el resultado y la ubicación.";
-            }catch(Exception ex){status.Text="Instalación no completada: "+ex.Message;}finally{externalOperation=false;install.IsEnabled=true;}
+            }catch(Exception ex){status.Text="Instalación no completada: "+ex.Message;}finally{if(ownsExternal)externalOperation=false;install.IsEnabled=true;}
         };
         content.Children.Add(install);
+        AddText("Para una instalación consecutiva, selecciona varios paquetes WinGet en el catálogo con Ctrl o Mayús.");
+        AddButton("Instalar selección consecutivamente",async()=>{
+            var selected=grid.SelectedItems.Cast<ProgramEntry>().Where(x=>x.Id is not null).DistinctBy(x=>x.Id).ToArray();
+            if(selected.Length==0){status.Text="Selecciona uno o más programas del catálogo con ID WinGet.";return;}
+            var plans=selected.Select(x=>(Entry:x,Folder:ProgramService.ProposedFolder(x.Id!))).ToArray();
+            if(System.Windows.MessageBox.Show(this,"¿Instalar los siguientes paquetes consecutivamente? Cada instalador puede pedir autorización o ignorar la ruta. Se detendrá la cola ante un error.\n"+string.Join("\n",plans.Select(x=>x.Entry.Name+" · "+x.Folder)),"Confirmar selección",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            await RunDiagnostic("Instalando selección...",async token=>{
+                output.Clear();
+                foreach(var item in plans)
+                {
+                    token.ThrowIfCancellationRequested();
+                    status.Text="Instalando "+item.Entry.Name+"; usa su propia ventana para cancelar.";
+                    var result=await ProgramService.Install(item.Entry.Id!,item.Folder);
+                    output.AppendText(item.Entry.Name+": "+result+Environment.NewLine);
+                    output.ScrollToEnd();
+                }
+            });
+        });
+        AddButton("Detener cola después del instalador actual",()=>diagnostic?.Cancel());
         AddButton("Consultar inventario registrado",async()=>await RunDiagnostic("Leyendo inventario...",async t=>{
             var list=await Task.Run(()=>GuardianInventory.Read(t),t);
             output.Text=string.Join(Environment.NewLine,list.Select(a=>$"{a.Name} {a.Version} | {a.Location}"));
@@ -42,19 +62,20 @@ public sealed partial class MainWindow
             var op=pair.Item1;var label=pair.Item2;
             var button=new Button{Content=label+" ID exacto",Margin=new Thickness(0,5,0,5),HorizontalAlignment=HorizontalAlignment.Left,Padding=new Thickness(10)};
             button.Click+=async(_,_)=>{
+                bool ownsExternal=false;
                 if(externalOperation){status.Text="Ya hay una operación de programas.";return;}
                 try
                 {
                     if(externalOperation)throw new InvalidOperationException("Ya hay una operación de programas.");
                     var id=ProgramService.ValidateId(input.Text);
                     if(System.Windows.MessageBox.Show(this,$"¿{label} {id} mediante WinGet? Comprueba primero el ID instalado. El proveedor puede modificar o retirar datos de la aplicación. Guarda tus datos antes de continuar.","Autorizar operación",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-                    using var lease=ConfigMiPC.Core.OperationGate.Enter();externalOperation=true;
+                    using var lease=ConfigMiPC.Core.OperationGate.Enter();externalOperation=true;ownsExternal=true;
                     button.IsEnabled=false;status.Text="Operación interactiva en curso.";
                     output.Text=await ProgramService.Maintain(op,id);
                     status.Text="Operación finalizada: revisa el código y comprobación posterior.";
                 }
                 catch(Exception ex){status.Text="No completado: "+ex.Message;}
-                finally{externalOperation=false;button.IsEnabled=true;}
+                finally{if(ownsExternal)externalOperation=false;button.IsEnabled=true;}
             };
             content.Children.Add(button);
         }
@@ -95,6 +116,9 @@ public sealed partial class MainWindow
     }
     private void CacheView()
     {
+        var cacheGrid=MakeGrid(Array.Empty<CacheSample>(),[("Aplicación","Application"),("Ruta","Path"),("MB lógicos","MB"),("Archivos","Files"),("Parcial","Partial")]);content.Children.Add(cacheGrid);
+        AddButton("Medir cachés conocidas (solo lectura)",async()=>await RunDiagnostic("Midiendo cachés...",async token=>cacheGrid.ItemsSource=await Task.Run(()=>CacheInventory.Read(token),token)));
+        AddText("La medición cubre rutas conocidas, no todas las aplicaciones ni perfiles. No borra ni mueve datos.");
         AddText("Configura únicamente variables de entorno de usuario documentadas para npm y pip. Los datos antiguos no se eliminan ni se trasladan.");
         foreach(var tool in new[]{"npm","pip"})
         {

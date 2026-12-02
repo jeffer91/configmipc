@@ -81,6 +81,7 @@ internal static class ProgramService
             if(File.Exists(folder))throw new IOException("La ruta está ocupada por un archivo.");
             using var p=Process.Start(Info(["install","--id",id,"--exact","--source","winget","--location",folder,"--interactive"],true))??throw new IOException("No se pudo iniciar WinGet.");
             await p.WaitForExitAsync();
+            if(p.ExitCode!=0)throw new IOException("WinGet terminó con código "+p.ExitCode+". Revisa el instalador; no se confirma la instalación.");
             var inventory=GuardianInventory.Read(CancellationToken.None);
             var check=await ListExact(id,CancellationToken.None);
             var matches=inventory.Where(a=>!string.IsNullOrWhiteSpace(a.Location)&&a.Location.TrimEnd('\\').Equals(folder.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase)).Select(a=>a.Name).Distinct().ToArray();

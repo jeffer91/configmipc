@@ -75,10 +75,26 @@ internal static class BackupService
         }
         return results.ToArray();
     }
+    internal static readonly string[] PersonalFolders=["Documentos","Descargas","Escritorio","Imagenes","Musica","Videos","Proyectos"];
+    internal static void AssertSource(string path)
+    {
+        LocalPath(path);
+        RuleStore.AssertAllowed(path);
+        var profile=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        bool personal=AuditService.WatchRoots(CancellationToken.None).Any(r=>RuleStore.Under(path,r))&&AuditService.AllowedPath(path,profile);
+        if(!personal)
+        {
+            var target=PreferredPaths.Target();
+            personal=PersonalFolders.Any(n=>RuleStore.Under(path,Path.Combine(target.Root,n)));
+        }
+        if(!personal)throw new IOException("Origen fuera de las carpetas personales elegibles.");
+        PreferredPaths.CheckDirectory(Path.GetDirectoryName(path)!);
+        if(!File.Exists(path))throw new IOException("Archivo no disponible.");
+    }
     internal static void CopyPersonal(string sourcePath,string destination,CancellationToken token)
     {
         LocalPath(sourcePath);LocalPath(destination);
-        RuleStore.ValidateScope(sourcePath,false);RuleStore.AssertAllowed(sourcePath);
+        AssertSource(sourcePath);
         if(!AuditService.Classify(Path.GetExtension(sourcePath)).Assessment.StartsWith("Revisar posible traslado",StringComparison.Ordinal))throw new IOException("Solo archivos personales compatibles.");
         using var source=MigrationNative.OpenReadLocked(sourcePath);
         var volume=MigrationNative.VolumeId(Path.GetPathRoot(sourcePath)!);
