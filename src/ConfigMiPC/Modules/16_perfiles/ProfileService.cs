@@ -44,6 +44,7 @@ internal static class ProfileService
         await WindowsQuery.Run("powercfg.exe",["/setactive",id],CancellationToken.None);
         if(await Active(CancellationToken.None)!=id)throw new IOException("El plan activo no coincide.");
     }
+    internal static Task SetGamingPlan(string id,CancellationToken t)=>SetExisting(id,t);
     private static readonly SemaphoreSlim Gate=new(1,1);
     internal static async Task Apply(string name,string? plan,CancellationToken t)
     {

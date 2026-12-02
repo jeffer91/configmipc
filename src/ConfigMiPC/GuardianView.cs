@@ -63,6 +63,19 @@ public sealed partial class MainWindow
             GamingSession.Authorize(game);Render();status.Text="Sesión autorizada.";
         });
         AddText("La autorización corresponde al proceso actual y caduca cuando termina. No autoriza cambios adicionales.");
+        var gamingEnergy=new CheckBox{Content="Usar plan Alto rendimiento existente"};
+        var gamingPriority=new CheckBox{Content="Elevar prioridad normal del juego a superior a normal"};
+        content.Children.Add(gamingEnergy);content.Children.Add(gamingPriority);
+        AddText(GamingTuning.Pending() is null?"Sin ajustes Gaming pendientes de restaurar.":"Hay ajustes Gaming pendientes de restaurar.");
+        AddAsyncButton("Aplicar ajustes Gaming autorizados",async()=>{
+            if(System.Windows.MessageBox.Show(this,"¿Aplicar los ajustes seleccionados? Se conservará el estado original para restaurarlo manualmente.","Gaming",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            bool energy=gamingEnergy.IsChecked==true,priority=gamingPriority.IsChecked==true;
+            await RunDiagnostic("Aplicando ajustes Gaming...",async token=>{await GamingTuning.Apply(energy,priority,token);status.Text="Ajustes revisados. Restauración disponible.";});
+        });
+        AddAsyncButton("Restaurar ajustes Gaming",async()=>{
+            if(System.Windows.MessageBox.Show(this,"¿Restaurar los ajustes Gaming registrados?","Gaming",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            await RunDiagnostic("Restaurando ajustes Gaming...",async token=>{await GamingTuning.Restore(token);status.Text="Restauración revisada.";});
+        });
         AddText("Aplicaciones secundarias candidatas",19,true);
         AddText("Guarda tu trabajo antes de cerrar. La memoria mostrada corresponde al proceso visible, no a toda la aplicación.");
         var secondaryGrid=MakeGrid(GamingApplications.Read(),[("Aplicación","Name"),("Proceso","Id"),("RAM residente MB","MemoryMB")]);

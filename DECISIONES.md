@@ -85,3 +85,6 @@ Detección por nombre de FC26, FC26Trial y PokeMMO; identidad PID y hora de inic
 
 ### Bloque 3 — aplicaciones secundarias
 Lista limitada de aplicaciones interactivas conocidas, con PID, hora de inicio y RAM residente del proceso visible. Cierre normal individual con sesión vigente y confirmación explícita, identidad revalidada y registro de solicitud; no Kill, suspensión, cierre de servicios ni reapertura automática. No garantiza cierre ni memoria recuperada. CI anterior aprobado; nuevo pendiente.
+
+### Bloque 3 — energía y prioridad
+Ajustes explícitos opcionales: plan Alto rendimiento existente y prioridad Normal a AboveNormal únicamente del proceso identificado. Registro persistente previo y restauración manual, sin sobrescribir planes externos distintos ni prioridades externas distintas. No crea planes, no usa tiempo real ni cambia afinidad. Recuperación automática, coordinación con perfiles y pruebas físicas pendientes. CI anterior aprobado.
