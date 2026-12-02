@@ -33,6 +33,7 @@ internal sealed class GuardianState
     public GuardianAlert[] Alerts { get; set; } = [];
     public GuardianApp[]? Apps { get; set; }
     public UsageObservation[] Usage { get; set; } = [];
+    public HabitSample[] Habits { get; set; } = [];
     public AuditItem[]? Files { get; set; }
     public string[] Roots { get; set; } = [];
     public long? AuditedBytes { get; set; }

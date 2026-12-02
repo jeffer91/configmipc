@@ -7,6 +7,12 @@ internal static class ResidueReview
     internal static ResidueCandidate[] Scan(GuardianApp app,CancellationToken token)
     {
         var result=new List<ResidueCandidate>();
+        if(!string.IsNullOrWhiteSpace(app.Location)&&Path.IsPathFullyQualified(app.Location))
+        {
+            var path=Path.TrimEndingDirectorySeparator(Path.GetFullPath(app.Location));
+            if(!string.Equals(path,Path.GetPathRoot(path),StringComparison.OrdinalIgnoreCase)&&Directory.Exists(path))
+                result.Add(new("Instalación restante",path,"Ubicación declarada; puede contener datos personales o componentes compartidos"));
+        }
         var name=app.Name.Trim();
         if(name.Length>=3&&name.IndexOfAny(Path.GetInvalidFileNameChars())<0&&name!="."&&name!="..")
         {
@@ -61,12 +67,13 @@ internal static class ResidueReview
         }
         ScanTasks(app,result,token);
         var watch=System.Diagnostics.Stopwatch.StartNew();
-        return result.Distinct().Take(200).Select(r=>r.Kind=="Carpeta"?r with{Bytes=Measure(r.Location,watch,token)}:r).ToArray();
+        return result.Distinct().Take(200).Select(r=>r.Kind is "Carpeta" or "Instalación restante"?r with{Bytes=Measure(r.Location,watch,token)}:r).ToArray();
     }
     private static long? Measure(string root,System.Diagnostics.Stopwatch watch,CancellationToken token)
     {
         long bytes=0;int count=0;
         try{
+            ConfigMiPC.Core.PreferredPaths.CheckDirectory(root);
             var pending=new Stack<string>();pending.Push(root);
             while(pending.Count>0)
             {

@@ -129,6 +129,7 @@ internal sealed class GuardianHost : IDisposable
             state.DiskBusyPercent=disk;
             var cpu=quiet?null:await PerformanceService.Cpu(stop.Token,250);
             var memory=quiet?null:PerformanceService.MemoryLoad();
+            state.Habits=GuardianHabits.Observe(state.Habits,now,quiet,cpu,memory,disk);
             highCpuSamples=cpu is >=85 ? Math.Min(3,highCpuSamples+1) : 0;
             if(busy || profile.Name is "Gaming" or "Multimedia" || PerformanceService.LowBattery() || highCpuSamples>=1 || memory is >=85 || disk is >=80)
             {

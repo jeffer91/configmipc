@@ -19,6 +19,7 @@ internal static class UninstallReview
     }
     internal static string Inspect(UninstallReviewRecord record)
     {
+        if(!History().Contains(record))throw new IOException("Registro de desinstalación no vigente.");
         var apps=GuardianInventory.Read(CancellationToken.None);
         if(apps.Any(a=>a.Key==record.App.Key||string.Equals(a.Name,record.App.Name,StringComparison.OrdinalIgnoreCase)))
             return "El programa todavía figura en el inventario. No se confirma desinstalación.";

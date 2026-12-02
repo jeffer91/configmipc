@@ -156,13 +156,21 @@ public sealed partial class MainWindow
         content.Children.Add(MakeGrid(PerformanceReview.History(),[("Fecha","Date"),("CPU %","Cpu"),("RAM %","Memory"),("Disco C/D %","Disk")]));
         AddText("Inicio automático del usuario",19,true);
         AddText("Entradas Run de tu cuenta. Impacto no medido; revisa su función antes de deshabilitar. No se detienen procesos activos.");
-        var startupGrid=MakeGrid(StartupReview.Read(),[("Programa","Name"),("Comando","Command")]);
+        var startupRows=StartupReview.Read().Select(e=>new {Entry=e,e.Name,e.Command,Advice=OptimizationFeedback.Advice("Inicio",e.Name)}).ToArray();
+        var startupGrid=MakeGrid(startupRows,[("Programa","Name"),("Comando","Command"),("Valoración previa","Advice")]);
         content.Children.Add(startupGrid);
         AddMutationButton("Deshabilitar inicio seleccionado",()=>{
-            if(startupGrid.SelectedItem is not StartupEntry entry){status.Text="Selecciona una entrada.";return;}
+            var selected=startupRows.FirstOrDefault(x=>ReferenceEquals(x,startupGrid.SelectedItem));
+            if(selected is null){status.Text="Selecciona una entrada.";return;}
+            var entry=selected.Entry;
             if(System.Windows.MessageBox.Show(this,$"¿Quitar {entry.Name} del inicio automático de tu cuenta? Comprueba que no sea indispensable. Se guardará una copia para restaurarlo.","Inicio automático",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             StartupReview.Disable(entry);Render();
         });
+        AddAsyncButton("Consultar tiempos de arranque registrados por Windows",async()=>await RunDiagnostic("Consultando registros de inicio...",async token=>{
+            var rows=await StartupImpact.Read(token);
+            AddText(rows.Length==0?"Sin eventos disponibles.":"Eventos históricos de arranque y degradación. No se atribuye el tiempo total de arranque a un programa ni se garantiza cobertura.");
+            content.Children.Add(MakeGrid(rows,[("Fecha UTC","Date"),("Evento","Event"),("Componente","Name"),("Tiempo (ms)","Milliseconds"),("Degradación (ms)","Degradation")]));
+        }));
         var backupRows=StartupReview.History().Select(b=>new {Backup=b,b.Entry.Name,b.Date,b.State,Advice=OptimizationFeedback.Advice("Inicio",b.Entry.Name)}).ToArray();
         var backupGrid=MakeGrid(backupRows,[("Programa","Name"),("Fecha","Date"),("Estado","State"),("Aprendizaje","Advice")]);
         content.Children.Add(backupGrid);
@@ -181,6 +189,9 @@ public sealed partial class MainWindow
             if(System.Windows.MessageBox.Show(this,$"¿Restaurar el inicio automático de {row.Name}?","Restaurar inicio",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             StartupReview.Restore(row.Backup);Render();
         });
+        AddText("Hábitos de actividad y horarios sugeridos",19,true);
+        AddText("Muestras locales de carga cada media hora a partir de consultas existentes; no registra texto, sitios web ni contenido de ventanas. No cambia horarios automáticamente.");
+        AddText(GuardianHabits.Suggest(state.Habits,DateTimeOffset.Now));
         AddText("Último uso observado de programas",19,true);
         AddText("Registro local de ventanas activas cada 30 segundos fuera de Gaming/Multimedia. Sin observación no significa que un programa no se utilice.");
         var usage=state.Usage.ToDictionary(x=>x.Key,x=>x.LastSeen,StringComparer.OrdinalIgnoreCase);
@@ -223,8 +234,16 @@ public sealed partial class MainWindow
                         throw new InvalidOperationException("El programa todavía figura en el inventario.");
                     return ResidueReview.Scan(row.Record.App,token);
                 },token);
-                AddText("Posibles residuos: "+candidates.Length+" (no se confirma propiedad exclusiva). Tamaño lógico medido, no espacio recuperable garantizado.");
-                content.Children.Add(MakeGrid(candidates,[("Tipo","Kind"),("Ubicación","Location"),("Evidencia","Evidence"),("Bytes lógicos (si medidos)","Bytes")]));
+                AddText(ResidueReport.Describe(candidates));
+                var residueGrid=MakeGrid(candidates,[("Tipo","Kind"),("Ubicación","Location"),("Evidencia","Evidence"),("Bytes lógicos (si medidos)","Bytes")]);
+                content.Children.Add(residueGrid);
+                AddButton("Abrir carpeta residual para revisión manual",()=>{
+                    if(residueGrid.SelectedItem is not ResidueCandidate candidate||candidate.Kind is not ("Carpeta" or "Instalación restante")){status.Text="Selecciona una carpeta.";return;}
+                    ConfigMiPC.Core.PreferredPaths.CheckDirectory(candidate.Location);
+                    var psi=new System.Diagnostics.ProcessStartInfo("explorer.exe"){UseShellExecute=false};
+                    psi.ArgumentList.Add(candidate.Location);
+                    using var process=System.Diagnostics.Process.Start(psi);
+                });
             });
         });
         AddAsyncButton("Retirar carpeta de instalación vacía",async ()=>{

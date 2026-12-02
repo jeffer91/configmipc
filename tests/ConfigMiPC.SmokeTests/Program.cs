@@ -72,6 +72,12 @@ Assert(GuardianTelemetry.Cpu(TimeSpan.FromMilliseconds(100),TimeSpan.FromSeconds
 Assert(GuardianTelemetry.Cpu(TimeSpan.Zero,TimeSpan.Zero,4) is null,"Intervalo inválido sin muestra");
 Assert(GamingPreferences.NormalizeSuggestions(new[]{"brave","BRAVE","Telegram","explorer","obs64"}).Length==2,"Sugerencias Gaming limitadas y sin duplicados");
 Assert(GamingApplications.SameProcess(new("brave",123,456,10),new("BRAVE",123,456,20))&&!GamingApplications.SameProcess(new("brave",123,456,10),new("brave",123,789,10)),"Identidad de proceso independiente de RAM y resistente a reutilización PID");
+var sampleTime=new DateTimeOffset(2026,1,1,10,0,0,TimeSpan.Zero);
+var habits=GuardianHabits.Observe([],sampleTime,false,20,40,10);
+Assert(GuardianHabits.Observe(habits,sampleTime.AddMinutes(5),false,20,40,10).Length==1,"Hábitos sin duplicar intervalo");
+Assert(GuardianHabits.Observe(habits,sampleTime.AddMinutes(30),true,null,null,null)[0].LowLoad==false,"Gaming no se considera horario de mantenimiento");
+Assert(StartupImpact.Parse("<Events><Event><System><EventID>100</EventID></System><EventData><Data Name='BootTime'>12345</Data></EventData></Event></Events>").Single().Milliseconds==12345,"Tiempo de arranque histórico");
+Assert(ResidueReport.Describe([new("Carpeta",@"C:\\App","prueba",1048576),new("Carpeta",@"C:\\App\\Cache","prueba",1048576)]).Contains("1 carpetas medidas"),"Residuos anidados no duplicados");
 var folder=Path.Combine(Path.GetTempPath(),"ConfigMiPC-Smoke-"+Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(folder);
 try
