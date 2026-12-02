@@ -1,3 +1,4 @@
+using ConfigMiPC.Core;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -118,7 +119,7 @@ public sealed partial class MainWindow
         foreach(var route in DownloadService.Routes)
         {
             var legacy=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),route.Name);
-            if(System.IO.Directory.Exists(legacy))AddButton("Revisar archivos anteriores de "+route.Label,()=>System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe"){UseShellExecute=true,Arguments="\\""+legacy+"\\""}));
+            if(System.IO.Directory.Exists(legacy))AddButton("Revisar archivos anteriores de "+route.Label,()=>System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe"){UseShellExecute=true,Arguments=string.Concat((char)34,legacy,(char)34)}));
         }
         AddText("Prueba adicional: descarga un archivo desde tu navegador y confirma su destino. Las aplicaciones pueden usar rutas propias.");
     }
