@@ -127,3 +127,6 @@ Revisión de carpeta de instalación restante y candidatos previos, suma lógica
 
 ### Perfeccionamiento 7–9 — compatibilidad, recuperación y diseño
 Requisitos FC26 verificados en EA (2 diciembre 2026): RAM 8/12 GB, espacio 100 GB, referencias CPU/GPU, Windows x64 y DirectX; comparación automática solo RAM, espacio de instalación nueva y familia/arquitectura OS, modelos no clasificados sin benchmark. PokeMMO: referencias oficiales y Java 17+, sin inventar umbral total RAM. Consulta manual nativa. Respaldo incluye hábitos recientes, reglas/excepciones con rutas no válidas quedan deshabilitadas y se informa antes de importar; no reactiva Guardian ni altera rutas Windows. Guardian organizado en seis secciones plegables; resultados de inicio/residuos quedan dentro de su sección. CI 4–6 aprobado, validación física y visual pendiente. Solo main.
+
+### Perfeccionamiento 10 — cierre
+Etapas 1–9 CI aprobado. Restauración conserva registro si identidad desconocida y espera juegos/OBS, validación de prioridad restaurada; Guardian vuelve a comprobar actividad entre tareas y libera contador en pausa; reactivar reglas exige revalidación, importación comprueba límites e IDs, inicio filtra avisos según reglas. Documentación y pruebas de aceptación actualizadas. No se declara estable ni se inventan mediciones físicas. Solo main.

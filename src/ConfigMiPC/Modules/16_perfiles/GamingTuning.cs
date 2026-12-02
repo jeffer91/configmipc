@@ -39,17 +39,19 @@ internal static class GamingTuning
     internal static async Task<bool> RestoreEnded(CancellationToken token)
     {
         var change=Pending();
-        if(change is null||!change.AutoRestore||GamingSession.Detect().Length!=0)return false;
+        if(change is null||!change.AutoRestore||GamingSession.KnownGameOrRecordingRunning()||GamingSession.Probe(change.Game)!=GamingSession.IdentityStatus.Ended)return false;
         await Restore(token);
         return true;
     }
     internal static async Task Restore(CancellationToken token)
     {
         var change=Pending()??throw new IOException("No hay ajustes pendientes.");
-        if(change.PriorityRequested&&GamingSession.Detect().Contains(change.Game))
+        var identity=GamingSession.Probe(change.Game);
+        if(identity==GamingSession.IdentityStatus.Unknown)throw new IOException("No se confirmó el estado del proceso original; se conserva la restauración pendiente.");
+        if(change.PriorityRequested&&identity==GamingSession.IdentityStatus.Active)
         {
             using var p=Open(change.Game);
-            if(p.PriorityClass==ProcessPriorityClass.AboveNormal)p.PriorityClass=change.OriginalPriority!.Value;
+            if(p.PriorityClass==ProcessPriorityClass.AboveNormal){p.PriorityClass=change.OriginalPriority!.Value;if(p.PriorityClass!=change.OriginalPriority.Value)throw new IOException("Prioridad original no confirmada.");}
         }
         if(change.TargetPlan is not null&&await ProfileService.Active(token)==change.TargetPlan)
             await ProfileService.SetGamingPlan(change.OriginalPlan!,token);

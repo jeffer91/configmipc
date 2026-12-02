@@ -27,20 +27,21 @@ internal static class PreferenceArchive
         if(d.Version!=1||d.Guardian is null||d.Rules is null||d.Games is null||d.Usage is null||d.Feedback is null||d.Selected is null||d.Games.Length>2||d.Usage.Length>5000||d.Feedback.Length>1000||d.Selected.Length>500||(d.Habits?.Length??0)>1344||d.Rules.Level is <1 or >4||(d.Rules.Rules?.Length??0)>500||(d.Rules.Exceptions?.Length??0)>500)throw new IOException("Formato o límites inválidos.");
         if(d.Games.Any(g=>g is null||g.Game is not ("FC26" or "PokeMMO")||(g.CloseSuggestions?.Length??0)>20||(g.CloseSuggestions??[]).Any(n=>!GamingApplications.Supported(n)))||d.Games.Select(g=>g.Game).Distinct().Count()!=d.Games.Length)throw new IOException("Perfiles Gaming inválidos.");
         if(d.Usage.Any(x=>x is null||string.IsNullOrWhiteSpace(x.Key))||d.Feedback.Any(x=>x is null||string.IsNullOrWhiteSpace(x.Subject)||x.Verdict is not ("Útil" or "No útil" or "Reevaluar"))||d.Selected.Any(x=>string.IsNullOrWhiteSpace(x)||x.Length>300))throw new IOException("Preferencias inválidas.");
-        if(d.Guardian.MinimumFileMB<1||d.Guardian.AlertGB<1)throw new IOException("Umbrales inválidos.");
+        if(d.Guardian.MinimumFileMB is <10 or >10000||d.Guardian.AlertGB is <20 or >100)throw new IOException("Umbrales inválidos.");
         // Rules are suggestions only; imported scopes must be revalidated against current personal directories.
         if((d.Rules.Rules??[]).Any(r=>r is null)|| (d.Rules.Exceptions??[]).Any(e=>e is null)||(d.Habits??[]).Any(h=>h is null))throw new IOException("Registro inválido.");
+        if((d.Rules.Rules??[]).Select(r=>r.Id).Distinct().Count()!=(d.Rules.Rules?.Length??0)||(d.Rules.Exceptions??[]).Select(e=>e.Id).Distinct().Count()!=(d.Rules.Exceptions?.Length??0))throw new IOException("Identificadores duplicados en reglas o excepciones.");
         return d;
     }
     internal static (RuleSettings Rules,int Pending) ValidateRules(RuleSettings rules)
     {
         int pending=0;
         var validRules=(rules.Rules??[]).Select(r=>{
-            try{_=RuleStore.NewRule(r.Folder,r.Extension,r.MinimumMB,r.MinimumAgeDays);return r;}
-            catch(Exception ex) when(ex is IOException or ArgumentException or UnauthorizedAccessException){pending++;return r with{Enabled=false};}
+            try{if(string.IsNullOrWhiteSpace(r.Folder)||string.IsNullOrWhiteSpace(r.Extension))throw new IOException("Regla incompleta.");var checkedRule=RuleStore.NewRule(r.Folder,r.Extension,r.MinimumMB,r.MinimumAgeDays);return checkedRule with{Id=r.Id,Enabled=r.Enabled};}
+            catch(Exception ex) when(ex is IOException or ArgumentException or UnauthorizedAccessException or System.Security.SecurityException){pending++;return r with{Enabled=false};}
         }).ToArray();
         var exceptions=(rules.Exceptions??[]).Select(e=>{
-            try{_=RuleStore.ValidateScope(e.Path,e.Folder);return e;}
+            try{if(string.IsNullOrWhiteSpace(e.Path))throw new IOException("Excepción incompleta.");return e with{Path=RuleStore.ValidateScope(e.Path,e.Folder)};}
             catch(Exception ex) when(ex is IOException or ArgumentException or UnauthorizedAccessException){pending++;return e with{Enabled=false};}
         }).ToArray();
         return (rules with{Rules=validRules,Exceptions=exceptions},pending);

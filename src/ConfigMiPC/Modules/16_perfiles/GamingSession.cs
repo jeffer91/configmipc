@@ -15,6 +15,29 @@ internal static class GamingSession
         }
         return found.ToArray();
     }
+    internal static bool KnownGameOrRecordingRunning()
+    {
+        foreach(var name in new[]{"FC26","FC26Trial","PokeMMO","obs64","obs32"})
+        {
+            var processes=Process.GetProcessesByName(name);
+            try{if(processes.Length>0)return true;}
+            finally{foreach(var process in processes)process.Dispose();}
+        }
+        return false;
+    }
+    internal enum IdentityStatus { Active,Ended,Unknown }
+    internal static IdentityStatus Probe(GameIdentity game)
+    {
+        try
+        {
+            using var p=Process.GetProcessById(game.Id);
+            if(p.HasExited||p.StartTime.ToUniversalTime().Ticks!=game.Started)return IdentityStatus.Ended;
+            return string.Equals(p.ProcessName,game.Name,StringComparison.OrdinalIgnoreCase)?IdentityStatus.Active:IdentityStatus.Unknown;
+        }
+        catch(ArgumentException){return IdentityStatus.Ended;}
+        catch(InvalidOperationException){return IdentityStatus.Unknown;}
+        catch(System.ComponentModel.Win32Exception){return IdentityStatus.Unknown;}
+    }
     internal static GamingAuthorization? Current()=>LocalDatabase.Default.Read<GamingAuthorization>("gaming-authorization");
     internal static void Authorize(GameIdentity game)
     {

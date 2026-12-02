@@ -32,7 +32,7 @@ public sealed partial class MainWindow
         OverviewText(disk,system is null?"Unidad no disponible":$"{system.Root} · {system.FreeGB:N1} GB libres · {free:N1}%");
         var guardian=OverviewCard(top,"Guardian");
         OverviewText(guardian,!settings.Enabled?"Desactivado":!state.IsRecent?"Sin actividad reciente":settings.Paused?"Pausado":"Activo",24);
-        OverviewText(guardian,state.IsRecent?$"CPU: {state.GuardianCpuPercent?.ToString("N2")??"Sin muestra"} % · RAM: {state.GuardianWorkingSetBytes/1048576d:N1} MB":"Sin telemetría reciente");
+        OverviewText(guardian,settings.Enabled&&state.IsRecent?$"CPU: {state.GuardianCpuPercent?.ToString("N2")??"Sin muestra"} % · RAM: {state.GuardianWorkingSetBytes/1048576d:N1} MB":"Sin telemetría reciente");
         var performance=OverviewCard(top,"Rendimiento");
         var last=PerformanceReview.History().FirstOrDefault();
         string P(double? v)=>v is double x?$"{x:N1}%":"Sin muestra";
@@ -43,16 +43,19 @@ public sealed partial class MainWindow
         OverviewText(gaming,GamingSession.Active()?"Sesión autorizada":"Sin sesión autorizada");
         if(GamingTuning.Pending() is not null)OverviewText(gaming,"Ajustes pendientes de restauración");
         var storage=OverviewCard(content,"Unidades locales");
+        var preferred=PreferenceStore.Load();
         foreach(var v in volumes)
         {
-            OverviewText(storage,$"{v.Root} {v.Label} · {v.FreeGB:N1} GB libres de {v.TotalGB:N1} GB"+(v.IsSystem?" · Windows y programas":""));
+            OverviewText(storage,$"{v.Root} {v.Label} · {v.FreeGB:N1} GB libres de {v.TotalGB:N1} GB"+(v.IsSystem?" · Windows, programas y juegos":preferred is not null&&VolumeService.Matches(v,preferred)?" · Archivos personales (unidad preferida)":""));
             storage.Children.Add(new ProgressBar{Minimum=0,Maximum=100,Value=v.UsedPercent,Height=8,Margin=new Thickness(0,0,0,12),Foreground=Brush("#2563EB")});
         }
         var alerts=OverviewCard(content,"Recomendaciones y avisos");
-        OverviewText(alerts,$"{state.Alerts.Length} avisos registrados · {state.AvailableUpdates.Length} actualizaciones en última consulta");
+        var rules=RuleStore.Load();
+        var visibleAlerts=state.Alerts.Where(a=>a.Kind!="Archivo"||a.Path is null||(!RuleStore.Excluded(a.Path,rules)&&rules.Level!=1)).ToArray();
+        OverviewText(alerts,$"{visibleAlerts.Length} avisos vigentes según reglas · {state.AvailableUpdates.Length} actualizaciones en última consulta");
         if(state.LastUpdateAttempt is not null)OverviewText(alerts,"Actualizaciones: "+state.UpdateReviewStatus+" · "+state.LastUpdateAttempt.Value.LocalDateTime.ToString("g"));
-        if(state.Alerts.Length==0)OverviewText(alerts,"No hay avisos registrados; esto no certifica la salud del equipo.");
-        foreach(var a in state.Alerts.Take(5))OverviewText(alerts,$"{a.Date.LocalDateTime:g} · {a.Kind}: {a.Message}");
+        if(visibleAlerts.Length==0)OverviewText(alerts,"No hay avisos registrados; esto no certifica la salud del equipo.");
+        foreach(var a in visibleAlerts.Take(5))OverviewText(alerts,$"{a.Date.LocalDateTime:g} · {a.Kind}: {a.Message}");
         var actions=new WrapPanel();content.Children.Add(actions);
         foreach(var item in new[]{("Guardian y Gaming",5),("Programas",10),("Archivos",6),("Rendimiento",15)})
         {

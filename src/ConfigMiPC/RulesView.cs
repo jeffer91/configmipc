@@ -26,7 +26,7 @@ public sealed partial class MainWindow
         AddMutationButton("Crear regla",()=>{var r=ReadRule();RuleStore.Change(x=>x with{Rules=x.Rules!.Append(r).ToArray()});Render();});
         AddButton("Cargar regla seleccionada para editar",()=>{if(grid.SelectedItem is not PersonalRule r)return;folder.Text=r.Folder;ext.Text=r.Extension;size.Text=r.MinimumMB.ToString();days.Text=r.MinimumAgeDays.ToString();});
         AddMutationButton("Guardar edición de regla seleccionada",()=>{if(grid.SelectedItem is not PersonalRule r)return;var next=ReadRule() with{Id=r.Id,Enabled=r.Enabled};RuleStore.Change(x=>x with{Rules=x.Rules!.Select(a=>a.Id==r.Id?next:a).ToArray()});Render();});
-        AddMutationButton("Activar / desactivar seleccionada",()=>{if(grid.SelectedItem is not PersonalRule r)return;RuleStore.Change(x=>x with{Rules=x.Rules!.Select(a=>a.Id==r.Id?a with{Enabled=!a.Enabled}:a).ToArray()});Render();});
+        AddMutationButton("Activar / desactivar seleccionada",()=>{if(grid.SelectedItem is not PersonalRule r)return;if(!r.Enabled)_=RuleStore.NewRule(r.Folder,r.Extension,r.MinimumMB,r.MinimumAgeDays);RuleStore.Change(x=>x with{Rules=x.Rules!.Select(a=>a.Id==r.Id?a with{Enabled=!a.Enabled}:a).ToArray()});Render();});
         AddMutationButton("Eliminar regla seleccionada",()=>{if(grid.SelectedItem is not PersonalRule r)return;RuleStore.Change(x=>x with{Rules=x.Rules!.Where(a=>a.Id!=r.Id).ToArray()});Render();});
     }
     private void ExceptionsView()
@@ -37,7 +37,7 @@ public sealed partial class MainWindow
         var folder=new CheckBox{Content="Excluir carpeta completa",Margin=new Thickness(0,4,0,8)};content.Children.Add(folder);
         var grid=MakeGrid(s.Exceptions!,[("Ruta","Path"),("Carpeta","Folder"),("Activa","Enabled")]);content.Children.Add(grid);
         AddMutationButton("Agregar excepción",()=>{bool dir=folder.IsChecked==true;var p=RuleStore.ValidateScope(path.Text,dir);RuleStore.Change(x=>x with{Exceptions=x.Exceptions!.Append(new PersonalException(Guid.NewGuid(),p,dir,true)).ToArray()});Render();});
-        AddMutationButton("Activar / desactivar seleccionada",()=>{if(grid.SelectedItem is not PersonalException e)return;RuleStore.Change(x=>x with{Exceptions=x.Exceptions!.Select(a=>a.Id==e.Id?a with{Enabled=!a.Enabled}:a).ToArray()});Render();});
+        AddMutationButton("Activar / desactivar seleccionada",()=>{if(grid.SelectedItem is not PersonalException e)return;if(!e.Enabled)_=RuleStore.ValidateScope(e.Path,e.Folder);RuleStore.Change(x=>x with{Exceptions=x.Exceptions!.Select(a=>a.Id==e.Id?a with{Enabled=!a.Enabled}:a).ToArray()});Render();});
         AddMutationButton("Eliminar excepción seleccionada",()=>{if(grid.SelectedItem is not PersonalException e)return;RuleStore.Change(x=>x with{Exceptions=x.Exceptions!.Where(a=>a.Id!=e.Id).ToArray()});Render();});
     }
 }

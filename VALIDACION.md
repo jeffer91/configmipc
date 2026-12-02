@@ -33,3 +33,12 @@ El workflow en main genera artefacto candidato y SHA-256 únicamente si compila 
 - Respaldo: exportar en D, importar en perfil de prueba, comprobar reglas con rutas existentes y reconfiguración de rutas, unidad y Guardian. Probar sin formatear discos reales.
 - Actualizador: versión portable y administrada por Git, aplazamiento por actividad, hash, recuperación por fallo inmediato, notas y ausencia de firma.
 - UI: resolución 850x500 y 1140x760, escalado 100/125/150 %, teclado, copia y navegación; comprobación visual aún pendiente.
+
+## Cierre de perfeccionamiento: aceptación del usuario
+1. Obtener candidato aprobado desde Releases del commit exacto de main; no desactivar protección de Windows para ejecutarlo. Cerrar Guardian anterior.
+2. Abrir sin habilitar retiros; confirmar los discos C/D, dashboard y seis secciones de Guardian; probar copia y navegación.
+3. Habilitar Guardian si se autoriza; verificar que sobreviva al cierre de la ventana y se inicie tras iniciar sesión. Medir CPU promedio y RAM durante 30 minutos de reposo y 30 minutos de juego. Registrar valores de Administrador de tareas y muestras internas; promedio de sesión no distingue Gaming.
+4. Probar FC26/PokeMMO, una aplicación secundaria sin trabajo pendiente, restauración de plan/prioridad al cerrar juego, OBS activo y notificaciones. Comparar FPS en condiciones equivalentes por herramienta externa, no asumir aumento.
+5. Comprobar un paquete ya instalado y otro voluntario, sin forzar ubicación; revisar residuos solo en lectura y arranque histórico. No borrar archivos no desechables.
+6. Exportar e importar preferencias en entorno de prueba, revalidar reglas y rutas, comprobar versión previa/actualización. No formatear para probar.
+7. Registrar incidencias y cambios antes de etiquetar estable. Criterio de aceptación: funciones autorizadas ejecutadas y verificadas sin efectos no deseados, consumo dentro de metas o explicación y corrección, recuperación reproducible. Último CI de base 9f44082 aprobado; nuevo CI y pruebas físicas pendientes.
