@@ -33,13 +33,16 @@ internal static class GamingApplications
     internal static string RequestClose(GamingApplication selected)=>RequestCloseCore(selected).Message;
     internal static (bool Requested,string Message) RequestCloseCore(GamingApplication selected)
     {
-        if(!GamingSession.Active())throw new InvalidOperationException("Autoriza una sesión Gaming activa.");
+        var session=GamingSession.Current();
+        if(session is null||GamingSession.Probe(session.Game)!=GamingSession.IdentityStatus.Active)throw new InvalidOperationException("Autoriza una sesión Gaming activa.");
         if(!Names.Contains(selected.Name,StringComparer.OrdinalIgnoreCase))throw new InvalidOperationException("Aplicación no admitida.");
         using var p=Process.GetProcessById(selected.Id);
         if(p.HasExited||p.StartTime.ToUniversalTime().Ticks!=selected.Started||!string.Equals(p.ProcessName,selected.Name,StringComparison.OrdinalIgnoreCase)||p.MainWindowHandle==IntPtr.Zero)
             throw new InvalidOperationException("El proceso cambió; actualiza la lista.");
         LocalHistory.Add("Gaming",selected.Name,"Cierre normal autorizado; solicitud pendiente");
+        var closure=GamingClosureJournal.Begin(session.Game,selected);
         bool requested=p.CloseMainWindow();
+        GamingClosureJournal.Update(closure,requested);
         var result=requested?"Solicitud de cierre enviada; comprueba si hay documentos pendientes.":"No se pudo solicitar el cierre normal.";
         LocalHistory.Add("Gaming",selected.Name,result);
         return (requested,result);

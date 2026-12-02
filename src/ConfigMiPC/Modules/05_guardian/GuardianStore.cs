@@ -19,6 +19,7 @@ internal sealed class GuardianState
     public long GuardianPeakSampledBytes { get; set; }
     public DateTimeOffset? GuardianSessionStarted { get; set; }
     public int GuardianSamples { get; set; }
+    public GuardianModeReading[] GuardianModes { get; set; } = [];
     public double? DiskBusyPercent { get; set; }
     public long GuardianWorkingSetBytes { get; set; }
     public DateTimeOffset? LastAudit { get; set; }

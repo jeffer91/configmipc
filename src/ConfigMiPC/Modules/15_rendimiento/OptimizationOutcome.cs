@@ -16,6 +16,7 @@ internal static class OptimizationOutcome
         double change=b-a;
         return new(Guid.NewGuid(),DateTimeOffset.Now,action,metric,before.Date,after.Date,change,change<=-5?"Carga menor observada":change>=5?"Carga mayor observada":"Sin variación relevante");
     }
+    internal static bool Valid(OutcomeRow row,DateTimeOffset now)=>row.Id!=Guid.Empty&&Actions.Contains(row.Action)&&Metrics.Contains(row.Metric)&&row.Before<row.After&&row.After-row.Before<=TimeSpan.FromMinutes(30)&&row.After<=row.Date&&row.Date<=now&&double.IsFinite(row.Change)&&Math.Abs(row.Change)<=100&&row.Verdict==(row.Change<=-5?"Carga menor observada":row.Change>=5?"Carga mayor observada":"Sin variación relevante");
     internal static void Save(OutcomeRow row,LocalDatabase? db=null)
     {
         db??=LocalDatabase.Default;

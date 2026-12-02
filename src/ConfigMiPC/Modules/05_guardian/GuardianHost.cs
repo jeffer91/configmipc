@@ -20,6 +20,9 @@ internal sealed class GuardianHost : IDisposable
     private TimeSpan? previousCpu;
     private readonly Stopwatch sessionClock=Stopwatch.StartNew();
     private TimeSpan previousSampleElapsed;
+    private string? intervalMode;
+    private DateTimeOffset lastModeObservation;
+    private bool mixedMode;
     private readonly GuardianEvents fileEvents=new();
     private DiskActivityProbe? diskProbe;
     private DateTimeOffset nextUsage=DateTimeOffset.MinValue;
@@ -41,7 +44,7 @@ internal sealed class GuardianHost : IDisposable
             try { ownsMutex=mutex.WaitOne(0); } catch(AbandonedMutexException){ ownsMutex=true; }
             if(!ownsMutex || !GuardianStore.Settings().Enabled){shutdown(0);return;}
             state=GuardianStore.State();
-            state.GuardianSessionStarted=DateTimeOffset.Now;state.GuardianSessionCpuPercent=null;state.GuardianCpuPercent=null;state.GuardianSamples=0;state.GuardianPeakSampledBytes=0;
+            state.GuardianSessionStarted=DateTimeOffset.Now;state.GuardianSessionCpuPercent=null;state.GuardianCpuPercent=null;state.GuardianSamples=0;state.GuardianPeakSampledBytes=0;state.GuardianModes=[];
             lastAuditedRoots=state.LastAuditRoots;
             fileEvents.Restore(state.PendingEvents,DateTimeOffset.UtcNow);
             tray=new Forms.NotifyIcon { Icon=System.Drawing.SystemIcons.Shield, Text="ConfigMiPC Guardian", Visible=true };
@@ -84,6 +87,7 @@ internal sealed class GuardianHost : IDisposable
         if(lease is null)return;
         using var operation=lease;
         running=true;
+        string mode="Mixto/no confirmado";
         try
         {
             var s=GuardianStore.Settings();
@@ -104,7 +108,7 @@ internal sealed class GuardianHost : IDisposable
                 }
                 catch(Exception ex) when(ex is not OperationCanceledException){Add("Gaming","Restauración pendiente: "+ex.Message);}
             }
-            if(s.Paused){timer!.Interval=30000;diskProbe?.Dispose();diskProbe=null;ClearWatchers();fileEvents.Clear();nextWatch=DateTimeOffset.MinValue;Interlocked.Exchange(ref dirty,1);return;}
+            if(s.Paused){mode="Multimedia/pausa";timer!.Interval=30000;diskProbe?.Dispose();diskProbe=null;ClearWatchers();fileEvents.Clear();nextWatch=DateTimeOffset.MinValue;Interlocked.Exchange(ref dirty,1);return;}
             var game=GamingSession.Detect().FirstOrDefault();
             var busy=game is not null||Busy();
             if(game!=lastGame)
@@ -145,6 +149,7 @@ internal sealed class GuardianHost : IDisposable
             state.DiskBusyPercent=disk;
             var cpu=quiet?null:await PerformanceService.Cpu(stop.Token,250);
             var memory=quiet?null:PerformanceService.MemoryLoad();
+            mode=game is not null&&!Recording()?"Gaming":quiet?"Multimedia/pausa":cpu is <10&&memory is <80&&disk is <10?"Reposo":cpu.HasValue&&memory.HasValue&&disk.HasValue?"Trabajo normal":"Mixto/no confirmado";
             state.Habits=GuardianHabits.Observe(state.Habits,now,quiet,cpu,memory,disk);
             highCpuSamples=cpu is >=85 ? Math.Min(3,highCpuSamples+1) : 0;
             if(busy || profile.Name is "Gaming" or "Multimedia" || PerformanceService.LowBattery() || highCpuSamples>=1 || memory is >=85 || disk is >=80)
@@ -251,13 +256,17 @@ internal sealed class GuardianHost : IDisposable
         catch(Exception ex){state.Error=ex.Message;state.Status="Activo · revisión requerida";}
         finally
         {
-            if(!disposed&&DateTimeOffset.Now>=nextCheckpoint)
+            var observed=DateTimeOffset.Now;
+            if(intervalMode is not null&&(intervalMode!=mode||observed-lastModeObservation>TimeSpan.FromSeconds(45)))mixedMode=true;
+            intervalMode??=mode;lastModeObservation=observed;
+            if(!disposed&&observed>=nextCheckpoint)
             {
                 state.Heartbeat=DateTimeOffset.Now;
                 using(var self=Process.GetCurrentProcess())
                 {
                     var total=self.TotalProcessorTime;var elapsed=sessionClock.Elapsed;
-                    if(previousCpu is TimeSpan prior)state.GuardianCpuPercent=GuardianTelemetry.Cpu(total-prior,elapsed-previousSampleElapsed,Environment.ProcessorCount);
+                    if(previousCpu is TimeSpan prior){state.GuardianCpuPercent=GuardianTelemetry.Cpu(total-prior,elapsed-previousSampleElapsed,Environment.ProcessorCount);state.GuardianModes=GuardianTelemetry.Add(state.GuardianModes,mixedMode?"Mixto/no confirmado":intervalMode??"Mixto/no confirmado",total-prior,elapsed-previousSampleElapsed,Environment.ProcessorCount,self.WorkingSet64);}
+                    intervalMode=mode;mixedMode=false;
                     state.GuardianSessionCpuPercent=GuardianTelemetry.Cpu(total,elapsed,Environment.ProcessorCount);
                     previousCpu=total;previousSampleElapsed=elapsed;state.GuardianWorkingSetBytes=self.WorkingSet64;
                     state.GuardianPeakSampledBytes=Math.Max(state.GuardianPeakSampledBytes,state.GuardianWorkingSetBytes);state.GuardianSamples++;

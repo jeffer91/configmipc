@@ -117,6 +117,10 @@ var outcome=OptimizationOutcome.Evaluate("Cerrar aplicaciones secundarias","CPU"
 Assert(outcome.Change==-10&&outcome.Verdict=="Carga menor observada","Resultado medido sin afirmar causalidad");
 Reject(()=>OptimizationOutcome.Evaluate("Cerrar aplicaciones secundarias","CPU",beforePerf,afterPerf,false),"Comparación no equivalente rechazada");
 Reject(()=>OptimizationOutcome.Evaluate("Cerrar aplicaciones secundarias","CPU",beforePerf,afterPerf with{Cpu=null},true),"Medición desconocida rechazada");
+Assert(OptimizationOutcome.Valid(outcome,DateTimeOffset.Now)&&!OptimizationOutcome.Valid(outcome with{Change=101},DateTimeOffset.Now),"Resultados aprendidos validables antes de importar");
+var modes=GuardianTelemetry.Add([],"Gaming",TimeSpan.FromMilliseconds(200),TimeSpan.FromSeconds(10),4,25*1048576);
+modes=GuardianTelemetry.Add(modes,"Gaming",TimeSpan.FromMilliseconds(400),TimeSpan.FromSeconds(20),4,30*1048576);
+Assert(modes.Length==1&&Math.Abs(modes[0].AverageCpu!.Value-0.5)<0.001&&modes[0].PeakMB==30&&modes[0].Samples==2,"Consumo ponderado por tiempo y pico RAM por modo");
 var folder=Path.Combine(Path.GetTempPath(),"ConfigMiPC-Smoke-"+Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(folder);
 try

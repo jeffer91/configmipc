@@ -21,7 +21,13 @@ public sealed partial class MainWindow
         AddText("Guardian funciona en un proceso separado y en la bandeja del sistema. El inicio autorizado utiliza el Programador de tareas de Windows, con hasta tres reintentos ante fallos. No mueve ni elimina archivos.");
         AddText($"Última actividad: {(state.Heartbeat==default?"Sin registro":state.Heartbeat.ToLocalTime().ToString("g"))} · Disco: {state.SpaceLevel}");
         if(state.IsRecent)AddText($"Consumo de Guardian: {(state.GuardianCpuPercent is double cpu?cpu.ToString("N2")+" %":"Sin muestra")} CPU · {state.GuardianWorkingSetBytes/1048576d:N1} MB RAM residente.");
-        if(state.IsRecent&&state.GuardianSessionStarted is not null)AddText($"Sesión Guardian desde {state.GuardianSessionStarted:g} · CPU media acumulada: {state.GuardianSessionCpuPercent?.ToString("N3")??"Sin muestra"} % · pico RAM muestreado: {state.GuardianPeakSampledBytes/1048576d:N1} MB · {state.GuardianSamples} muestras. No distingue todavía promedio Gaming.");
+        if(state.IsRecent&&state.GuardianSessionStarted is not null)AddText($"Sesión Guardian desde {state.GuardianSessionStarted:g} · CPU media acumulada: {state.GuardianSessionCpuPercent?.ToString("N3")??"Sin muestra"} % · pico RAM muestreado: {state.GuardianPeakSampledBytes/1048576d:N1} MB · {state.GuardianSamples} muestras. Los intervalos por modo se muestran abajo.");
+        if(state.IsRecent&&state.GuardianModes.Length>0)
+        {
+            AddText("Consumo propio por modo (sesión actual; clasificación aproximada)");
+            content.Children.Add(MakeGrid(state.GuardianModes,[("Modo","Mode"),("Segundos observados","Seconds"),("CPU media %","AverageCpu"),("Pico RAM MB","PeakMB"),("Muestras","Samples")]));
+            AddText("Los intervalos con cambios de modo o huecos se clasifican como mixtos; no es una medición continua.");
+        }
         if(state.IsRecent)AddText($"Actividad de disco: {(state.DiskBusyPercent is double disk?disk.ToString("N1")+" %":"Sin muestra")}");
         if(state.LastAudit is not null)AddText($"Última auditoría: {state.LastAudit:g}"+(state.AuditPartial?" (parcial)":""));
         if(!string.IsNullOrWhiteSpace(state.Error))AddText("Último error: "+state.Error);
@@ -129,6 +135,16 @@ public sealed partial class MainWindow
         AddAsyncButton("Restaurar ajustes Gaming",async()=>{
             if(System.Windows.MessageBox.Show(this,"¿Restaurar los ajustes Gaming registrados?","Gaming",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             await RunDiagnostic("Restaurando ajustes Gaming...",async token=>{await GamingTuning.Restore(token);status.Text="Restauración revisada.";});
+        });
+        AddText("Recuperación de aplicaciones después de jugar",19,true);
+        AddText("Historial de solicitudes de cierre. Verifica el proceso original y vuelve a abrir desde Inicio de Windows las aplicaciones que necesites. No se ejecutan rutas ni se recuperan documentos automáticamente.");
+        var closedGrid=MakeGrid(GamingClosureJournal.History().Take(40).ToArray(),[("Fecha","Date"),("Juego","Game.Name"),("Aplicación","App.Name"),("Estado","State")]);
+        content.Children.Add(closedGrid);
+        AddButton("Comprobar cierre seleccionado",()=>{if(closedGrid.SelectedItem is GamingClosure row)status.Text=GamingClosureJournal.Review(row);else status.Text="Selecciona un registro.";});
+        AddMutationButton("Marcar reapertura revisada",()=>{
+            if(closedGrid.SelectedItem is not GamingClosure row){status.Text="Selecciona un registro.";return;}
+            if(System.Windows.MessageBox.Show(this,"¿Confirmas que ya revisaste si necesitas volver a abrir esta aplicación?","Recuperación Gaming",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            GamingClosureJournal.MarkReviewed(row);Render();
         });
         AddText("Diagnóstico adaptativo Gaming",19,true);
         var gamingReviewOutput=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,AcceptsReturn=true,MinHeight=90};
