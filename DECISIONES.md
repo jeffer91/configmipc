@@ -88,3 +88,6 @@ Lista limitada de aplicaciones interactivas conocidas, con PID, hora de inicio y
 
 ### Bloque 3 — energía y prioridad
 Ajustes explícitos opcionales: plan Alto rendimiento existente y prioridad Normal a AboveNormal únicamente del proceso identificado. Registro persistente previo y restauración manual, sin sobrescribir planes externos distintos ni prioridades externas distintas. No crea planes, no usa tiempo real ni cambia afinidad. Recuperación automática, coordinación con perfiles y pruebas físicas pendientes. CI anterior aprobado.
+
+### Bloque 3 — diagnóstico adaptativo inicial
+Captura manual de un segundo durante sesión autorizada, CPU global, RAM y actividad disco; recomendaciones por umbrales orientativos, historial local de 60 capturas y comparación por identidad de sesión. Sin enumeración global de procesos, PowerShell ni vigilancia adicional permanente. No mide FPS/GPU ni prueba causalidad; no aplica cambios. CI anterior aprobado. Automatización adaptativa y restauración pendientes.

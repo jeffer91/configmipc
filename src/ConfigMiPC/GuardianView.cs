@@ -76,6 +76,13 @@ public sealed partial class MainWindow
             if(System.Windows.MessageBox.Show(this,"¿Restaurar los ajustes Gaming registrados?","Gaming",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             await RunDiagnostic("Restaurando ajustes Gaming...",async token=>{await GamingTuning.Restore(token);status.Text="Restauración revisada.";});
         });
+        AddText("Diagnóstico adaptativo Gaming",19,true);
+        var gamingReviewOutput=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,AcceptsReturn=true,MinHeight=90};
+        content.Children.Add(gamingReviewOutput);
+        AddAsyncButton("Evaluar carga y recomendar ajustes",async()=>await RunDiagnostic("Midiendo carga Gaming durante un segundo...",async token=>{
+            gamingReviewOutput.Text=await GamingReview.Capture(token);
+        }));
+        AddText("Captura manual ligera. No aplica ajustes ni mide FPS. Compara la misma escena antes y después.");
         AddText("Aplicaciones secundarias candidatas",19,true);
         AddText("Guarda tu trabajo antes de cerrar. La memoria mostrada corresponde al proceso visible, no a toda la aplicación.");
         var secondaryGrid=MakeGrid(GamingApplications.Read(),[("Aplicación","Name"),("Proceso","Id"),("RAM residente MB","MemoryMB")]);
