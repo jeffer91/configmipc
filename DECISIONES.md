@@ -49,3 +49,6 @@ Flujo manual autorizado: registrar identidad actual del programa, abrir aplicaci
 
 ### Bloque 2 — detección adicional de residuos
 Revisión bajo demanda y cancelable después de comprobar ausencia del inventario. Coincidencia exacta del nombre en AppData Local/Roaming, ProgramData y claves SOFTWARE; referencia inicial a ubicación declarada en Run/RunOnce y servicios. Hasta 200 candidatos, sin eliminación, sin recorrer contenido ni medir bytes. Coincidencias no demuestran propiedad; tareas programadas, cachés específicas y retiro verificado pendientes. Validación Windows pendiente.
+
+### Bloque 2 — tareas y medición acotada
+Se consultan tareas programadas por ruta del ejecutable, hasta 100 carpetas y 1000 tareas. Medición lógica de carpetas candidatas con presupuesto global de dos segundos y 2000 entradas por carpeta, sin seguir puntos de reanálisis detectados; medición incompleta se muestra sin valor. No implica espacio recuperable ni propiedad exclusiva. No se autoriza eliminación. Validación pendiente.

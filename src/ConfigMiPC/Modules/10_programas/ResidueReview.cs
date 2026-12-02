@@ -1,7 +1,7 @@
 using System.IO;
 using Microsoft.Win32;
 namespace ConfigMiPC.Modules;
-internal sealed record ResidueCandidate(string Kind,string Location,string Evidence);
+internal sealed record ResidueCandidate(string Kind,string Location,string Evidence,long? Bytes=null);
 internal static class ResidueReview
 {
     internal static ResidueCandidate[] Scan(GuardianApp app,CancellationToken token)
@@ -59,7 +59,63 @@ internal static class ResidueReview
                     result.Add(new("Servicio",id,"Ruta declarada en ImagePath; propiedad no verificada"));
             }catch(UnauthorizedAccessException){}catch(System.Security.SecurityException){}
         }
-        return result.Distinct().Take(200).ToArray();
+        ScanTasks(app,result,token);
+        var watch=System.Diagnostics.Stopwatch.StartNew();
+        return result.Distinct().Take(200).Select(r=>r.Kind=="Carpeta"?r with{Bytes=Measure(r.Location,watch,token)}:r).ToArray();
+    }
+    private static long? Measure(string root,System.Diagnostics.Stopwatch watch,CancellationToken token)
+    {
+        long bytes=0;int count=0;
+        try{
+            var pending=new Stack<string>();pending.Push(root);
+            while(pending.Count>0)
+            {
+                token.ThrowIfCancellationRequested();
+                if(watch.ElapsedMilliseconds>2000||++count>2000)return null;
+                var path=pending.Pop();
+                var attributes=File.GetAttributes(path);
+                if((attributes&FileAttributes.ReparsePoint)!=0)return null;
+                if((attributes&FileAttributes.Directory)!=0)
+                {
+                    foreach(var child in Directory.EnumerateFileSystemEntries(path))
+                    {
+                        token.ThrowIfCancellationRequested();
+                        if(pending.Count+count>=2000||watch.ElapsedMilliseconds>2000)return null;
+                        pending.Push(child);
+                    }
+                }
+                else bytes=checked(bytes+new FileInfo(path).Length);
+            }
+            return bytes;
+        }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or OverflowException){return null;}
+    }
+    private static void ScanTasks(GuardianApp app,List<ResidueCandidate> result,CancellationToken token)
+    {
+        if(string.IsNullOrWhiteSpace(app.Location))return;
+        try{
+            var type=Type.GetTypeFromProgID("Schedule.Service");if(type is null)return;
+            dynamic service=Activator.CreateInstance(type)!;service.Connect();
+            var pending=new Queue<object>();pending.Enqueue(service.GetFolder("\\"));
+            int folders=0,tasks=0;
+            while(pending.Count>0&&folders++<100&&tasks<1000)
+            {
+                token.ThrowIfCancellationRequested();
+                dynamic folder=pending.Dequeue();
+                foreach(dynamic task in folder.GetTasks(1))
+                {
+                    token.ThrowIfCancellationRequested();if(++tasks>1000)break;
+                    foreach(dynamic action in task.Definition.Actions)
+                    {
+                        if((int)action.Type==0&&ReferencesInstall((string)action.Path,app.Location))
+                        {
+                            result.Add(new("Tarea programada",(string)task.Path,"Ruta del ejecutable; propiedad no verificada"));break;
+                        }
+                    }
+                }
+                foreach(dynamic child in folder.GetFolders(0)){if(pending.Count>=100)break;pending.Enqueue((object)child);}
+            }
+        }catch(System.Runtime.InteropServices.COMException){}catch(UnauthorizedAccessException){}catch(Microsoft.CSharp.RuntimeBinder.RuntimeBinderException){}
+
     }
     internal static bool ReferencesInstall(string? command,string? location)
     {

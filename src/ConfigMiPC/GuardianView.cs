@@ -89,8 +89,8 @@ public sealed partial class MainWindow
                         throw new InvalidOperationException("El programa todavía figura en el inventario.");
                     return ResidueReview.Scan(row.Record.App,token);
                 },token);
-                AddText("Posibles residuos: "+candidates.Length+" (no se confirma propiedad exclusiva)");
-                content.Children.Add(MakeGrid(candidates,[("Tipo","Kind"),("Ubicación","Location"),("Evidencia","Evidence")]));
+                AddText("Posibles residuos: "+candidates.Length+" (no se confirma propiedad exclusiva). Tamaño lógico medido, no espacio recuperable garantizado.");
+                content.Children.Add(MakeGrid(candidates,[("Tipo","Kind"),("Ubicación","Location"),("Evidencia","Evidence"),("Bytes lógicos (si medidos)","Bytes")]));
             });
         });
         AddText("No se eliminan residuos automáticamente. La presencia de una carpeta no demuestra propiedad exclusiva.");
