@@ -13,7 +13,7 @@ public sealed partial class MainWindow
     {
         updateNotice.Click+=async(_,_)=>{try{if(availableUpdate is not null)await InstallUpdate(availableUpdate);}catch(Exception ex){status.Text="Actualización no completada: "+ex.Message;}};
         Loaded+=async(_,_)=>{
-            updateTimer=new DispatcherTimer{Interval=TimeSpan.FromMinutes(2)};
+            updateTimer=new DispatcherTimer{Interval=TimeSpan.FromHours(6)};
             updateTimer.Tick+=async(_,_)=>await CheckUpdateInBackground();
             updateTimer.Start();await CheckUpdateInBackground();
         };
@@ -21,7 +21,7 @@ public sealed partial class MainWindow
     }
     private async Task CheckUpdateInBackground()
     {
-        if(checkingUpdate||diagnostic is not null||externalOperation)return;
+        if(checkingUpdate||diagnostic is not null||externalOperation||GamingSession.Detect().Length>0)return;
         checkingUpdate=true;
         try
         {
@@ -35,8 +35,9 @@ public sealed partial class MainWindow
     private async Task InstallUpdate(ReleaseCheck release)
     {
         if(diagnostic is not null||externalOperation){status.Text="Termina la operación actual antes de actualizar.";return;}
+        if(await UpdateActivityGate.Reason(CancellationToken.None) is string reason){status.Text="Actualización aplazada: "+reason;return;}
         if(GuardianStore.Settings().Enabled){status.Text="Desactiva Guardian antes de actualizar.";menu.SelectedIndex=4;return;}
-        if(System.Windows.MessageBox.Show(this,"¿Descargar y actualizar ConfigMiPC? Se verificará la integridad, se conservará el ejecutable anterior y se cerrará la aplicación para reiniciarla. No se modifican tus datos.","Actualización disponible",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        if(System.Windows.MessageBox.Show(this,"¿Descargar y actualizar ConfigMiPC?\n"+release.Notes+"\nSe verificará la integridad, se conservará el ejecutable anterior y se cerrará la aplicación para reiniciarla. No se modifican tus datos.","Actualización disponible",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
         PreparedUpdate? prepared=null;
         await RunDiagnostic("Descargando actualización...",async token=>{
             var progress=new Progress<(long Done,long Total)>(p=>{
@@ -47,6 +48,7 @@ public sealed partial class MainWindow
             token.ThrowIfCancellationRequested();prepared=candidate;
         });
         if(prepared is null)return;
+        if(await UpdateActivityGate.Reason(CancellationToken.None) is string later){status.Text="Actualización aplazada: "+later;return;}
         status.Text="Instalando y reiniciando; espera a que se abra la nueva versión.";
         await Task.Run(()=>PortableUpdater.StartHelper(prepared));
         System.Windows.Application.Current.Shutdown();

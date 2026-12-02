@@ -71,6 +71,8 @@ public sealed partial class MainWindow
             foreach(var id in LocalDatabase.Default.Read<string[]>("extra-programs")??[])AddRow(new(id,ProgramService.ValidateId(id),"https://github.com/microsoft/winget-pkgs","WinGet"));
         }catch{}
         wizardRows=rows.ToArray();
+        var remembered=(LocalDatabase.Default.Read<string[]>("wizard-selected")??[]).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach(var r in wizardRows.Where(r=>r.Entry.Id is not null))r.Pick.IsChecked=remembered.Contains(Key(r.Entry));
         async Task Scan(CancellationToken token)
         {
             foreach(var r in rows.Where(r=>r.Entry.Id is not null))Set(r,"unknown","Sin comprobar en esta consulta");
@@ -214,6 +216,8 @@ public sealed partial class MainWindow
         void Advance()
         {
             foreach(var r in Group())choices[r]=r.Entry.Id is null?"Acceso web o instalación manual; sin verificar":r.Pick.IsChecked==true?"Seleccionado":"Omitido por el usuario";
+            foreach(var r in Group().Where(r=>r.Entry.Id is not null)){if(r.Pick.IsChecked==true)remembered.Add(Key(r.Entry));else remembered.Remove(Key(r.Entry));}
+            LocalDatabase.Default.Write("wizard-selected",remembered.ToArray());
             page++;ShowPage();
         }
         void WizardAsync(string label,Func<Task> action)

@@ -41,7 +41,7 @@ internal sealed class LocalDatabase
             cmd.Parameters.AddWithValue("$name",key);cmd.Parameters.AddWithValue("$payload",old);cmd.Parameters.AddWithValue("$date",DateTimeOffset.UtcNow.ToString("O"));cmd.ExecuteNonQuery();
             raw=ReadRaw(c,key);
         }
-        if(raw is null)return default;
+        if(raw is null || raw=="null")return default;
         var value=JsonSerializer.Deserialize<T>(raw);
         return value is null?throw new IOException("Registro SQLite inválido: "+key):value;
     }
@@ -52,6 +52,18 @@ internal sealed class LocalDatabase
         using var c=Open();using var cmd=c.CreateCommand();
         cmd.CommandText="INSERT INTO snapshots(name,payload,changed) VALUES($name,$payload,$date) ON CONFLICT(name) DO UPDATE SET payload=excluded.payload,changed=excluded.changed";
         cmd.Parameters.AddWithValue("$name",key);cmd.Parameters.AddWithValue("$payload",raw);cmd.Parameters.AddWithValue("$date",DateTimeOffset.UtcNow.ToString("O"));cmd.ExecuteNonQuery();
+    }
+    internal void WriteBatch(IReadOnlyDictionary<string,string> values)
+    {
+        using var c=Open();using var tx=c.BeginTransaction();
+        foreach(var pair in values)
+        {
+            if(pair.Value.Length>32*1048576)throw new IOException("Registro demasiado grande.");
+            using var cmd=c.CreateCommand();cmd.Transaction=tx;
+            cmd.CommandText="INSERT INTO snapshots(name,payload,changed) VALUES($name,$payload,$date) ON CONFLICT(name) DO UPDATE SET payload=excluded.payload,changed=excluded.changed";
+            cmd.Parameters.AddWithValue("$name",pair.Key);cmd.Parameters.AddWithValue("$payload",pair.Value);cmd.Parameters.AddWithValue("$date",DateTimeOffset.UtcNow.ToString("O"));cmd.ExecuteNonQuery();
+        }
+        tx.Commit();
     }
     internal void Append<T>(DateTimeOffset date,T value)
     {

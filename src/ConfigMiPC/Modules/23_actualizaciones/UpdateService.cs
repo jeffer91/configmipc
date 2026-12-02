@@ -6,7 +6,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 namespace ConfigMiPC.Modules;
-internal sealed record ReleaseCheck(string Tag,bool Different,string AssetName,long AssetBytes,string Digest)
+internal sealed record ReleaseCheck(string Tag,bool Different,string AssetName,long AssetBytes,string Digest,string Notes="")
 {
     internal string Page=>"https://github.com/jeffer91/configmipc/releases/tag/"+Tag;
 }
@@ -53,7 +53,8 @@ internal static class UpdateService
             var digest=a.TryGetProperty("digest",out var d)&&d.ValueKind==JsonValueKind.String?d.GetString():null;
             var bytes=a.GetProperty("size").GetInt64();
             if(digest is null||!ValidDigest(digest)||bytes<=0)throw new IOException("Paquete sin digest verificable.");
-            return new(tag,InstalledCommit()!=commit,"ConfigMiPC-win-x64.zip",bytes,digest);
+            var notes=root.TryGetProperty("body",out var body)&&body.ValueKind==JsonValueKind.String?body.GetString()??"":"Sin notas publicadas.";
+            return new(tag,InstalledCommit()!=commit,"ConfigMiPC-win-x64.zip",bytes,digest,notes.Length>3000?notes[..3000]:notes);
         }
         throw new IOException("No se encontró el ZIP portable.");
     }

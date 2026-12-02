@@ -74,7 +74,7 @@ public sealed partial class MainWindow
     }
     private void UpdateView()
     {
-        AddText("Consulta el paquete portable publicado para el commit actual de main. Consulta también al iniciar y cada dos minutos; solo instala con autorización.");
+        AddText("Consulta el paquete portable publicado para el commit actual de main. Consulta también al iniciar y cada seis horas; solo instala con autorización.");
         var output=QueryBox();ReleaseCheck? release=null;
         AddAsyncButton("Buscar actualización",async()=>{
             release=null;
@@ -98,6 +98,18 @@ public sealed partial class MainWindow
     private void SettingsView()
     {
         AddText("Preferencias locales",19,true);
+        AddText("Respalda preferencias en la unidad secundaria antes de formatear. Importar no instala programas ni reactiva Guardian.");
+        AddMutationButton("Exportar preferencias a unidad secundaria",()=>{
+            if(System.Windows.MessageBox.Show(this,"¿Guardar una copia local de tus preferencias y valoraciones?","Respaldo",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            status.Text=PreferenceArchive.Export();
+        });
+        AddMutationButton("Recuperar preferencias desde archivo",()=>{
+            var picker=new Microsoft.Win32.OpenFileDialog{Filter="Preferencias ConfigMiPC|*.json"};
+            if(picker.ShowDialog(this)!=true)return;
+            var archive=PreferenceArchive.Read(picker.FileName);
+            if(System.Windows.MessageBox.Show(this,$"¿Reemplazar preferencias locales con el respaldo del {archive.Date:g}? Unidad anterior: {archive.Target?.Root??"Sin seleccionar"}. No se cambian rutas de Windows ni se instalan programas; Guardian quedará desactivado.","Recuperación",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            PreferenceArchive.Import(archive);Render();status.Text="Preferencias recuperadas. Revisa unidad y activa Guardian si lo deseas.";
+        });
         AddText("Retiros de archivos: "+(SafetyGate.RetirementEnabled?"Habilitados para esta sesión":"Bloqueados por seguridad"));
         AddButton(SafetyGate.RetirementEnabled?"Bloquear retiros":"Habilitar retiros para pruebas de esta sesión",()=>{
             if(SafetyGate.RetirementEnabled)SafetyGate.RetirementEnabled=false;

@@ -106,3 +106,6 @@ Navegación directa de seis áreas (Guardian y Gaming comparten pantalla); 24 m�
 
 ### Bloque 3 — asistente de programas
 Catálogo en orden original y extras guardados, grupos de cinco, comprobación exacta bajo demanda, instalación mediante cola existente limitada al grupo, avance solo si todos los seleccionados se confirman instalados, omisión explícita, regreso y resumen de sesión. Web/manual abre sitio oficial y no confirma instalación. Centro avanzado conservado, selección de grupo no equivale a autorización. No persiste la página del asistente; cola y resultados existentes sí. Pruebas Windows pendientes. Solo main.
+
+### Bloque 3 — recuperación de preferencias y actualización
+Exportación JSON versionada a unidad secundaria verificada, importación explícita y transaccional de preferencias (Guardian desactivado, reglas con rutas actuales verificadas, perfiles, valoraciones y selección del asistente). No restaura estado de ejecución, programas instalados, rutas Windows ni identidad del disco automáticamente; seleccionar unidad y reactivar Guardian por separado. Consulta de GitHub cada seis horas, aplazamiento de instalación por actividad y notas de publicación en confirmación; conserva actualizador previo con hash y rollback limitado. Corrige lectura de nulos persistidos. CI anterior aprobado. Solo main.
