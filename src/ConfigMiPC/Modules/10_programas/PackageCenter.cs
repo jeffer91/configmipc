@@ -26,7 +26,7 @@ internal static class PackageCenter
             if(cols.Length<3||cols[1].Contains('…')||cols[1].Contains("...")||!Regex.IsMatch(cols[1],@"\A[A-Za-z0-9][A-Za-z0-9._-]{0,199}\z"))continue;
             if(source=="msstore"&&!Regex.IsMatch(cols[1],@"\A[A-Z0-9]{12,14}\z",RegexOptions.IgnoreCase))continue;
             if(source=="winget"&&!cols[1].Contains('.'))continue;
-            if(cols[^1] is "winget" or "msstore"&&cols[^1]!=source)continue;
+            if((cols[^1] is "winget" or "msstore")&&cols[^1]!=source)continue;
             rows.Add(new(cols[0],cols[1],source,cols[2]));
         }
         return rows.DistinctBy(r=>Key(r.Source,r.Id)).ToArray();

@@ -15,6 +15,14 @@ Assert(!AuditService.Classify(".exe").Assessment.StartsWith("Revisar posible tra
 Assert(ProgramService.InterpretList("Código: -1978335212\nNo packages found","Git.Git")==ProgramService.Presence.Missing,"Ausencia explícita WinGet");
 Assert(ProgramService.InterpretList("Código: 0\nGit Git.Git 2.50 winget","Git.Git")==ProgramService.Presence.Installed,"Coincidencia exacta instalada");
 Assert(ProgramService.InterpretList("Código: 1\nError","Git.Git")==ProgramService.Presence.Unknown,"Error no equivale a ausencia");
+var packageFixture="Código: 0\nName     Id       Version    Available   Source\n--------------------------------------------------\nGit      Git.Git  2.50       2.51        winget\nBad      Git.G…   1.0        2.0         winget";
+Assert(PackageCenter.Parse(packageFixture,"winget").Length==1&&PackageCenter.Parse(packageFixture,"winget")[0].Id=="Git.Git","Inventario descarta IDs truncados");
+Assert(PackageCenter.Parse("Código: 1\n"+packageFixture,"winget").Length==0,"Inventario fallido no genera acciones");
+var storeEntry=ProgramService.Catalog.Single(p=>p.Name=="WhatsApp");
+Assert(PackageCenter.Arguments(storeEntry,false,null).Contains("msstore")&&!PackageCenter.Arguments(storeEntry,false,null).Contains("--location")&&PackageCenter.Arguments(storeEntry,false,null).Contains("--no-upgrade"),"Store respeta volumen y no actualiza al instalar");
+Assert(PackageCenter.Arguments(storeEntry,true,null)[0]=="upgrade"&&!PackageCenter.Arguments(storeEntry,true,null).Contains("--no-upgrade")&&!PackageCenter.Arguments(storeEntry,true,null).Contains("--all"),"Actualizar solo ID exacto");
+Reject(()=>PackageCenter.Key("otro","Git.Git"),"Origen externo no autorizado");
+Assert(ProgramService.Catalog.Where(p=>p.Id is not null).Select(p=>PackageCenter.Key(p.Source,p.Id!)).Distinct().Count()==ProgramService.Catalog.Count(p=>p.Id is not null),"Catálogo sin IDs duplicados por fuente");
 Assert(ProgramService.ValidateId("Git.Git")=="Git.Git","ID válido");
 Reject(()=>ProgramService.ValidateId("--override"),"ID no permite opciones");
 Assert(RuleStore.Under(@"C:\Users\Test\Documents\a.pdf",@"C:\Users\Test\Documents"),"Subcarpeta reconocida");

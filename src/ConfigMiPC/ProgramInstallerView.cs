@@ -95,14 +95,14 @@ public sealed partial class MainWindow
             if(!Consent())return;
             var chosen=rows.Where(r=>r.Entry.Id is not null&&(all||r.Pick.IsChecked==true)).ToArray();
             if(chosen.Length==0){status.Text="Selecciona programas.";return;}
-            if(System.Windows.MessageBox.Show(this,(upgrade?"¿Solo actualizar aplicaciones ya instaladas con actualización disponible? No se instalarán ausentes.":"¿Instalar únicamente los programas que falten? No se actualizarán los existentes.")+"\nLos instaladores pueden pedir permisos, licencias y utilizar C. La cola se detiene ante fallos de ejecución.","Confirmar cola",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            if(System.Windows.MessageBox.Show(this,(upgrade?"¿Solo actualizar aplicaciones ya instaladas con actualización disponible? No se instalarán ausentes.":"¿Instalar únicamente los programas que falten? No se actualizarán los existentes.")+"\nLos instaladores pueden pedir permisos, licencias y utilizar C. La cola se detiene ante fallos de ejecución.\n"+string.Join("\n",chosen.Where(r=>!upgrade||r.Code=="upgrade").Select(r=>r.Entry.Name+" · "+r.Entry.Source)),"Confirmar cola",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             await RunDiagnostic(upgrade?"Actualizando programas...":"Instalando pendientes...",async token=>{
+                bool storeReady=true;
                 if(!upgrade&&chosen.Any(r=>r.Entry.Source=="msstore"))
                 {
-                    var target=PreferredPaths.Target();
-                    var actual=await PackageCenter.StoreVolume(token);
-                    storeState.Text="Microsoft Store: "+actual;
-                    if(!string.Equals(Path.GetPathRoot(actual),target.Root,StringComparison.OrdinalIgnoreCase))throw new IOException("Configura primero el volumen Microsoft Store en "+target.Root+". No se instalarán paquetes Store en otro destino sin revisión.");
+                    try{var target=PreferredPaths.Target();var actual=await PackageCenter.StoreVolume(token);storeState.Text="Microsoft Store: "+actual;storeReady=string.Equals(Path.GetPathRoot(actual),target.Root,StringComparison.OrdinalIgnoreCase);}
+                    catch(OperationCanceledException){throw;}
+                    catch(Exception ex){storeReady=false;storeState.Text="Microsoft Store: "+ex.Message;}
                 }
                 var updateKeys=new HashSet<string>();
                 if(upgrade)
@@ -131,6 +131,7 @@ public sealed partial class MainWindow
                         if(!PackageCenter.Success(ficha)){Set(r,"error","Paquete no disponible en la fuente");ReportProgress(++done,chosen.Length,e.Name);continue;}
                         if(!upgrade&&e.Source=="msstore")
                         {
+                            if(!storeReady){Set(r,"error","Omitido: configura y verifica destino Store antes de instalar");ReportProgress(++done,chosen.Length,e.Name);continue;}
                             var actual=await PackageCenter.StoreVolume(token);
                             if(!string.Equals(Path.GetPathRoot(actual),PreferredPaths.Target().Root,StringComparison.OrdinalIgnoreCase))throw new IOException("Cambió el volumen Store.");
                         }
@@ -183,8 +184,9 @@ public sealed partial class MainWindow
         AddAsyncButton("Solo actualizar seleccionados",()=>RunQueue(true,false));
         AddAsyncButton("Solo actualizar todos los detectados",async()=>{
             if(!Consent())return;
-            await RunDiagnostic("Detectando actualizaciones...",Scan);
-            if(diagnostic is null)await RunQueue(true,true);
+            bool scanned=false;
+            await RunDiagnostic("Detectando actualizaciones...",async t=>{await Scan(t);t.ThrowIfCancellationRequested();scanned=true;});
+            if(scanned)await RunQueue(true,true);
         });
         AddButton("Cancelar cola después del instalador actual",()=>diagnostic?.Cancel());
         content.Children.Add(summary);content.Children.Add(list);
