@@ -59,3 +59,6 @@ Distribución portable con lanzador sin Git; actualizador de consulta alineado a
 Se añade instalación interactiva consecutiva de paquetes seleccionados, detenida ante errores, y ampliación de respaldo individual/múltiple a carpetas personales de la unidad preferida. Inventario acotado de cachés conocidas de Brave, VS Code, npm, pip y NVIDIA de solo lectura. No se promete trasladar todas las cachés ni respaldar carpetas recursivamente. Pendiente validar CI y ejecución real.
 
 Los botones asíncronos de interfaz ahora esperan la tarea, capturan errores previos a la consulta y se reactivan al terminar. Se evita que un error por ausencia de D cierre inesperadamente la interfaz.
+
+## RC6: primera prueba física
+El usuario confirmó inicio de RC5 en Windows 11 y reportó timeout de hardware de 60 segundos. Se divide la consulta en secciones, se conserva salida parcial y se muestra progreso real por sección. Inicio simplificado, herramientas avanzadas desplegables, comprobaciones de estado y siguiente paso; progreso global de operaciones y de cola de instalaciones. No se certifica una consulta solo por mostrarla: requiere repetir prueba física.

@@ -16,11 +16,11 @@ public sealed partial class MainWindow
         using var lease=acquired;
         if(lease is null){status.Text="Otra operación o Guardian está trabajando. Reintenta cuando termine.";return;}
         using var source = new CancellationTokenSource();
-        diagnostic = source; status.Text = label;
+        diagnostic = source; status.Text = label;StartProgress(label);
         try { await operation(source.Token); if (!source.IsCancellationRequested && diagnostic == source) status.Text = "Consulta completada."; }
         catch (OperationCanceledException) { if (diagnostic == source) status.Text = "Consulta cancelada."; }
         catch (Exception ex) { if (diagnostic == source) status.Text = "Consulta no completada: "+ex.Message; }
-        finally { if (diagnostic == source) diagnostic = null; }
+        finally { if (diagnostic == source) diagnostic = null; FinishProgress(); }
     }
     private void Hardware()
     {
@@ -28,7 +28,11 @@ public sealed partial class MainWindow
         var output = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MinHeight = 150, MaxHeight = 500, Margin = new Thickness(0,12,0,0) };
         AddAsyncButton("Consultar hardware",async () => await RunDiagnostic("Consultando hardware...", async token =>
         {
-            output.Text = await HardwareService.ReadAsync(token);
+            var progress=new Progress<HardwareService.ProgressInfo>(p=>{
+                if(!token.IsCancellationRequested){output.Text=p.Output;ReportProgress(p.Completed,p.Total,p.Stage);}
+            });
+            output.Text = await HardwareService.ReadAsync(token,progress);
+            hardwareReviewed=true;
         }));
         AddButton("Cancelar consulta", () => diagnostic?.Cancel());
         content.Children.Add(output);

@@ -29,13 +29,39 @@ Collect 'Batería' { Get-CimInstance Win32_Battery | Select-Object Name, Estimat
 Collect 'Red activa' { Get-CimInstance Win32_NetworkAdapter -Filter 'NetEnabled=True' | Select-Object Name, Speed, AdapterType }
 $result | ConvertTo-Json -Depth 6 -Compress
 """;
-    internal static async Task<string> ReadAsync(CancellationToken token)
+    internal sealed record ProgressInfo(int Completed,int Total,string Stage,string Output);
+    internal static async Task<string> ReadAsync(CancellationToken token,IProgress<ProgressInfo>? progress=null)
+    {
+        var lines=Script.Split('\n').Select(x=>x.TrimEnd('\r')).ToArray();
+        var first=Array.FindIndex(lines,x=>x.StartsWith("Collect '",StringComparison.Ordinal));
+        var prefix=string.Join("\n",lines.Take(first));
+        var groups=lines.Where(x=>x.StartsWith("Collect '",StringComparison.Ordinal)).ToArray();
+        var result=new StringBuilder();
+        var failures=0;
+        for(int i=0;i<groups.Length;i++)
+        {
+            token.ThrowIfCancellationRequested();
+            var name=groups[i].Split('\'')[1];
+            progress?.Report(new(i,groups.Length,name,result.ToString()));
+            try
+            {
+                result.Append(await ReadGroup(prefix+"\n"+groups[i]+"\n$result | ConvertTo-Json -Depth 6 -Compress",token));
+            }
+            catch(OperationCanceledException) when(token.IsCancellationRequested){throw;}
+            catch(Exception ex){failures++;result.AppendLine(name.ToUpperInvariant());result.AppendLine("  Consulta no disponible: "+ex.Message);result.AppendLine();}
+            progress?.Report(new(i+1,groups.Length,name,result.ToString()));
+        }
+        result.AppendLine(failures==0?"Consultas terminadas; los proveedores pueden reportar datos no disponibles.":$"Resultado parcial: {failures} de {groups.Length} consultas no completadas.");
+        result.AppendLine("Temperaturas CPU/GPU y memoria gráfica exacta no verificadas. LicenseStatus 1 indica entrada con licencia.");
+        return result.ToString();
+    }
+    private static async Task<string> ReadGroup(string script,CancellationToken token)
     {
         var exe = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
         var psi = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8 };
-        foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(Script)) }) psi.ArgumentList.Add(arg);
+        foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(script)) }) psi.ArgumentList.Add(arg);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-        timeout.CancelAfter(TimeSpan.FromSeconds(60));
+        timeout.CancelAfter(TimeSpan.FromSeconds(20));
         using var process = Process.Start(psi) ?? throw new InvalidOperationException("No se pudo iniciar el diagnóstico.");
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();
@@ -60,14 +86,13 @@ $result | ConvertTo-Json -Depth 6 -Compress
                 }
                 sb.AppendLine();
             }
-            sb.AppendLine("Temperatura GPU/CPU, potencia y memoria gráfica exacta: no verificadas. AdapterRAM de WMI puede ser impreciso.");
-            sb.AppendLine("LicenseStatus: 1 indica licencia activa en la entrada consultada; otros códigos requieren revisión.");
+
             return sb.ToString();
         }
         catch (OperationCanceledException)
         {
             try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }
-            if (!token.IsCancellationRequested) throw new TimeoutException("La consulta de hardware superó 60 segundos.");
+            if (!token.IsCancellationRequested) throw new TimeoutException("Esta sección superó 20 segundos. Se continúa con las demás.");
             throw;
         }
     }

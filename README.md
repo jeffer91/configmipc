@@ -1,4 +1,4 @@
-# ConfigMiPC 1.0 RC5 · Windows 11
+# ConfigMiPC 1.0 RC6 · Windows 11
 
 Aplicación local para reducir la ocupación del volumen de Windows y aprovechar una unidad secundaria. Versión candidata, no certificada para datos importantes. Código en main; el prototipo PowerShell se conserva como referencia. Iniciar.cmd abre la aplicación WPF compilada.
 
@@ -27,9 +27,11 @@ SQLite guarda reglas, estado de Guardian, capturas e historial local. Los JSON a
 
 Guardian conserva la cola de cambios en cada checkpoint, detecta cambios de Descargas y variables npm/pip y genera recordatorios semanales y mensuales. Programas permite listar, actualizar, reparar y desinstalar por ID exacto de WinGet con autorización individual.
 
-RC5 coordina operaciones de la interfaz y Guardian por una exclusión local y permite una sola ventana por sesión de usuario. Si una operación está activa, reintenta al terminar. La administración de un disco sin particiones se abre mediante Windows, sin formateo automático.
+RC6 coordina operaciones de la interfaz y Guardian por una exclusión local y permite una sola ventana por sesión de usuario. Si una operación está activa, reintenta al terminar. La administración de un disco sin particiones se abre mediante Windows, sin formateo automático.
 
 El módulo Descargas permite configurar las seis carpetas personales de Windows en destinos vacíos del disco preferido. No mueve datos ni modifica carpetas sincronizadas. Las no vacías se omiten; revisa el resultado individual.
 
 ## Uso portable sin Git
 Descarga el ZIP y SHA256-package.txt de la publicación del commit de main. Compara el SHA-256 con GitHub, extrae todo en una carpeta local nueva y abre Abrir-ConfigMiPC.cmd. El lanzador portable no necesita Git y mantiene la extracción de bibliotecas en la carpeta de la aplicación. No se instala una versión automáticamente. El módulo Actualizaciones identifica la publicación exacta de main y verifica su ZIP mediante el digest publicado por GitHub. Conserva la versión previa y desactiva Guardian antes de cambiar.
+
+RC6: inicio guiado con herramientas avanzadas ocultas, barra de actividad y tiempo transcurrido para consultas e instaladores; hardware se consulta por secciones independientes de hasta 20 segundos, con resultados parciales. No se estima tiempo restante cuando no hay base fiable.

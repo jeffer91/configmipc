@@ -24,10 +24,10 @@ public sealed partial class MainWindow
                 if(externalOperation)throw new InvalidOperationException("Ya hay una operación de programas.");
                 var id=ProgramService.ValidateId(input.Text);var folder=ProgramService.ProposedFolder(id);
                 if(System.Windows.MessageBox.Show(this,$"¿Solicitar instalación de {id} desde WinGet en {folder}? Comprueba primero la ficha. El instalador puede ignorar la ruta o requerir permisos. No se aceptarán acuerdos automáticamente.","Instalar",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-                using var lease=ConfigMiPC.Core.OperationGate.Enter();externalOperation=true;ownsExternal=true;
+                using var lease=ConfigMiPC.Core.OperationGate.Enter();externalOperation=true;ownsExternal=true;StartProgress("Instalador externo en ejecución");
                 install.IsEnabled=false;status.Text="Instalador en ejecución. Para cancelar usa su propia ventana.";
                 output.Text=await ProgramService.Install(id,folder);status.Text="Instalador finalizado. Revisa el resultado y la ubicación.";
-            }catch(Exception ex){status.Text="Instalación no completada: "+ex.Message;}finally{if(ownsExternal)externalOperation=false;install.IsEnabled=true;}
+            }catch(Exception ex){status.Text="Instalación no completada: "+ex.Message;}finally{if(ownsExternal){externalOperation=false;FinishProgress();}install.IsEnabled=true;}
         };
         content.Children.Add(install);
         AddText("Para una instalación consecutiva, selecciona varios paquetes WinGet en el catálogo con Ctrl o Mayús.");
@@ -38,13 +38,15 @@ public sealed partial class MainWindow
             if(System.Windows.MessageBox.Show(this,"¿Instalar los siguientes paquetes consecutivamente? Cada instalador puede pedir autorización o ignorar la ruta. Se detendrá la cola ante un error.\n"+string.Join("\n",plans.Select(x=>x.Entry.Name+" · "+x.Folder)),"Confirmar selección",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             await RunDiagnostic("Instalando selección...",async token=>{
                 output.Clear();
+                int completed=0;
                 foreach(var item in plans)
                 {
                     token.ThrowIfCancellationRequested();
+                    ReportProgress(completed,plans.Length,item.Entry.Name);
                     status.Text="Instalando "+item.Entry.Name+"; usa su propia ventana para cancelar.";
                     var result=await ProgramService.Install(item.Entry.Id!,item.Folder);
                     output.AppendText(item.Entry.Name+": "+result+Environment.NewLine);
-                    output.ScrollToEnd();
+                    output.ScrollToEnd();ReportProgress(++completed,plans.Length,item.Entry.Name);
                 }
             });
         });
@@ -75,7 +77,7 @@ public sealed partial class MainWindow
                     status.Text="Operación finalizada: revisa el código y comprobación posterior.";
                 }
                 catch(Exception ex){status.Text="No completado: "+ex.Message;}
-                finally{if(ownsExternal)externalOperation=false;button.IsEnabled=true;}
+                finally{if(ownsExternal){externalOperation=false;FinishProgress();}button.IsEnabled=true;}
             };
             content.Children.Add(button);
         }

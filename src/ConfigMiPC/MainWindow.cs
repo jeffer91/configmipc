@@ -13,16 +13,23 @@ public sealed partial class MainWindow : Window
     private readonly TextBlock status = new() { Margin = new Thickness(12, 8, 12, 8), TextWrapping = TextWrapping.Wrap };
     public MainWindow()
     {
-        Title = "ConfigMiPC 1.0 RC5 · Desarrollo";
+        Title = "ConfigMiPC 1.0 RC6 · Desarrollo";
         Width = 1140; Height = 760; MinWidth = 850; MinHeight = 500;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Brush("#F3F6FA"); FontFamily = new FontFamily("Segoe UI"); FontSize = 14;
         var root = new DockPanel();
-        var header = new TextBlock { Text = "ConfigMiPC  |  Windows 11   ·   1.0 RC5 preliminar", FontSize = 23, FontWeight = FontWeights.Bold, Padding = new Thickness(20), Background = Brushes.White };
+        var header = new TextBlock { Text = "ConfigMiPC  |  Windows 11   ·   1.0 RC6 preliminar", FontSize = 23, FontWeight = FontWeights.Bold, Padding = new Thickness(20), Background = Brushes.White };
         DockPanel.SetDock(header, Dock.Top); root.Children.Add(header);
         status.Text = "Modo asistido: los traslados requieren autorización explícita.";
-        DockPanel.SetDock(status, Dock.Bottom); root.Children.Add(status);
-        menu.Width = 240; menu.Background = Brushes.White; menu.ItemsSource = ModuleCatalog.All;
+        var footer=new StackPanel();footer.Children.Add(operationProgress);footer.Children.Add(operationTime);footer.Children.Add(status);
+        DockPanel.SetDock(footer,Dock.Bottom);root.Children.Add(footer);
+        var navigation=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(10,4,10,4)};
+        var home=new Button{Content="Inicio / siguiente paso",Padding=new Thickness(10,6,10,6),Margin=new Thickness(3)};
+        home.Click+=(_,_)=>{menu.SelectedIndex=0;Render();};navigation.Children.Add(home);
+        var advanced=new Button{Content="Mostrar herramientas avanzadas",Padding=new Thickness(10,6,10,6),Margin=new Thickness(3)};
+        advanced.Click+=(_,_)=>{menu.Visibility=menu.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;advanced.Content=menu.Visibility==Visibility.Visible?"Ocultar herramientas avanzadas":"Mostrar herramientas avanzadas";};
+        navigation.Children.Add(advanced);DockPanel.SetDock(navigation,Dock.Top);root.Children.Add(navigation);
+        menu.Visibility=Visibility.Collapsed; menu.Width = 240; menu.Background = Brushes.White; menu.ItemsSource = ModuleCatalog.All;
         menu.SelectionChanged += (_, _) => Render();
         DockPanel.SetDock(menu, Dock.Left); root.Children.Add(menu);
         root.Children.Add(new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
@@ -103,7 +110,7 @@ public sealed partial class MainWindow : Window
             AddText($"{v.UsedPercent:N1}% ocupado" + (v.IsSystem && v.FreeGB < 30 ? " · Precaución: menos de 30 GB libres." : ""));
         }
         AddGuardianSummary();
-        AddButton("Configurar todo (asistente)",()=>menu.SelectedIndex=2);
+        GuidedSteps(volumes);
         AddText("Versión candidata: prueba con archivos de ejemplo antes de usar operaciones de retiro.");
         AddText("Consulta Hardware y Auditoría para investigar el almacenamiento.");
         AddButton("Actualizar diagnóstico", Render);
