@@ -55,3 +55,6 @@ Se consultan tareas programadas por ruta del ejecutable, hasta 100 carpetas y 10
 
 ### Bloque 2 — retiro limitado autorizado
 Primer retiro: únicamente carpeta de instalación vacía, nombre exacto, hija directa de Archivos de programa, sin enlace detectado, sin solapamiento declarado ni entrada instalada. Confirmación explícita, reglas existentes, SafetyGate, exclusión de operaciones y registro previo/posterior. No borra archivos, subcarpetas, servicios ni claves. No demuestra propiedad exclusiva de componentes no vacíos ni garantiza espacio recuperado. Validación pendiente.
+
+### Bloque 2 — inicio de Windows
+Inventario nativo bajo demanda de Run de la cuenta actual, copia local previa del comando y tipo de registro, retiro individual autorizado y restauración sin sobrescribir entradas existentes. Guardian se gestiona aparte. No se detienen procesos activos ni se modifican servicios, tareas o inicio de otros usuarios. Impacto real y recomendaciones personalizadas pendientes; validación Windows pendiente.

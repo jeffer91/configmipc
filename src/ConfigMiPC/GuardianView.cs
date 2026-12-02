@@ -47,6 +47,24 @@ public sealed partial class MainWindow
         AddMutationButton("Desactivar y quitar inicio automático",()=>{GuardianStore.Disable();Render();status.Text="Desactivación solicitada.";});
         AddButton("Actualizar estado y avisos",Render);
         AddText($"Cambios pendientes en último registro: {state.PendingEvents.Length} · revisión semanal: {state.LastWeeklyReview:g} · mensual: {state.LastMonthlyReview:g}");
+        AddText("Inicio automático del usuario",19,true);
+        AddText("Entradas Run de tu cuenta. Impacto no medido; revisa su función antes de deshabilitar. No se detienen procesos activos.");
+        var startupGrid=MakeGrid(StartupReview.Read(),[("Programa","Name"),("Comando","Command")]);
+        content.Children.Add(startupGrid);
+        AddMutationButton("Deshabilitar inicio seleccionado",()=>{
+            if(startupGrid.SelectedItem is not StartupEntry entry){status.Text="Selecciona una entrada.";return;}
+            if(System.Windows.MessageBox.Show(this,$"¿Quitar {entry.Name} del inicio automático de tu cuenta? Comprueba que no sea indispensable. Se guardará una copia para restaurarlo.","Inicio automático",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            StartupReview.Disable(entry);Render();
+        });
+        var backupRows=StartupReview.History().Select(b=>new {Backup=b,b.Entry.Name,b.Date,b.State}).ToArray();
+        var backupGrid=MakeGrid(backupRows,[("Programa","Name"),("Fecha","Date"),("Estado","State")]);
+        content.Children.Add(backupGrid);
+        AddMutationButton("Restaurar inicio seleccionado",()=>{
+            var row=backupRows.FirstOrDefault(x=>ReferenceEquals(x,backupGrid.SelectedItem));
+            if(row is null){status.Text="Selecciona una copia.";return;}
+            if(System.Windows.MessageBox.Show(this,$"¿Restaurar el inicio automático de {row.Name}?","Restaurar inicio",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            StartupReview.Restore(row.Backup);Render();
+        });
         AddText("Último uso observado de programas",19,true);
         AddText("Registro local de ventanas activas cada 30 segundos fuera de Gaming/Multimedia. Sin observación no significa que un programa no se utilice.");
         var usage=state.Usage.ToDictionary(x=>x.Key,x=>x.LastSeen,StringComparer.OrdinalIgnoreCase);
