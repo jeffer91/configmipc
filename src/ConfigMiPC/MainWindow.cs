@@ -191,6 +191,14 @@ public sealed partial class MainWindow : Window
             grid.Columns.Add(new DataGridTextColumn { Header = title, Binding = new System.Windows.Data.Binding(path) });
         content.Children.Add(grid);
         AddText("Solo se muestran unidades locales fijas y disponibles.");
+        AddText("Reserva objetivo del disco del sistema: 40 % libre. D por defecto para contenido compatible; Windows y dependencias conservan sus rutas.");
+        var report=new TextBox{IsReadOnly=true,BorderThickness=new Thickness(0),Background=Brushes.Transparent,TextWrapping=TextWrapping.Wrap};content.Children.Add(report);
+        var scopes=MakeGrid(Array.Empty<ConfigMiPC.Modules.StorageScopeResult>(),[("Categoría","Category"),("Ruta","Path"),("GiB lógicos observados","GB"),("Ocultos observados","Hidden"),("Omitidos","Skipped"),("Parcial","Partial")]);scopes.MaxHeight=320;content.Children.Add(scopes);
+        void Show(ConfigMiPC.Modules.SystemStorageSnapshot? r){scopes.ItemsSource=r?.Rows??[];report.Text=r is null?"Sin auditoría de ocupación.":$"Captura {r.Date:g} · {(r.Partial?"Parcial":"Alcance revisado")} · tamaños lógicos, no espacio recuperable. Ocultos no implican malware.";}
+        AddAsyncButton("Analizar ocupación de C (solo lectura)",async()=>await RunDiagnostic("Revisando metadatos del disco del sistema...",async token=>Show(await Task.Run(()=>ConfigMiPC.Modules.SystemStorageReview.Capture(token,ConfigMiPC.Modules.GamingSession.KnownGameOrRecordingRunning),token)),deferDuringGaming:true));
+        AddButton("Abrir almacenamiento de Windows",()=>WindowsQuery.Open("ms-settings:storagesense"));
+        AddButton("Abrir Seguridad de Windows",()=>WindowsQuery.Open("windowsdefender:"));
+        Show(ConfigMiPC.Modules.SystemStorageReview.Last());
         AddStorageHistory();
         AddButton("Actualizar", Render);
     }

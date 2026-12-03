@@ -258,11 +258,13 @@ public sealed partial class MainWindow
     private void ProgramReviewWorkspace()
     {
         var state=GuardianStore.State();
+        var currentApps=ProgramLocations.Last();
+        var observedApps=currentApps is not null&&(state.LastInventory is null||currentApps.Date>state.LastInventory.Value)?currentApps.Apps:state.Apps??[];
         AddText("Último uso observado de programas",19,true);
         AddText("Registro local de ventanas activas cada 30 segundos fuera de Gaming/Multimedia. Sin observación no significa que un programa no se utilice.");
         var usage=state.Usage.ToDictionary(x=>x.Key,x=>x.LastSeen,StringComparer.OrdinalIgnoreCase);
         var kept=UsagePreferences.Read().Select(x=>x.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var usageRows=(state.Apps??[]).Select(a=>new { a.Key, a.Name, LastSeen=usage.TryGetValue(a.Key,out var last)?last.ToLocalTime().ToString("g"):"Sin evidencia", Review=kept.Contains(a.Key)?"Conservar por decisión del usuario":usage.TryGetValue(a.Key,out var seen)?GuardianUsage.ReviewLevel(seen,DateTimeOffset.Now):"No evaluable" }).ToArray();
+        var usageRows=observedApps.Select(a=>new { a.Key, a.Name, LastSeen=usage.TryGetValue(a.Key,out var last)?last.ToLocalTime().ToString("g"):"Sin evidencia", Review=kept.Contains(a.Key)?"Conservar por decisión del usuario":usage.TryGetValue(a.Key,out var seen)?GuardianUsage.ReviewLevel(seen,DateTimeOffset.Now):"No evaluable" }).ToArray();
         var usageGrid=MakeGrid(usageRows,[("Programa","Name"),("Último uso observado","LastSeen"),("Evaluación","Review")]);
         content.Children.Add(usageGrid);
         AddMutationButton("Conservar programa seleccionado",()=>{
@@ -278,7 +280,7 @@ public sealed partial class MainWindow
         AddAsyncButton("Revisar desinstalación oficial",async()=>{
             var row=usageRows.FirstOrDefault(x=>ReferenceEquals(x,usageGrid.SelectedItem));
             if(row is null){status.Text="Selecciona un programa.";return;}
-            var app=(state.Apps??[]).Single(a=>a.Key==row.Key);
+            var app=observedApps.Single(a=>a.Key==row.Key);
             if(System.Windows.MessageBox.Show(this,$"¿Registrar los componentes observables de {app.Name} y abrir las aplicaciones instaladas de Windows? Debes seleccionar y confirmar su desinstalación allí. Puede ser irreversible.","Desinstalación oficial",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             await RunDiagnostic("Registrando componentes previos a desinstalación...",async token=>{
                 await Task.Run(()=>UninstallReview.Begin(app,token),token);Render();status.Text="Captura previa registrada; confirma la desinstalación en Windows.";
@@ -378,6 +380,8 @@ public sealed partial class MainWindow
             if(alertGrid.SelectedItem is GuardianAlert a)
             {
                 if(a.Kind=="Archivo"&&a.Path is not null){actions.Add("Revisar traslado");actions.Add("Recordar regla de organización");actions.Add("Ignorar esta ruta");}
+                if(a.Kind is "Almacenamiento" or "Crecimiento de C")actions.Add("Revisar ocupación");
+                if(a.Kind=="Programas")actions.Add("Revisar ubicaciones");
                 if(RecommendationPolicy.Optional(a))actions.Add(RecommendationPolicy.Dismissed(a,feedback)?"Volver a evaluar":"Descartar recomendación");
             }
             reviewAction.ItemsSource=actions;reviewAction.SelectedIndex=actions.Count>0?0:-1;
@@ -385,6 +389,8 @@ public sealed partial class MainWindow
         alertGrid.SelectionChanged+=(_,_)=>UpdateActions();UpdateActions();
         AddAsyncButton("Continuar con la recomendación",async()=>{
             if(alertGrid.SelectedItem is not GuardianAlert a||reviewAction.SelectedItem is not string action){status.Text="Selecciona una recomendación y una acción.";return;}
+            if(action=="Revisar ocupación"){NavigateRoute(new("Almacenamiento",4));return;}
+            if(action=="Revisar ubicaciones"){NavigateRoute(new("Ubicación de programas",10));return;}
             if(action=="Revisar traslado"&&a.Kind=="Archivo"&&a.Path is not null){migrationInput=a.Path;NavigateRoute(new("Traslados",7));return;}
             if(System.Windows.MessageBox.Show(this,$"¿{action}?\\n{a.Message}\\n{a.Path??""}\\nNo autoriza mover ni eliminar archivos.","Confirmar preferencia",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             await RunDiagnostic("Guardando preferencia...",token=>{
@@ -404,7 +410,7 @@ public sealed partial class MainWindow
             });
         });
         AddText("Las recomendaciones son preliminares, pueden quedar obsoletas y no equivalen a espacio recuperable. El migrador verificará las rutas y dependencias.");
-        AddText("Espacio cada 5 min; inventario cada 30 min; revisión diaria limitada a 10 segundos con CPU, RAM y actividad de disco bajas. Eventos de archivos independientes. Se posponen tareas durante juegos conocidos/OBS.");
+        AddText("Espacio cada 1 min (2 min en Gaming/OBS, sujeto a disponibilidad del coordinador); inventario cada 30 min; revisión diaria limitada a 10 segundos con CPU, RAM y actividad de disco bajas. Eventos de archivos independientes. Se posponen tareas durante juegos conocidos/OBS.");
         AddText("Cola de hasta 2.048 cambios en carpetas elegibles; se revisan archivos estables por grupos, además de reconciliar los 200 mayores. La cola se conserva en SQLite al actualizar el estado; los eventos posteriores al último guardado pueden perderse ante un cierre brusco. El destino mostrado es una carpeta propuesta; el migrador determina el nombre final.");
     }
 }

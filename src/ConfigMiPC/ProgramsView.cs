@@ -8,7 +8,47 @@ public sealed partial class MainWindow
 {
     private void ProgramsView()
     {
-        AddProgramInstaller();
+        AddText("Ubicación de programas · unidad secundaria preferida. No se ejecutan instaladores desde esta pantalla.");
+        var system=Path.GetPathRoot(Environment.SystemDirectory)!;
+        string? target=null;try{target=PreferredPaths.Target().Root;}catch{}
+        var destination=target;
+        var summary=new TextBox{IsReadOnly=true,BorderThickness=new Thickness(0),Background=System.Windows.Media.Brushes.Transparent,TextWrapping=TextWrapping.Wrap};
+        content.Children.Add(summary);
+        var grid=MakeGrid(Array.Empty<ProgramLocationRow>(),[("Programa","Name"),("Versión","Version"),("Unidad","Unit"),("Estado","Status"),("Ruta observada","Location")]);
+        grid.MaxHeight=380;content.Children.Add(grid);
+        var detail=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,MinHeight=55};content.Children.Add(detail);
+        ProgramLocationRow[] rows=[];
+        var filter=new TextBox{Margin=new Thickness(0,4,0,4)};AddText("Buscar programa o ubicación");content.Children.Add(filter);
+        void ApplyFilter()=>grid.ItemsSource=rows.Where(r=>(r.Name+" "+r.Location+" "+r.Status).Contains(filter.Text,StringComparison.OrdinalIgnoreCase)).ToArray();
+        filter.TextChanged+=(_,_)=>ApplyFilter();
+        void Show(ProgramLocationSnapshot? snap)
+        {
+            rows=(snap?.Apps??[]).Select(a=>ProgramLocations.Describe(a,system,destination)).OrderByDescending(r=>r.Status=="Revisar C"||r.Status=="Ubicación mixta").ThenBy(r=>r.Name).ToArray();
+            summary.Text=snap is null?"Sin inventario. Analiza para comenzar.":$"{rows.Length} entradas de desinstalación · {rows.Count(r=>r.Status=="Revisar C")} en C/sistema para revisar · {rows.Count(r=>r.Status=="En unidad preferida")} en destino · {rows.Count(r=>r.Status=="Sin verificar"||r.Status=="Ubicación mixta")} por confirmar · {snap.Date:g}";
+            ApplyFilter();
+        }
+        grid.SelectionChanged+=(_,_)=>{
+            if(grid.SelectedItem is not ProgramLocationRow row){detail.Text="Selecciona un programa.";return;}
+            var remembered=OptimizationFeedback.Read().Any(x=>x.Category=="Ubicación de programa"&&x.Subject==ProgramLocations.PreferenceKey(row)&&x.Verdict=="Útil");
+            detail.Text=row.Location+Environment.NewLine+row.Evidence+Environment.NewLine+row.Advice+(remembered?Environment.NewLine+"Ubicación revisada y aceptada por el usuario.":"");
+        };
+        AddAsyncButton("Analizar ubicación de programas",async()=>await RunDiagnostic("Consultando inventario de Windows...",async token=>Show(await Task.Run(()=>ProgramLocations.Capture(token),token)),deferDuringGaming:true));
+        AddButton("Abrir aplicaciones instaladas de Windows",()=>WindowsQuery.Open("ms-settings:appsfeatures"));
+        AddButton("Abrir destinos de contenido nuevo",()=>WindowsQuery.Open("ms-settings:savelocations"));
+        AddMutationButton("Preparar carpetas de programas y juegos en unidad preferida",()=>{
+            var v=PreferredPaths.Target();
+            if(MessageBox.Show(this,"¿Crear Programas y Juegos en "+v.Root+"? No cambia instalaciones ni mueve archivos.","Preparar destino",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            foreach(var name in new[]{"Programas","Juegos"})PreferredPaths.EnsureSafeDirectory(Path.Combine(v.Root,name),v);
+            LocalHistory.Add("Ubicaciones",v.Root,"Carpetas Programas y Juegos preparadas; no hay traslados.");
+            status.Text="Destinos preparados. Selección de rutas desde cada aplicación o instalador oficial.";
+        });
+        AddMutationButton("Recordar ubicación seleccionada como aceptada",()=>{
+            if(grid.SelectedItem is not ProgramLocationRow row){status.Text="Selecciona un programa.";return;}
+            if(MessageBox.Show(this,"¿Recordar esta ubicación para "+row.Name+"? No autoriza cambios en archivos.","Preferencia",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            OptimizationFeedback.Set("Ubicación de programa",ProgramLocations.PreferenceKey(row),"Útil");status.Text="Ubicación aceptada para esta versión y ruta.";
+        });
+        AddText("El registro puede omitir aplicaciones portables, Store, componentes y rutas. Una ruta declarada no prueba que todos los archivos estén allí. No se mueven programas ni se cambian rutas globales de Windows.");
+        Show(ProgramLocations.Last());
     }
     private void DownloadsView()
     {

@@ -41,7 +41,15 @@ Assert(RuleStore.Match(item,policy with{Exceptions=[new PersonalException(Guid.N
 Reject(SafetyGate.RequireRetirement,"Retiro bloqueado al iniciar");
 Assert(GuardianHost.SpaceLevel(9.9,30)=="CRÍTICO"&&GuardianHost.SpaceLevel(10,30)=="ALERTA"&&GuardianHost.SpaceLevel(20,30)=="PRECAUCIÓN"&&GuardianHost.SpaceLevel(30,30)=="NORMAL"&&GuardianHost.SpaceLevel(40,30)=="ÓPTIMO","Umbrales exactos");
 Assert(GuardianHost.SpaceLevel(45,50)=="PRECAUCIÓN"&&GuardianHost.SpaceLevel(50,50)=="ÓPTIMO","Umbral personalizado coherente");
-Assert(GuardianHost.AdaptiveSpaceLevel(25L*1073741824,100L*1073741824)=="ÓPTIMO" && GuardianHost.AdaptiveSpaceLevel(9L*1073741824,100L*1073741824)=="CRÍTICO","Espacio adaptativo");
+Assert(GuardianHost.AdaptiveSpaceLevel(40L*1073741824,100L*1073741824)=="ÓPTIMO" && GuardianHost.AdaptiveSpaceLevel(25L*1073741824,100L*1073741824)=="PRECAUCIÓN" && GuardianHost.AdaptiveSpaceLevel(9L*1073741824,100L*1073741824)=="CRÍTICO","Reserva del sistema adaptativa 40%");
+var locationFixture=new GuardianApp("fixture","Ejemplo","1",@"C:\Apps\Ejemplo");
+Assert(ProgramLocations.Describe(locationFixture,@"C:\",@"D:\").Status=="Revisar C","Unidad del sistema no es destino de programas");
+Assert(ProgramLocations.Describe(locationFixture with{Location=@"D:\Apps\Ejemplo"},@"C:\",@"D:\").Status=="En unidad preferida","Unidad secundaria reconocida");
+Assert(ProgramLocations.Describe(locationFixture with{Location="",ExecutableHint=""},@"C:\",@"D:\").Status=="Sin verificar","No inventar rutas");
+Assert(ProgramLocations.Describe(locationFixture with{ExecutableHint=@"D:\Ejemplo.exe,0"},@"C:\",@"D:\").Status=="Ubicación mixta","Indicios contradictorios no confirman traslado");
+var diskNow=new GuardianDisk(DateTimeOffset.Now,@"C:\","123",20L*1073741824,100L*1073741824);
+Assert(SystemStorageReview.Growth([diskNow with{Date=diskNow.Date.AddMinutes(-5),FreeBytes=23L*1073741824}],diskNow)==3L*1073741824,"Pérdida rápida de espacio");
+Assert(SystemStorageReview.Growth([diskNow with{Date=diskNow.Date.AddHours(-1),FreeBytes=90L*1073741824}],diskNow)==0,"No atribuir crecimiento antiguo a ventana reciente");
 Assert(ProgramService.ProposedFolder("Git.Git") is null,"Instalador usa destino nativo, no D");
 Assert(GuardianEvents.ProposedFolder(null) is null,"Sin destino no se propone traslado");
 var queue=new GuardianEvents();for(int i=0;i<2100;i++)queue.Signal("test-"+i);

@@ -5,7 +5,7 @@ namespace ConfigMiPC.Modules;
 internal sealed record SetupEntry(string Name,string Path,string State);
 internal static class SetupService
 {
-    internal static readonly string[] Folders=["Documentos","Descargas","Escritorio","Proyectos","Videos","Imagenes","Musica","Cache","Respaldos","ConfigMiPC","ConfigMiPC-Traslados"];
+    internal static readonly string[] Folders=["Documentos","Descargas","Escritorio","Proyectos","Videos","Imagenes","Musica","Cache","Respaldos","ConfigMiPC","ConfigMiPC-Traslados","Programas","Juegos","Temporales"];
     private static readonly (string Name,string Url)[] Shortcuts=[
         ("Word","https://word.cloud.microsoft/"),("Excel","https://excel.cloud.microsoft/"),("ChatGPT","https://chatgpt.com/"),("Claude","https://claude.ai/"),("WhatsApp","https://web.whatsapp.com/")];
     internal static SetupEntry[] Preview()

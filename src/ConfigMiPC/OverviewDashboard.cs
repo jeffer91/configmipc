@@ -25,13 +25,13 @@ public sealed partial class MainWindow
         var authorization=GamingSession.Current();
         var system=volumes.FirstOrDefault(v=>v.IsSystem);
         var free=system is null||system.TotalBytes<=0?(double?)null:100d*system.FreeBytes/system.TotalBytes;
-        var space=free is null?"Sin medición":free<10||system!.FreeGB<10?"Crítico":free<15?"Alerta":free<20?"Precaución":free<25?"Aceptable":"Óptimo";
+        var space=system is null?"Sin medición":SystemStorageReview.Level(system.FreeBytes,system.TotalBytes);
         var top=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};
         top.SizeChanged+=(_,_)=>{int columns=top.ActualWidth>=1100?4:2;if(top.Columns!=columns)top.Columns=columns;};
         content.Children.Add(top);
         var disk=OverviewCard(top,"Almacenamiento del sistema");
         OverviewText(disk,space,19);
-        OverviewText(disk,system is null?"Unidad no disponible":$"{system.Root} · {system.FreeGB:N1} GB libres · {free:N1}%");
+        OverviewText(disk,system is null?"Unidad no disponible":$"{system.Root} · {system.FreeGB:N1} GB libres · {free:N1}% · meta 40 % libre");
         var guardian=OverviewCard(top,"Guardian");
         OverviewText(guardian,!settings.Enabled?"Desactivado":!state.IsRecent?"Sin actividad reciente":settings.Paused?"Pausado":"Activo",19);
         OverviewText(guardian,settings.Enabled&&state.IsRecent?$"CPU: {state.GuardianCpuPercent?.ToString("N2")??"Sin muestra"} % · RAM: {state.GuardianWorkingSetBytes/1048576d:N1} MB":"Sin telemetría reciente");
@@ -52,7 +52,7 @@ public sealed partial class MainWindow
         foreach(var v in volumes)
         {
             var unit=new StackPanel{Margin=new Thickness(0,0,12,2)};units.Children.Add(unit);
-            OverviewText(unit,$"{v.Root} {v.Label} · {v.FreeGB:N1} GB libres de {v.TotalGB:N1} GB"+(v.IsSystem?" · Windows, programas y juegos":preferred is not null&&VolumeService.Matches(v,preferred)?" · Archivos personales (unidad preferida)":""));
+            OverviewText(unit,$"{v.Root} {v.Label} · {v.FreeGB:N1} GB libres de {v.TotalGB:N1} GB"+(v.IsSystem?" · Windows y dependencias necesarias":preferred is not null&&VolumeService.Matches(v,preferred)?" · Programas, juegos y archivos compatibles":""));
             unit.Children.Add(new ProgressBar{Minimum=0,Maximum=100,Value=v.UsedPercent,Height=6,Margin=new Thickness(0,1,0,2),Foreground=Brush("#2563EB")});
             OverviewText(unit,$"{v.UsedPercent:N1}% ocupado",12);
         }

@@ -32,8 +32,7 @@ public sealed partial class MainWindow
         VolumeInfo? target=null;
         try{target=PreferredPaths.Target();}catch{}
         bool structure=false,routes=false,cache=false,guardian=false;
-        int detected=0;int programCount=ProgramService.Catalog.Count(x=>x.Id is not null);
-        try{var results=LocalDatabase.Default.Read<Dictionary<string,string>>("program-results");if(results is not null)detected=ProgramService.Catalog.Count(x=>x.Id is not null&&(results.TryGetValue(PackageCenter.Key(x.Source,x.Id),out var value)||results.TryGetValue(x.Id,out value))&&(value.StartsWith("Instalado")||value.StartsWith("Actualizado")||value.StartsWith("Actualización disponible")));}catch{}
+        var programSnapshot=ProgramLocations.Last();
         if(target is not null)
         {
             try{structure=SetupService.Folders.All(n=>{try{PreferredPaths.CheckDirectory(Path.Combine(target.Root,n));return true;}catch{return false;}});}catch{}
@@ -42,13 +41,13 @@ public sealed partial class MainWindow
         }
         try{var s=GuardianStore.Settings();guardian=s.Enabled&&!s.Paused&&GuardianStore.State().IsRecent;}catch{}
         var steps=new (string Label,string State,int Module,bool Done)[]{
-            ("Espacio de Windows",system is null?"No disponible":system.TotalBytes>0&&system.FreeBytes>=10L*1073741824&&100d*system.FreeBytes/system.TotalBytes>=25?"Óptimo (25 % libre o más)":"Revisar espacio",4,system is not null&&system.TotalBytes>0&&system.FreeBytes>=10L*1073741824&&100d*system.FreeBytes/system.TotalBytes>=25),
+            ("Espacio de Windows",system is null?"No disponible":system.TotalBytes>0&&system.FreeBytes>=10L*1073741824&&100d*system.FreeBytes/system.TotalBytes>=40?"Óptimo (40 % libre o más)":"Revisar espacio",4,system is not null&&system.TotalBytes>0&&system.FreeBytes>=10L*1073741824&&100d*system.FreeBytes/system.TotalBytes>=40),
             ("Unidad secundaria",target is not null?"Unidad preferida verificada":candidate?"Selecciona y guarda la unidad":"Prepara el segundo disco en Windows",3,target is not null),
             ("Estructura de carpetas",structure?"Carpetas verificadas":"Crear o revisar carpetas",3,structure),
             ("Hardware",hardwareReviewed?"Consulta reciente registrada":"Consultar componentes",2,hardwareReviewed),
             ("Carpetas personales",routes&&folderRoutesVerified?"Seis carpetas verificadas":routes?"Verificar escritura y lectura":"Redirigir carpetas pendientes",11,routes&&folderRoutesVerified),
             ("Caché de desarrollo",cache?"Variables configuradas; uso por herramientas por verificar":"Configurar si usas npm y pip",12,cache),
-            ("Programas",$"{detected}/{programCount} detectados en última consulta; revisar vigencia y ubicación",10,false),
+            ("Programas",programSnapshot is null?"Analizar ubicaciones":$"{programSnapshot.Apps.Length} entradas observadas; revisar ubicaciones",10,false),
             ("Guardian",guardian?"Actividad reciente":"Activación opcional tras revisar el equipo",5,guardian)
         };
         var completed=steps.Count(s=>s.Done);

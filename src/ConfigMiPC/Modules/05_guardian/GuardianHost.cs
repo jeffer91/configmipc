@@ -15,6 +15,7 @@ internal sealed class GuardianHost : IDisposable
     private Forms.NotifyIcon? tray;
     private Forms.Timer? timer;
     private GuardianState state=new();
+    private DateTimeOffset nextSpace=DateTimeOffset.MinValue;
     private DateTimeOffset nextDisk=DateTimeOffset.MinValue,nextApps=DateTimeOffset.MinValue,nextAudit=DateTimeOffset.MinValue,nextWatch=DateTimeOffset.MinValue;
     private int dirty=1,highCpuSamples;
     private TimeSpan? previousCpu;
@@ -121,6 +122,7 @@ internal sealed class GuardianHost : IDisposable
             var profile=ProfileService.Load();
             var quiet=busy || profile.Name is "Gaming" or "Multimedia";
             timer!.Interval=quiet?30000:15000;
+            if(!OperationCoordinator.UserWaiting()&&now>=nextSpace){nextSpace=now.AddMinutes(quiet?2:1);MeasureDisks(s,now);}
             if(quiet&&watchers.Count>0)
             {
                 ClearWatchers();nextWatch=DateTimeOffset.MinValue;
@@ -162,7 +164,6 @@ internal sealed class GuardianHost : IDisposable
                 if(!YieldToUserOrGame() && now>=nextDisk)
                 {
                     nextDisk=now.AddMinutes(5);
-                    MeasureDisks(s,now);
                     ReviewRoutes();
                     Maintenance(now);
                 }
@@ -194,8 +195,13 @@ internal sealed class GuardianHost : IDisposable
                     if(state.Apps is not null)
                     {
                         var old=state.Apps.ToDictionary(a=>a.Key,StringComparer.OrdinalIgnoreCase);
-                        foreach(var a in found.Where(a=>!old.TryGetValue(a.Key,out var b)||b.Version!=a.Version||b.Location!=a.Location).Take(30))
-                            Add("Programas",$"Instalación o cambio registrado: {a.Name} {a.Version}. Ubicación declarada: {(string.IsNullOrWhiteSpace(a.Location)?"No disponible":a.Location)}. "+InstallationLocation(a.Location),a.Location);
+                        string? target=null;try{target=PreferredPaths.Target().Root;}catch{}
+                        foreach(var a in found.Where(a=>!old.TryGetValue(a.Key,out var b)||b.Version!=a.Version||b.Location!=a.Location||b.ExecutableHint!=a.ExecutableHint).Take(30))
+                        {
+                            var row=ProgramLocations.Describe(a,Path.GetPathRoot(Environment.SystemDirectory)!,target);
+                            if((cycleFeedback??=OptimizationFeedback.Read()).Any(x=>x.Category=="Ubicación de programa"&&x.Subject==ProgramLocations.PreferenceKey(row)&&x.Verdict=="Útil"))continue;
+                            Add("Programas",$"Instalación o cambio registrado: {a.Name} {a.Version}. {row.Status}: {row.Location}. {row.Advice}",row.Location);
+                        }
                     }
                     if(state.Apps is not null)
                     {
@@ -281,7 +287,7 @@ internal sealed class GuardianHost : IDisposable
     {
         if(string.IsNullOrWhiteSpace(location)||!Path.IsPathFullyQualified(location))return "Ubicación sin confirmar.";
         var root=Path.GetPathRoot(location);
-        return string.Equals(root,@"C:\",StringComparison.OrdinalIgnoreCase)?"Coincide con la unidad preferida C:; verificar.": "Fuera de C:; revisar si conviene conservar la ubicación. No trasladar directamente.";
+        return string.Equals(root,Path.GetPathRoot(Environment.SystemDirectory),StringComparison.OrdinalIgnoreCase)?"En unidad del sistema; revisar traslado mediante método oficial si es compatible.": "Fuera del sistema; verificar unidad preferida. No trasladar directamente.";
     }
     private void ReviewRoutes()
     {
@@ -336,9 +342,11 @@ internal sealed class GuardianHost : IDisposable
             Add("Almacenamiento",$"Unidad secundaria {v.Root} con menos de 20 GB libres. Revisar antes de instalar o trasladar.");
         if(system.Serial is not null)
         {
-            var old=state.Disks.FirstOrDefault(d=>d.Serial==system.Serial&&d.Root==system.Root&&d.TotalBytes==system.TotalBytes&&d.Date<=now.AddHours(-1));
-            if(old is not null&&old.FreeBytes-system.FreeBytes>=5L*1073741824)
-                Add("Crecimiento","El disco del sistema perdió al menos 5 GB respecto a una captura de hace una hora o más.");
+            var current=new GuardianDisk(now,system.Root,system.Serial,system.FreeBytes,system.TotalBytes);
+            var growth=SystemStorageReview.Growth(state.Disks,current);
+            if(growth>=2L*1073741824&&!state.Alerts.Any(x=>x.Kind=="Crecimiento de C"&&x.Date>now.AddHours(-1)))
+                Add("Crecimiento de C",$"La unidad del sistema perdió {growth/1073741824d:N1} GiB en hasta 15 minutos. Revisar ocupación; origen no confirmado.",system.Root);
+
         }
         state.Disks=volumes.Where(v=>v.Serial is not null).Select(v=>new GuardianDisk(now,v.Root,v.Serial!,v.FreeBytes,v.TotalBytes))
             .Concat(state.Disks).Where(d=>d.Date>=now.AddDays(-7)).OrderByDescending(d=>d.Date).Take(2016).ToArray();
@@ -366,9 +374,7 @@ internal sealed class GuardianHost : IDisposable
     }
     internal static string AdaptiveSpaceLevel(long free,long total)
     {
-        if(total<=0)return "No disponible";
-        var ratio=(double)free/total;
-        return free<10L*1073741824 || ratio<0.10?"CRÍTICO":ratio<0.15?"ALERTA":ratio<0.20?"PRECAUCIÓN":ratio<0.25?"NORMAL":"ÓPTIMO";
+        return SystemStorageReview.Level(free,total);
     }
     internal static string SpaceLevel(double gb,int alertGB)
     {
