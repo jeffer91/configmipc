@@ -74,6 +74,12 @@ Assert(StorageAnomalies.Compare(anomalyAfter with{Complete=false},anomalyBefore)
 Assert(StorageAnomalies.Compare(anomalyAfter,anomalyBefore with{Volume="vol-b"}).Length==0,"No comparar identidad distinta");
 Assert(StorageAnomalies.Compare(anomalyAfter,anomalyBefore with{Date=anomalyDate.AddDays(-8)}).Length==0,"No comparar referencia demasiado antigua");
 Assert(StorageAnomalies.Compare(anomalyAfter with{Entries=anomalyBefore.Entries},anomalyBefore).Length==0,"Sin cambios no hay hallazgos");
+Assert(DestinationVerification.Ids.Length==11&&DestinationVerification.Ids.Distinct().Count()==11,"Seis carpetas y cinco variables");
+Assert(DestinationVerification.Evaluate("cache:pip","pip",@"D:\Cache\PIP",@"C:\cache","a","a",true).Alert,"Destino autorizado cambió");
+Assert(!DestinationVerification.Evaluate("cache:pip","pip",@"D:\Cache\PIP",@"C:\cache",null,"a",true).Alert,"No presumir referencia");
+Assert(!DestinationVerification.Evaluate("cache:pip","pip",@"D:\Cache\PIP",@"C:\cache","a","b",true).Alert,"Volumen diferente exige revisión");
+Assert(DestinationVerification.Evaluate("cache:pip","pip",@"D:\Cache\PIP",@"D:\Cache\PIP","a","a",true).Status=="Configuración coincide","Configuración válida sin inferir uso");
+Assert(DestinationVerification.Evaluate("cache:pip","pip",@"D:\Cache\PIP",@"D:\Cache\PIP","a","a",false).Alert,"Carpeta no validada");
 var destinationFixture=new VolumeInfo(@"D:\","Datos","NTFS","123",100L*1073741824,90L*1073741824,false);
 Assert(ApplicationDestinations.Destination(ApplicationDestinations.Find("ea"),destinationFixture)==@"D:\Juegos\EA Games","Destino EA relativo al volumen preferido");
 Assert(ApplicationDestinations.Catalog.All(g=>!System.IO.Path.IsPathRooted(g.Relative)&&!g.Relative.Contains("..")&&g.Source.StartsWith("https://")),"Rutas relativas y ayuda oficial HTTPS");

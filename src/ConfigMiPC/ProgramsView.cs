@@ -61,6 +61,16 @@ public sealed partial class MainWindow
         });
         AddText("El registro puede omitir aplicaciones portables, Store, componentes y rutas. Una ruta declarada no prueba que todos los archivos estén allí. No se mueven programas ni se cambian rutas globales de Windows.");
         Show(ProgramLocations.Last());
+        var verificationPanel=new Expander{Header="Verificación de destinos autorizados",IsExpanded=false,Margin=new Thickness(0,8,0,0)};
+        var verificationContent=new StackPanel();verificationPanel.Content=verificationContent;content.Children.Add(verificationPanel);
+        bool verificationBuilt=false;
+        verificationPanel.Expanded+=(_,_)=>{
+            if(verificationBuilt)return;verificationBuilt=true;int start=content.Children.Count;
+            try{DestinationVerificationWorkspace();}
+            catch(Exception ex){AddText("No se pudo comprobar: "+ex.Message);}
+            finally{while(content.Children.Count>start){var child=content.Children[start];content.Children.RemoveAt(start);verificationContent.Children.Add(child);}}
+        };
+        if(openDestinationChecks){openDestinationChecks=false;verificationPanel.IsExpanded=true;}
         var guidePanel=new Expander{Header="Destinos de aplicaciones y juegos",IsExpanded=false,Margin=new Thickness(0,8,0,0)};
         var panel=new StackPanel();guidePanel.Content=panel;content.Children.Add(guidePanel);
         bool built=false;

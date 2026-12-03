@@ -39,7 +39,7 @@ internal static class CacheService
         if(!string.Equals(dest,expected,StringComparison.OrdinalIgnoreCase))throw new IOException("Destino cambiado.");
         PreferredPaths.EnsureSafeDirectory(dest,target);
         var variable=Variable(tool);var old=Current(tool);
-        if(string.Equals(old,dest,StringComparison.OrdinalIgnoreCase))return;
+        if(string.Equals(old,dest,StringComparison.OrdinalIgnoreCase)){DestinationVerification.Remember("cache:"+tool,dest);return;}
         if(GamingSession.KnownGameOrRecordingRunning())throw new IOException("Cambio aplazado durante juego o grabación.");
         var local=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ConfigMiPC","cache-history");Directory.CreateDirectory(local);
         var record=Path.Combine(local,Guid.NewGuid().ToString("N")+".json");
@@ -47,5 +47,6 @@ internal static class CacheService
         Environment.SetEnvironmentVariable(variable,dest,EnvironmentVariableTarget.User);
         if(Current(tool)!=dest)throw new IOException("No se verificó la variable de usuario.");
         File.WriteAllText(record,JsonSerializer.Serialize(new{Variable=variable,Old=old,New=dest,Date=DateTimeOffset.Now,State="Variable verificada; uso por herramienta pendiente"}));
+        DestinationVerification.Remember("cache:"+tool,dest);
     }
 }

@@ -1,3 +1,4 @@
+using ConfigMiPC.Core;
 using System.Windows;
 using System.Windows.Controls;
 using ConfigMiPC.Modules;
@@ -383,6 +384,7 @@ public sealed partial class MainWindow
                 if(a.Kind is "Almacenamiento" or "Crecimiento de C")actions.Add("Revisar ocupación");
                 if(a.Kind is "Cambios de almacenamiento" or "Acumulación posible"){actions.Add("Revisar cambios de carpetas");actions.Add("Abrir Seguridad de Windows");}
                 if(a.Kind=="Programas")actions.Add("Revisar ubicaciones");
+                if(a.Kind=="Destino cambiado")actions.Add("Verificar destinos autorizados");
                 if(RecommendationPolicy.Optional(a))actions.Add(RecommendationPolicy.Dismissed(a,feedback)?"Volver a evaluar":"Descartar recomendación");
             }
             reviewAction.ItemsSource=actions;reviewAction.SelectedIndex=actions.Count>0?0:-1;
@@ -394,6 +396,7 @@ public sealed partial class MainWindow
             if(action=="Revisar cambios de carpetas"){openStorageAnomalies=true;NavigateRoute(new("Almacenamiento",4));return;}
             if(action=="Abrir Seguridad de Windows"){WindowsQuery.Open("windowsdefender:");return;}
             if(action=="Revisar ubicaciones"){NavigateRoute(new("Ubicación de programas",10));return;}
+            if(action=="Verificar destinos autorizados"){openDestinationChecks=true;NavigateRoute(new("Ubicación de programas",10));return;}
             if(action=="Revisar traslado"&&a.Kind=="Archivo"&&a.Path is not null){migrationInput=a.Path;NavigateRoute(new("Traslados",7));return;}
             if(System.Windows.MessageBox.Show(this,$"¿{action}?\\n{a.Message}\\n{a.Path??""}\\nNo autoriza mover ni eliminar archivos.","Confirmar preferencia",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             await RunDiagnostic("Guardando preferencia...",token=>{

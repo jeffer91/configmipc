@@ -327,6 +327,9 @@ internal sealed class GuardianHost : IDisposable
                     Add("Caché","Cambió la variable de usuario "+CacheService.Variable(tool)+". Revisar destino.",value);
         state.CacheVariables=cacheVariables;
         state.DownloadPath=download;state.NpmCache=npm;state.PipCache=pip;state.PathsInitialized=true;
+        if(!YieldToUserOrGame())
+            foreach(var check in DestinationVerification.Read().Where(x=>x.Alert))
+                Add("Destino cambiado",check.Name+": "+check.Status+". "+check.Detail,check.Actual,check.Expected);
     }
     private void Maintenance(DateTimeOffset now)
     {

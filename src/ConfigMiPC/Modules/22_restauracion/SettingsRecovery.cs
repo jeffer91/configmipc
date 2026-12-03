@@ -36,6 +36,8 @@ internal static class SettingsRecovery
             File.Move(temp,selected.File,true);
         }
         finally{if(File.Exists(temp))File.Delete(temp);}
+        if(selected.Kind=="cache-history")DestinationVerification.StopTracking("cache:"+CacheService.Tools.Single(t=>CacheService.Variable(t)==selected.Variable));
+        else if(selected.Kind=="download-history")DestinationVerification.StopTracking("folder:"+(selected.Variable??"Downloads"));
         LocalHistory.Add("Restauración",selected.Subject,"Ajuste anterior comprobado");
     }
 }
