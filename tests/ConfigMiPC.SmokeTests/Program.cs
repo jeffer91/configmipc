@@ -59,6 +59,11 @@ Assert(FolderGrowthReview.Difference(growthAfter,growthItem with{Partial=true},g
 Assert(FolderGrowthReview.Difference(growthAfter with{Partial=true},growthItem,growthBefore) is null,"No comparar lista parcial");
 Assert(FolderGrowthReview.Association(growthItem.Path,[locationFixture]).Contains("Ejemplo"),"Indicio por ubicación registrada");
 Assert(FolderGrowthReview.Association(@"C:\Apps\EjemploOtro",[locationFixture])=="Sin asociación registral","No atribuir por prefijo de nombre");
+Assert(ApplicationDestinations.Catalog.Select(x=>x.Id).Distinct().Count()==ApplicationDestinations.Catalog.Length,"Guías sin identidades duplicadas");
+Assert(ApplicationDestinations.Catalog.Where(x=>x.Tool.Length>0).Select(x=>x.Tool).Order().SequenceEqual(new[]{"npm","pip"}),"Solo cachés compatibles admiten modificación");
+var destinationFixture=new VolumeInfo(@"D:\","Datos","NTFS","123",100L*1073741824,90L*1073741824,false);
+Assert(ApplicationDestinations.Destination(ApplicationDestinations.Find("ea"),destinationFixture)==@"D:\Juegos\EA Games","Destino EA relativo al volumen preferido");
+Assert(ApplicationDestinations.Catalog.All(g=>!System.IO.Path.IsPathRooted(g.Relative)&&!g.Relative.Contains("..")&&g.Source.StartsWith("https://")),"Rutas relativas y ayuda oficial HTTPS");
 Assert(ProgramService.ProposedFolder("Git.Git") is null,"Instalador usa destino nativo, no D");
 Assert(GuardianEvents.ProposedFolder(null) is null,"Sin destino no se propone traslado");
 var queue=new GuardianEvents();for(int i=0;i<2100;i++)queue.Signal("test-"+i);

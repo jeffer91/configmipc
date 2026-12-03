@@ -61,6 +61,50 @@ public sealed partial class MainWindow
         });
         AddText("El registro puede omitir aplicaciones portables, Store, componentes y rutas. Una ruta declarada no prueba que todos los archivos estén allí. No se mueven programas ni se cambian rutas globales de Windows.");
         Show(ProgramLocations.Last());
+        var guidePanel=new Expander{Header="Destinos de aplicaciones y juegos",IsExpanded=false,Margin=new Thickness(0,8,0,0)};
+        var panel=new StackPanel();guidePanel.Content=panel;content.Children.Add(guidePanel);
+        bool built=false;
+        guidePanel.Expanded+=(_,_)=>{
+            if(built)return;built=true;
+            int start=content.Children.Count;
+            try{ApplicationDestinationWorkspace();}
+            catch(Exception ex){AddText("No se pudieron consultar destinos: "+ex.Message);}
+            finally{while(content.Children.Count>start){var child=content.Children[start];content.Children.RemoveAt(start);panel.Children.Add(child);}}
+        };
+    }
+    private void ApplicationDestinationWorkspace()
+    {
+        AddText("Prepara destinos compatibles. No instala ni traslada programas. Para cualquier aplicación sin guía, utiliza su configuración o instalador oficial y comprueba el destino real.");
+        var grid=MakeGrid(ApplicationDestinations.Read(),[("Aplicación","Name"),("Método","Mode"),("Destino propuesto","Path"),("Estado","State"),("Verificación","Observation")]);grid.MaxHeight=260;content.Children.Add(grid);
+        var detail=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,MinHeight=65};content.Children.Add(detail);
+        void Refresh(){var id=(grid.SelectedItem as DestinationRow)?.Guide.Id;var rows=ApplicationDestinations.Read();grid.ItemsSource=rows;grid.SelectedItem=rows.FirstOrDefault(r=>r.Guide.Id==id);}
+        grid.SelectionChanged+=(_,_)=>{
+            detail.Text=grid.SelectedItem is DestinationRow r?$"{r.Guide.Method}: {r.Path}"+Environment.NewLine+r.Guide.Instructions+Environment.NewLine+"Comprobar: "+r.Guide.Verify:"Selecciona una guía.";
+        };
+        AddMutationButton("Preparar destino seleccionado",()=>{
+            if(grid.SelectedItem is not DestinationRow r){status.Text="Selecciona una guía.";return;}
+            if(MessageBox.Show(this,$"¿Preparar {r.Path}? No cambia la aplicación ni mueve datos.","Autorizar preparación",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            ApplicationDestinations.Prepare(r.Guide.Id,r.Path,false);Refresh();status.Text="Carpeta preparada; aplica el ajuste en la aplicación.";
+        });
+        AddMutationButton("Configurar caché compatible seleccionada",()=>{
+            if(grid.SelectedItem is not DestinationRow r||r.Guide.Tool.Length==0){status.Text="Selecciona npm o pip. Los demás destinos se configuran en cada aplicación.";return;}
+            if(GamingSession.KnownGameOrRecordingRunning()){status.Text="Aplazado durante juego o grabación.";return;}
+            if(MessageBox.Show(this,$"¿Configurar la variable de usuario para {r.Name} en {r.Path}? Cierra antes las herramientas de desarrollo. No se mueven datos anteriores.","Autorizar caché",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            ApplicationDestinations.Prepare(r.Guide.Id,r.Path,true);Refresh();status.Text="Variable verificada; abre una nueva terminal y comprueba el uso real.";
+        });
+        AddButton("Abrir instrucciones oficiales seleccionadas",()=>{
+            if(grid.SelectedItem is DestinationRow r)WindowsQuery.Open(r.Guide.Source);
+        });
+        AddMutationButton("Registrar destino comprobado por el usuario",()=>{
+            if(grid.SelectedItem is not DestinationRow r){status.Text="Selecciona una guía.";return;}
+            var dialog=new Microsoft.Win32.OpenFolderDialog{Title="Selecciona el destino real comprobado dentro de la unidad preferida"};
+            if(dialog.ShowDialog(this)!=true)return;
+            if(MessageBox.Show(this,"¿Has comprobado personalmente que la aplicación utiliza esta carpeta y funciona? Se registrará tu declaración, no una verificación automática.","Confirmar comprobación",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            ApplicationDestinations.RecordObservation(r.Guide.Id,dialog.FolderName);Refresh();status.Text="Comprobación declarada guardada.";
+        });
+        AddButton("Configurar contenido nuevo de Windows",()=>WindowsQuery.Open("ms-settings:savelocations"));
+        AddButton("Configurar descargas y carpetas personales",()=>NavigateRoute(new("Descargas",11)));
+        AddText("Para Brave, Telegram, WhatsApp, PokeMMO y otros programas sin adaptador validado, revisa sus opciones de almacenamiento. No se cambian perfiles, claves internas, AppData ni ProgramData de forma global.");
     }
     private void DownloadsView()
     {
