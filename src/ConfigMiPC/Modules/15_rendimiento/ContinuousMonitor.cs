@@ -2,7 +2,7 @@ using System.Diagnostics;
 using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
 
-internal sealed record MonitorPoint(DateTimeOffset Date,Dictionary<string,double?> Values);
+internal sealed record MonitorPoint(DateTimeOffset Date,Dictionary<string,double?> Values,string[]? Processes=null);
 internal sealed record MonitorStats(string Name,long Valid,long Missing,double? Last,double? Min,double? Max,double? Mean,double? Median,double? P95,long HighSamples,double HighSeconds,double LongestHighSeconds);
 internal sealed record MonitorSession(Guid Id,DateTimeOffset Started,DateTimeOffset Updated,string State,int Interval,int? DurationSeconds,long Samples,MonitorStats[] Metrics,MonitorPoint[] Recent,string[] Processes,string? Error=null);
 internal sealed class MetricAccumulator(string name)
@@ -11,7 +11,7 @@ internal sealed class MetricAccumulator(string name)
     private double total,above,longest,streak;
     private double? last,min,max;
     private readonly long[] bins=new long[101];
-    private bool IsPercent=>name is "CPU" or "RAM" or "C:" or "D:" or "ConfigMiPC CPU" or "GPU NVIDIA";
+    private bool IsPercent=>name is "CPU" or "RAM" or "C:" or "D:" or "ConfigMiPC CPU" or "GPU NVIDIA" or "Batería %";
     internal void Add(double? value,double seconds)
     {
         if(value is not double v||!double.IsFinite(v)||v<0||IsPercent&&v>100){missing++;last=null;streak=0;return;}
@@ -29,6 +29,7 @@ internal sealed class MetricAccumulator(string name)
         for(int i=0;i<bins.Length;i++){sum+=bins[i];if(sum>=rank)return i;}
         return null;
     }
+    internal void BreakStreak()=>streak=0;
     internal MonitorStats Read()=>new(name,valid,missing,last,min,max,valid>0?total/valid:null,Quantile(.5),Quantile(.95),high,above,longest);
 }
 internal sealed class ContinuousMonitor
@@ -40,7 +41,7 @@ internal sealed class ContinuousMonitor
     private MonitorSession? snapshot;
     private bool paused;
     private bool loaded;
-    private static readonly string[] Names=["CPU","RAM","C:","D:","C: latency","D: latency","C: read","C: write","D: read","D: write","CPU MHz","CPU performance","ConfigMiPC CPU","ConfigMiPC RAM MB","Batería %"];
+    private static readonly string[] Names=["CPU","RAM","C:","D:","C: latency","D: latency","C: read","C: write","D: read","D: write","CPU MHz","CPU performance","ConfigMiPC CPU","ConfigMiPC RAM MB","Batería %","GPU NVIDIA","GPU NVIDIA °C","GPU NVIDIA MHz","GPU NVIDIA VRAM MiB"];
     internal bool IsRunning {get{lock(gate)return task is {IsCompleted:false};}}
     internal bool IsPaused {get{lock(gate)return paused;}}
     internal MonitorSession? Current()
@@ -90,15 +91,20 @@ internal sealed class ContinuousMonitor
             using var probe=new DiskActivityProbe();using var self=Process.GetCurrentProcess();
             var beforeCpu=PerformanceReview.ProcessTimes();var beforeIo=PerformanceReview.IoTimes();var processWatch=Stopwatch.StartNew();
             var oldSelf=self.TotalProcessorTime;
+            using var sensorCancellation=CancellationTokenSource.CreateLinkedTokenSource(token);
+            Task<ComputerHealth.NvidiaSample[]>? gpuTask=null;var nextGpu=DateTimeOffset.UtcNow;
+            bool wasPaused=false;
             while(!token.IsCancellationRequested&&(duration is null||elapsed<duration.Value))
             {
-                if(IsPaused){Publish("Pausado");await Task.Delay(500,token);continue;}
+                if(IsPaused){wasPaused=true;Publish("Pausado");await Task.Delay(500,token);continue;}
+                if(wasPaused){probe.Read();self.Refresh();oldSelf=self.TotalProcessorTime;beforeCpu=PerformanceReview.ProcessTimes();beforeIo=PerformanceReview.IoTimes();processWatch.Restart();foreach(var accumulator in accum.Values)accumulator.BreakStreak();wasPaused=false;}
+                if(gpuTask is null&&DateTimeOffset.UtcNow>=nextGpu){gpuTask=ComputerHealth.NvidiaReading(sensorCancellation.Token);nextGpu=DateTimeOffset.UtcNow.AddSeconds(15);}
                 var sw=Stopwatch.StartNew();
                 int wait=duration is int target?Math.Max(100,Math.Min(interval*1000,(int)Math.Ceiling((target-elapsed)*1000))):interval*1000;
                 var cpu=await PerformanceService.Cpu(token,wait);
                 var counters=probe.Read();
                 self.Refresh();var nowSelf=self.TotalProcessorTime;
-                if(IsPaused){oldSelf=nowSelf;beforeCpu=PerformanceReview.ProcessTimes();beforeIo=PerformanceReview.IoTimes();processWatch.Restart();continue;}
+                if(IsPaused){wasPaused=true;oldSelf=nowSelf;continue;}
                 var span=sw.Elapsed.TotalSeconds;
                 // An interrupted or suspended interval must not create false sustained load.
                 bool gap=span>wait/1000d*2+1;
@@ -111,9 +117,15 @@ internal sealed class ContinuousMonitor
                 var battery=System.Windows.Forms.SystemInformation.PowerStatus.BatteryLifePercent;
                 values["Batería %"]=battery>=0&&battery<=1?100d*battery:null;
                 if(gap)foreach(var key in Names)values[key]=null;
-                foreach(var key in Names)accum[key].Add(values[key],measured);
-                recent.Enqueue(new(DateTimeOffset.Now,values));while(recent.Count>1800)recent.Dequeue();
+                bool gpuPoll=gpuTask is {IsCompleted:true};
+                if(gpuPoll)
+                {
+                    var gpu=await gpuTask!;gpuTask=null;
+                    if(gpu.Length==1&&!gap){values["GPU NVIDIA"]=gpu[0].Usage;values["GPU NVIDIA °C"]=gpu[0].Temp;values["GPU NVIDIA MHz"]=gpu[0].Clock;values["GPU NVIDIA VRAM MiB"]=gpu[0].MemoryUsed;}
+                }
+                foreach(var key in Names)if(!key.StartsWith("GPU NVIDIA",StringComparison.Ordinal)||gpuPoll)accum[key].Add(values[key],key.StartsWith("GPU NVIDIA",StringComparison.Ordinal)?0:measured);
                 samples++;
+                string[]? intervalProcesses=null;
                 if(processWatch.Elapsed.TotalSeconds>=30)
                 {
                     double dt=processWatch.Elapsed.TotalSeconds;
@@ -124,11 +136,15 @@ internal sealed class ContinuousMonitor
                     var topIo=nextIo.Where(x=>beforeIo.TryGetValue(x.Key,out var p)&&x.Value.Bytes>=p.Bytes)
                         .Select(x=>(x.Value.Name,V:(x.Value.Bytes-beforeIo[x.Key].Bytes)/dt/1048576d))
                         .GroupBy(x=>x.Name).Select(g=>(g.Key,V:g.Sum(x=>x.V))).OrderByDescending(x=>x.V).Take(5).Select(x=>$"{x.Key}: {x.V:N2} MB/s E/S total");
-                    processes=topCpu.Concat(topIo).ToArray();beforeCpu=nextCpu;beforeIo=nextIo;processWatch.Restart();
+                    var ram=new List<(string Name,long Bytes)>();foreach(var process in Process.GetProcesses())using(process){try{ram.Add((process.ProcessName,process.WorkingSet64));}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}}
+                    var topRam=ram.GroupBy(x=>x.Name).Select(g=>(g.Key,V:g.Sum(x=>x.Bytes))).OrderByDescending(x=>x.V).Take(5).Select(x=>$"{x.Key}: {x.V/1048576d:N0} MB residentes");
+                    processes=topCpu.Concat(topIo).Concat(topRam).ToArray();intervalProcesses=processes;beforeCpu=nextCpu;beforeIo=nextIo;processWatch.Restart();
                 }
+                recent.Enqueue(new(DateTimeOffset.Now,values,intervalProcesses));while(recent.Count>1800)recent.Dequeue();
                 var current=Publish("Activo");
                 if(DateTimeOffset.UtcNow-lastSave>=TimeSpan.FromSeconds(30)){Persist(current);lastSave=DateTimeOffset.UtcNow;}
             }
+            sensorCancellation.Cancel();if(gpuTask is not null)try{await gpuTask;}catch(OperationCanceledException){}
         }
         catch(OperationCanceledException) when(token.IsCancellationRequested){}
         catch(Exception ex){state="Interrumpido";error="Monitor: "+ex.GetType().Name;}

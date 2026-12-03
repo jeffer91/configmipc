@@ -6,12 +6,12 @@ internal sealed record HealthTile(string Name,string Value,string State,string D
 internal sealed record HealthSnapshot(DateTimeOffset Date,HealthTile[] Tiles,string[] CpuProcesses,string[] MemoryProcesses,string[] Findings,string[] Details,LimitSnapshot? Limits=null,MetricSeries[]? Series=null,string[]? IoProcesses=null);
 internal static class ComputerHealth
 {
-    internal const string Normal="Normal",Review="Revisar",High="Carga alta",Critical="Alerta",Unknown="Sin datos";
+    internal const string Normal="Normal",Review="Revisar",High="Carga alta",Critical="Alerta",Unknown="Sin datos",Observed="Uso observado";
     internal static HealthSnapshot? Last()=>LocalDatabase.Default.Read<HealthSnapshot>("computer-health");
     internal static HealthTile LoadTile(string name,double? value,string detail)
     {
         if(value is not double p||!double.IsFinite(p)||p<0||p>100)return new(name,"Sin medición",Unknown,detail);
-        return new(name,$"{p:N1} %",p>=85?High:p>=70?Review:Normal,detail,p);
+        return new(name,$"{p:N1} %",p>=85?High:p>=70?Observed:Normal,detail,p);
     }
     internal static string SpaceState(long free,long total)=>total<=0?Unknown:SystemStorageReview.Level(free,total) switch
     {"CRÍTICO"=>Critical,"ALERTA"=>Critical,"PRECAUCIÓN"=>Review,_=>Normal};
@@ -33,7 +33,7 @@ internal static class ComputerHealth
             var lat=perf.Series?.FirstOrDefault(x=>x.Name==drive+" latency")?.Average;
             var rate=perf.Series?.FirstOrDefault(x=>x.Name==drive+" bytes")?.Average;
             var tile=LoadTile("Actividad "+drive,s.Values.All(v=>v.HasValue)?s.Average:null,$"Pico: {s.Peak?.ToString("N1")??"sin datos"} % · latencia media: {lat?.ToString("N1")??"sin datos"} ms · transferencia media: {(rate/1048576d)?.ToString("N2")??"sin datos"} MB/s.");
-            if(s.Peak>=95&&tile.State==Normal)tile=tile with{State=Review};
+            if(s.Values.Length>=30&&s.Values.TakeLast(30).All(v=>v>=85)&&lat>=20)tile=tile with{State=Review};
             tiles.Add(tile);
         }
         var freq=perf.Series?.FirstOrDefault(x=>x.Name=="CPU MHz");
@@ -66,7 +66,7 @@ internal static class ComputerHealth
         {
             foreach(var n in nvidia)
             {
-                tiles.Add(LoadTile(n.Name,n.Usage,"Uso informado por NVIDIA, instantánea. "+(n.Clock is double mhz?$"Frecuencia actual: {mhz:N0} MHz.":"Frecuencia no disponible.")));
+                tiles.Add(LoadTile(n.Name,n.Usage,"Uso informado por NVIDIA, instantánea. "+(n.Clock is double mhz?$"Frecuencia actual: {mhz:N0} MHz.":"Frecuencia no disponible.")+(n.MemoryUsed is double used?$" · VRAM {used:N0}/{n.MemoryTotal:N0} MiB.":"")));
                 tiles.Add(new("Temperatura · "+n.Name,n.Temp is double temp?$"{temp:N0} °C":"No disponible",Unknown,"Lectura del controlador; sin umbral específico del modelo no se certifica temperatura segura."));
             }
         }
@@ -129,18 +129,18 @@ internal static class ComputerHealth
     private static int? CountRows(DiagnosticProvider? p)=>p is {Ok:true}?p.Rows.Length:null;
     private static string Str(JsonElement x,string key)=>x.ValueKind==JsonValueKind.Object&&x.TryGetProperty(key,out var v)&&v.ValueKind!=JsonValueKind.Null?v.ToString():"No disponible";
     private static double? Number(JsonElement x,string key)=>x.ValueKind==JsonValueKind.Object&&x.TryGetProperty(key,out var v)&&v.ValueKind==JsonValueKind.Number&&v.TryGetDouble(out var d)&&double.IsFinite(d)?d:null;
-    private sealed record NvidiaSample(string Name,double? Usage,double? Temp,double? Clock);
-    private static async Task<NvidiaSample[]> NvidiaReading(CancellationToken token)
+    internal sealed record NvidiaSample(string Name,double? Usage,double? Temp,double? Clock,double? MemoryUsed,double? MemoryTotal);
+    internal static async Task<NvidiaSample[]> NvidiaReading(CancellationToken token)
     {
         // Use only fixed driver installation paths, never search arbitrary PATH.
         var exe=new[]{Path.Combine(Environment.SystemDirectory,"nvidia-smi.exe"),Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"NVIDIA Corporation","NVSMI","nvidia-smi.exe")}.FirstOrDefault(File.Exists);
         if(exe is null)return [];
         try
         {
-            var raw=await WindowsQuery.Run(exe,["--query-gpu=name,utilization.gpu,temperature.gpu,clocks.current.graphics","--format=csv,noheader,nounits"],token,7);
+            var raw=await WindowsQuery.Run(exe,["--query-gpu=name,utilization.gpu,temperature.gpu,clocks.current.graphics,memory.used,memory.total","--format=csv,noheader,nounits"],token,7);
             double? ParseValue(string s)=>double.TryParse(s.Trim(),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out var v)&&double.IsFinite(v)&&v>=0?v:null;
-            return raw.Split('\n').Select(x=>x.Split(',')).Where(a=>a.Length==4&&a[0].Contains("NVIDIA",StringComparison.OrdinalIgnoreCase))
-                .Take(8).Select(a=>new NvidiaSample(a[0].Trim(),ParseValue(a[1]),ParseValue(a[2]),ParseValue(a[3]))).ToArray();
+            return raw.Split('\n').Select(x=>x.Split(',')).Where(a=>a.Length==6&&a[0].Contains("NVIDIA",StringComparison.OrdinalIgnoreCase))
+                .Take(8).Select(a=>new NvidiaSample(a[0].Trim(),ParseValue(a[1]),ParseValue(a[2]),ParseValue(a[3]),ParseValue(a[4]),ParseValue(a[5]))).ToArray();
         }
         catch(OperationCanceledException){throw;}catch{return [];}
     }

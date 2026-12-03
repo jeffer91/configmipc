@@ -126,7 +126,7 @@ public sealed partial class MainWindow : Window
         if(OperationActive){ShowOperationPreview(route);return;}
         if(PreviewVisible)CloseOperationPreview();
         choosingRoute=true;
-        try{guardianSection=route.Module is 1 or 5?route.Section:"";if(menu.SelectedIndex==route.Module-1)Render();else menu.SelectedIndex=route.Module-1;}
+        try{guardianSection=route.Module is 1 or 5 or 15?route.Section:"";if(menu.SelectedIndex==route.Module-1)Render();else menu.SelectedIndex=route.Module-1;}
         finally{choosingRoute=false;}
     }
     private void AddWorkspaceNavigation(int module,DockPanel heading)
@@ -185,7 +185,7 @@ public sealed partial class MainWindow : Window
                 case 12: CacheView(); break;
                 case 13: CleanupView(); break;
                 case 14: DuplicatesView(); break;
-                case 15: PerformanceView(); break;
+                case 15: if(guardianSection=="limits")OptimizationWorkspace();else PerformanceView(); break;
                 case 16: ProfilesView(); break;
                 case 17: StartupView(); break;
                 case 18: DriversView(); break;

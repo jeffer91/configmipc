@@ -12,6 +12,13 @@ public sealed partial class MainWindow
     }
     private void QueryButton(string label,TextBox output,Func<CancellationToken,Task<string>> query)=>AddAsyncButton(label,async()=>await RunDiagnostic(label+"...",async token=>output.Text=await query(token)));
     private void SettingsLink(string text,string uri)=>AddButton(text,()=>WindowsQuery.Open(uri));
+    private void OptimizationWorkspace()
+    {
+        var panel=new StackPanel();content.Children.Add(panel);
+        void Show(HealthSnapshot? result){panel.Children.Clear();LimitDashboard(panel,result?.Limits,Show);}
+        Show(ComputerHealth.Last());
+        AddButton("Ir al diagnóstico general",()=>NavigateRoute(new("Diagnóstico",15)));
+    }
     private void PerformanceView()
     {
         HealthDashboard();

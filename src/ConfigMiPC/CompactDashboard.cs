@@ -58,11 +58,13 @@ public sealed partial class MainWindow
         var view=new Viewbox{Height=48,Stretch=Stretch.Fill,Child=chart};shell.Children.Add(view);
         for(int i=0;i<=3;i++)chart.Children.Add(new System.Windows.Shapes.Line{X1=0,X2=480,Y1=i*15,Y2=i*15,Stroke=border,StrokeThickness=0.6});
         var line=new System.Windows.Shapes.Path{Stroke=fg,StrokeThickness=1.5};chart.Children.Add(line);
+        var graphSelect=new ComboBox{ItemsSource=new[]{"CPU","RAM","C:","D:"},SelectedIndex=2,Width=60,FontSize=11,Margin=new Thickness(4,0,4,0)};monitorBar.Children.Add(graphSelect);
         var chartLabel=new TextBlock{FontSize=10,Foreground=muted,TextTrimming=TextTrimming.CharacterEllipsis};shell.Children.Add(chartLabel);
         var actions=new WrapPanel{Margin=new Thickness(0,4,0,0)};shell.Children.Add(actions);
         ActionButton(actions,"Diagnóstico",()=>NavigateRoute(new("Diagnóstico",15)));
-        ActionButton(actions,"Optimizar / restaurar",()=>NavigateRoute(new("Diagnóstico",15)));
-        ActionButton(actions,"Procesos y comparaciones",()=>NavigateRoute(new("Mediciones comparables",5,"performance")));
+        ActionButton(actions,"Optimizar / restaurar",()=>NavigateRoute(new("Optimización reversible",15,"limits")));
+        ActionButton(actions,"Estadísticas",()=>ShowMonitorStatistics());
+        ActionButton(actions,"Comparaciones",()=>NavigateRoute(new("Mediciones comparables",5,"performance")));
         ActionButton(actions,"Detalles",()=>NavigateRoute(new("Detalles y configuración inicial",1,"details")));
         ActionButton(actions,"Monitor de recursos",()=>WindowsQuery.Open("resmon.exe"));
         var summary=new TextBlock{FontSize=11,Foreground=muted,TextTrimming=TextTrimming.CharacterEllipsis,Margin=new Thickness(0,1,0,0)};shell.Children.Add(summary);
@@ -95,31 +97,45 @@ public sealed partial class MainWindow
                 Set(name,metric.Last is double v?$"{v:N0}%":"—",assessment,verdict);
             }
             var gpu=health?.Tiles.FirstOrDefault(x=>x.Name.Contains("NVIDIA",StringComparison.OrdinalIgnoreCase)&&!x.Name.StartsWith("Temperatura"))??health?.Tiles.FirstOrDefault(x=>x.Name.StartsWith("GPU"));
-            StaticTile("GPU",gpu);
+            var gpuMetric=session?.Metrics.FirstOrDefault(x=>x.Name=="GPU NVIDIA");
+            if(gpuMetric is {Valid:>0})Set("GPU",gpuMetric.Last is double g?$"{g:N0}%":"—","NVIDIA · consulta cada 15 s",0);else StaticTile("GPU",gpu);
             if(health?.Limits is { } limits)
             {
                 int found=limits.Findings.Count(x=>x.State==HardwareLimits.Configured);
                 int pending=limits.Findings.Count(x=>x.State is HardwareLimits.Possible or HardwareLimits.Unknown);
                 Set("Restricciones",found>0?$"{found} detectadas":pending>0?"Por verificar":"Sin hallazgos",pending>0?$"{pending} por revisar":"Según diagnóstico",found>0?-1:pending>0?0:1);
             }else Set("Restricciones","—","Sin verificar",0);
-            monitorLabel.Text=session is null?"Sin sesión":$"{session.State} · {session.Samples:N0} muestras";
+            monitorLabel.Text=session is null?"Sin sesión":$"{session.State} · {session.Samples:N0} muestras · {(session.Updated-session.Started):hh\\:mm\\:ss}";
             var recent=session?.Recent.TakeLast(60).ToArray()??[];
+            string metricKey=graphSelect.SelectedItem as string??"C:";
             var geometry=new StreamGeometry();using(var ctx=geometry.Open())
             {
                 bool drawing=false;
                 for(int i=0;i<recent.Length;i++)
                 {
-                    if(!recent[i].Values.TryGetValue("C:",out var raw)||raw is not double v){drawing=false;continue;}
+                    if(!recent[i].Values.TryGetValue(metricKey,out var raw)||raw is not double v){drawing=false;continue;}
                     var p=new Point(i*480d/Math.Max(1,recent.Length-1),45-45*Math.Clamp(v,0,100)/100);
                     if(drawing)ctx.LineTo(p,true,false);else{ctx.BeginFigure(p,false,false);drawing=true;}
                 }
             }
             geometry.Freeze();line.Data=geometry;
-            var disk=session?.Metrics.FirstOrDefault(x=>x.Name=="C:");
-            chartLabel.Text=disk is null?"Disco C · últimas 60 muestras (activa el monitor)":$"Disco C · prom. {disk.Mean:N1}% · máx. {disk.Max:N0}% · P95 {disk.P95:N0}% · últimas 60 muestras";
+            var disk=session?.Metrics.FirstOrDefault(x=>x.Name==metricKey);
+            chartLabel.Text=disk is null?$"{metricKey} · últimas 60 muestras (activa el monitor)":$"{metricKey} · prom. {disk.Mean:N1}% · máx. {disk.Max:N0}% · P95 {disk.P95:N0}% · últimas 60 muestras";
             summary.Text=session?.Error??"Verde: normal observado · Rojo: problema por revisar · Neutro: sin evidencia suficiente.";
         }
         Refresh();dashboardTimer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};dashboardTimer.Tick+=(_,_)=>Refresh();dashboardTimer.Start();
+    }
+    private void ShowMonitorStatistics()
+    {
+        var snapshot=continuous.Current();
+        var dialog=new Window{Owner=this,Title="Estadísticas de monitorización",Width=760,Height=440,MinWidth=560,MinHeight=300,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Brush("#F3F6FA")};
+        var panel=new DockPanel{Margin=new Thickness(10)};
+        var note=new TextBlock{Text="Estadísticas acumuladas. P95/mediana aproximados en porcentajes. E/S total no identifica unidad; GPU NVIDIA depende del controlador.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,8)};DockPanel.SetDock(note,Dock.Top);panel.Children.Add(note);
+        var tabs=new TabControl();panel.Children.Add(tabs);
+        var table=MakeGrid(snapshot?.Metrics??[],[("Indicador","Name"),("Válidas","Valid"),("Faltantes","Missing"),("Mínimo","Min"),("Media","Mean"),("Máximo","Max"),("Mediana","Median"),("P95","P95"),("Picos","HighSamples"),("Tramo alto (s)","LongestHighSeconds")]);table.MaxHeight=double.PositiveInfinity;
+        tabs.Items.Add(new TabItem{Header="Estadísticas",Content=table});
+        var processText=new TextBox{IsReadOnly=true,AcceptsReturn=true,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,TextWrapping=TextWrapping.Wrap,Text=snapshot is null?"Sin datos":string.Join(Environment.NewLine,snapshot.Recent.Where(x=>x.Processes is {Length:>0}).Reverse().Select(x=>x.Date.ToString("g")+Environment.NewLine+string.Join(Environment.NewLine,x.Processes!)+Environment.NewLine))};tabs.Items.Add(new TabItem{Header="Procesos por intervalo",Content=processText});
+        dialog.Content=panel;dialog.ShowDialog();
     }
     private sealed record MonitorDuration(string Label,int? Seconds);
 }

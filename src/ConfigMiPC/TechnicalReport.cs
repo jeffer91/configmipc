@@ -56,7 +56,7 @@ internal static class TechnicalReport
             if(samples)
             {
                 Line("Últimas "+s.Recent.Length+" muestras; estadísticas anteriores abarcan toda la sesión.");
-                foreach(var point in s.Recent)Line(point.Date.ToString("O")+" | "+string.Join(" | ",point.Values.Select(x=>$"{x.Key}={x.Value?.ToString("N2")??"sin dato"}")));
+                foreach(var point in s.Recent){Line(point.Date.ToString("O")+" | "+string.Join(" | ",point.Values.Select(x=>$"{x.Key}={x.Value?.ToString("N2")??"sin dato"}")));if(point.Processes is {Length:>0})foreach(var p in point.Processes)Line("  Proceso (ventana previa): "+p);}
             }
         }
         if(session is null)Line("Sin sesión.");else Session(session,true);
@@ -66,7 +66,7 @@ internal static class TechnicalReport
         Safe("Cambios",()=>{foreach(var x in OptimizationOutcome.History().Take(30))Line($"{x.Date:O} · {x.Action} · {x.Metric} · {x.Change:N1} pp · {x.Verdict}");var p=PowerLimitReview.Pending();if(p is not null)Line($"Recuperación disponible: {PowerLimitReview.ChangeLabel(p)} {p.Previous} → {p.Applied}");});
         Section("ConfigMiPC y Guardian");
         Safe("Guardian",()=>{var g=GuardianStore.State();var set=GuardianStore.Settings();Line($"Habilitado: {set.Enabled}; pausado: {set.Paused}; reciente: {g.IsRecent}; CPU {g.GuardianCpuPercent:N2}%; RAM {g.GuardianWorkingSetBytes/1048576d:N1} MB");});
-        Line("Los resultados de GPU y temperaturas dependen del controlador y de las consultas puntuales. El monitor continuo no mide todos los sensores, FPS ni límites físicos PL1/PL2.");
+        Line("GPU NVIDIA se consulta como máximo cada 15 s cuando el controlador permite leer una sola GPU NVIDIA; las muestras entre consultas quedan vacías y no se acumula duración de carga GPU. GPU Intel y temperatura CPU dependen de consultas puntuales disponibles. No se miden todos los sensores, FPS ni límites físicos PL1/PL2.");
         // Eliminar rutas de perfil y nombres de usuario/equipo explícitos; no incluir inventarios de archivos o claves.
         string result=b.ToString();string profile=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if(!string.IsNullOrWhiteSpace(profile))result=result.Replace(profile,"[PERFIL]",StringComparison.OrdinalIgnoreCase);
