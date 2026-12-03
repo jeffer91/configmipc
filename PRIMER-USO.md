@@ -43,3 +43,6 @@ En Programas / Instalar y actualizar, marca **Usar unidad secundaria para tempor
 
 ## Si la ventana no aparece tras instalar
 Abre Abrir-ConfigMiPC.cmd desde la carpeta de instalación. Los nuevos accesos directos usan ese lanzador, que configura la extracción de las bibliotecas en .bundle-cache. Si aparece un código de error, anótalo. Si existe %LOCALAPPDATA%\\ConfigMiPC\\startup-error.log, revisa su contenido antes de compartirlo. No borres las preferencias, no desactives las protecciones de Windows y no fuerces el cierre de Guardian si hay restauraciones Gaming pendientes.
+
+## Diagnóstico general visual
+En Inicio / Resumen pulsa Ejecutar diagnóstico general. Realiza tres muestras de CPU, RAM y actividad C/D, enumera procesos de mayor consumo y consulta estado físico comunicado por Windows, motor GPU más activo, zonas ACPI, problemas de dispositivos y eventos de hardware/almacenamiento de los últimos siete días. Guarda localmente la última captura; los datos no disponibles se distinguen de un estado normal. La carga alta no prueba una avería. Las consultas avanzadas tienen límite de 40 segundos y se pueden cancelar; no se inicia durante juegos conocidos u OBS. No realiza pruebas de estrés, reparaciones ni cambios de sistema. Los sensores de temperatura pueden no estar disponibles.

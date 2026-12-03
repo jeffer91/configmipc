@@ -9,6 +9,9 @@ var native=await Task.Run(()=>NativeHardware.Read(CancellationToken.None)).WaitA
 Assert(native.Contains("PROCESADOR")&&native.Contains("MEMORIA")&&native.Contains("UNIDADES")&&native.Contains("WINDOWS"),"Diagnóstico nativo incluye componentes esenciales");
 Assert(native.Contains("RAM instalada:")&&native.Contains("RAM física utilizable:")&&native.Contains("Procesadores lógicos activos:"),"API nativa de memoria y procesador responde");
 Console.WriteLine("Diagnóstico nativo: "+nativeWatch.ElapsedMilliseconds+" ms");
+Assert(ComputerHealth.LoadTile("CPU",null,"").State==ComputerHealth.Unknown&&ComputerHealth.LoadTile("CPU",double.NaN,"").State==ComputerHealth.Unknown,"Diagnóstico sin datos no es saludable");
+Assert(ComputerHealth.LoadTile("CPU",95,"").State==ComputerHealth.High&&ComputerHealth.LoadTile("RAM",40,"").State==ComputerHealth.Normal,"Distinguir carga alta de avería");
+Assert(ComputerHealth.SpaceState(0,0)==ComputerHealth.Unknown&&ComputerHealth.SpaceState(2L*1073741824,100L*1073741824)==ComputerHealth.Critical,"Estado de capacidad distingue falta de datos y alerta");
 Assert(ModuleCatalog.All.Select(x=>x.Id).SequenceEqual(Enumerable.Range(1,24)),"24 módulos consecutivos");
 Assert(AuditService.Classify(".MP4").Category=="Videos","Clasificación de video");
 Assert(!AuditService.Classify(".exe").Assessment.StartsWith("Revisar posible traslado"),"Ejecutable fuera del migrador");

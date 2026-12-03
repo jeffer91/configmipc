@@ -1,0 +1,67 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using ConfigMiPC.Modules;
+namespace ConfigMiPC;
+public sealed partial class MainWindow
+{
+    private static string HealthColor(string state)=>state switch
+    {
+        ComputerHealth.Normal=>"#15803D",ComputerHealth.Review=>"#A16207",ComputerHealth.High=>"#C2410C",
+        ComputerHealth.Critical=>"#B91C1C",_=>"#64748B"
+    };
+    private void HealthDashboard()
+    {
+        var section=OverviewCard(content,"Diagnóstico general del equipo");
+        var header=new WrapPanel{Margin=new Thickness(0,4,0,8)};section.Children.Add(header);
+        var run=new Button{Content="Ejecutar diagnóstico general",Background=Brush("#1D4ED8"),Foreground=Brushes.White,FontWeight=FontWeights.SemiBold,Padding=new Thickness(16,8,16,8),Margin=new Thickness(0,0,12,0)};
+        header.Children.Add(run);
+        var timestamp=new TextBox{IsReadOnly=true,BorderThickness=new Thickness(0),Background=Brushes.Transparent,VerticalAlignment=VerticalAlignment.Center,TextWrapping=TextWrapping.Wrap};header.Children.Add(timestamp);
+        var output=new StackPanel();section.Children.Add(output);
+        void Show(HealthSnapshot? result)
+        {
+            output.Children.Clear();
+            timestamp.Text=result is null?"Sin diagnóstico general registrado":$"Última medición: {result.Date.LocalDateTime:g} · captura manual";
+            OverviewText(output,"Verde: normal en la medición · Ámbar: revisar · Naranja: carga alta · Rojo: alerta · Gris: sin datos o sin criterio de salud.",12);
+            if(result is null)
+            {
+                OverviewText(output,"Pulsa el botón para medir componentes, identificar los procesos que más consumen recursos y consultar problemas registrados. No se modificará Windows.");
+                var empty=new System.Windows.Controls.Primitives.UniformGrid{Columns=3};output.Children.Add(empty);
+                foreach(var name in new[]{"Procesador","Memoria RAM","Actividad de discos","GPU","Salud física","Eventos de Windows"})
+                    HealthCard(empty,new(name,"Pendiente",ComputerHealth.Unknown,"Ejecuta el diagnóstico."));
+                return;
+            }
+            var cards=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};cards.SizeChanged+=(_,_)=>{var cols=cards.ActualWidth>=1050?3:2;if(cards.Columns!=cols)cards.Columns=cols;};output.Children.Add(cards);
+            foreach(var t in result.Tiles)HealthCard(cards,t);
+            var processes=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};output.Children.Add(processes);
+            var cpu=OverviewCard(processes,"Procesos · mayor CPU (aprox.)");OverviewText(cpu,result.CpuProcesses.Length==0?"Sin datos":string.Join(Environment.NewLine,result.CpuProcesses),13);
+            var ram=OverviewCard(processes,"Procesos · mayor RAM residente");OverviewText(ram,result.MemoryProcesses.Length==0?"Sin datos":string.Join(Environment.NewLine,result.MemoryProcesses),13);
+            var issues=OverviewCard(output,"Hallazgos y recomendaciones");
+            OverviewText(issues,result.Findings.Length==0?"Sin hallazgos en el alcance medido.":string.Join(Environment.NewLine,result.Findings),13);
+            var detail=new Expander{Header="Detalles técnicos, sensores y eventos",Margin=new Thickness(0,6,0,0)};var panel=new StackPanel();detail.Content=panel;
+            OverviewText(panel,string.Join(Environment.NewLine+Environment.NewLine,result.Details),13);output.Children.Add(detail);
+            OverviewText(output,"No es un certificado de salud. La carga alta puede ser normal durante trabajo intenso; un estado sin datos no equivale a un componente sano. No se realizan pruebas de estrés ni reparaciones.",12);
+        }
+        run.Click+=async(_,_)=>{
+            if(OperationActive)return;
+            await RunDiagnostic("Diagnóstico general del equipo",async token=>{
+                var progress=new Progress<(int Done,int Total,string Stage)>(p=>{if(!token.IsCancellationRequested)ReportProgress(p.Done,p.Total,p.Stage);});
+                var result=await Task.Run(()=>ComputerHealth.Capture(token,progress),token);
+                Show(result);status.Text="Diagnóstico general completado. Revisa las alertas y los datos no disponibles.";
+            },deferDuringGaming:true);
+        };
+        try{Show(ComputerHealth.Last());}catch{Show(null);}
+    }
+    private void HealthCard(Panel parent,HealthTile t)
+    {
+        var card=new StackPanel();
+        parent.Children.Add(new Border{Background=Brush("#FFFFFF"),BorderBrush=Brush("#DCE3EC"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(8),Padding=new Thickness(12),Margin=new Thickness(0,0,8,8),Child=card});
+        var color=HealthColor(t.State);
+        card.Children.Add(new Border{Background=Brush(color),Height=4,CornerRadius=new CornerRadius(2),Margin=new Thickness(0,0,0,8)});
+        OverviewText(card,t.Name,14);
+        card.Children.Add(new TextBox{Text=t.Value,IsReadOnly=true,BorderThickness=new Thickness(0),Background=Brushes.Transparent,FontSize=23,FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap,Foreground=Brush(color)});
+        card.Children.Add(new TextBlock{Text=t.State,Foreground=Brush(color),FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,3,0,4)});
+        if(t.Percent is double p&&double.IsFinite(p))card.Children.Add(new ProgressBar{Minimum=0,Maximum=100,Value=Math.Clamp(p,0,100),Height=9,Foreground=Brush(color),Background=Brush("#E2E8F0"),Margin=new Thickness(0,4,0,5)});
+        OverviewText(card,t.Detail,12);
+    }
+}

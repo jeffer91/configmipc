@@ -26,6 +26,7 @@ public sealed partial class MainWindow
         var system=volumes.FirstOrDefault(v=>v.IsSystem);
         var free=system is null||system.TotalBytes<=0?(double?)null:100d*system.FreeBytes/system.TotalBytes;
         var space=system is null?"Sin medición":SystemStorageReview.Level(system.FreeBytes,system.TotalBytes);
+        HealthDashboard();
         var top=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};
         top.SizeChanged+=(_,_)=>{int columns=top.ActualWidth>=1100?4:2;if(top.Columns!=columns)top.Columns=columns;};
         content.Children.Add(top);
@@ -55,7 +56,7 @@ public sealed partial class MainWindow
         {
             var unit=new StackPanel{Margin=new Thickness(0,0,12,2)};units.Children.Add(unit);
             OverviewText(unit,$"{v.Root} {v.Label} · {v.FreeGB:N1} GB libres de {v.TotalGB:N1} GB"+(v.IsSystem?" · Windows y dependencias necesarias":preferred is not null&&VolumeService.Matches(v,preferred)?" · Programas, juegos y archivos compatibles":""));
-            unit.Children.Add(new ProgressBar{Minimum=0,Maximum=100,Value=v.UsedPercent,Height=6,Margin=new Thickness(0,1,0,2),Foreground=Brush("#2563EB")});
+            unit.Children.Add(new ProgressBar{Minimum=0,Maximum=100,Value=v.UsedPercent,Height=6,Margin=new Thickness(0,1,0,2),Foreground=Brush(HealthColor(ComputerHealth.SpaceState(v.FreeBytes,v.TotalBytes)))});
             OverviewText(unit,$"{v.UsedPercent:N1}% ocupado",12);
         }
         var bottom=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};content.Children.Add(bottom);
