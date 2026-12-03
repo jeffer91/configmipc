@@ -65,6 +65,15 @@ Assert(CacheService.Tools.Length==5&&CacheService.Tools.Select(CacheService.Vari
 Assert(!CacheService.SupportedVariable("TEMP")&&!CacheService.SupportedVariable("TMP")&&!CacheService.SupportedVariable("NUGET_PACKAGES"),"No modificar temporales globales ni paquetes");
 Assert(CacheService.SupportedVariable("NUGET_SCRATCH")&&CacheService.Relative("nuget-scratch")==@"Temporales\NuGet","Temporal específico y reversible");
 Assert(ApplicationDestinations.Catalog.Where(g=>g.Tool.Length>0).All(g=>g.Relative==CacheService.Relative(g.Tool)),"Guías coinciden con configuración de cachés");
+var anomalyDate=DateTimeOffset.Now;
+var anomalyBefore=new StorageBaseline(anomalyDate.AddMinutes(-5),"vol-a",@"C:\Datos",[new StorageEntry(@"C:\Datos\anterior",true,false,false)],true);
+var anomalyAfter=anomalyBefore with{Date=anomalyDate,Entries=[new StorageEntry(@"C:\Datos\anterior",true,true,false),new StorageEntry(@"C:\Datos\nueva",true,false,false)]};
+Assert(StorageAnomalies.Compare(anomalyAfter,anomalyBefore).Length==2,"Cambio oculto y carpeta nueva");
+Assert(StorageAnomalies.Compare(anomalyAfter,null).Length==0,"Primera referencia no genera anomalías");
+Assert(StorageAnomalies.Compare(anomalyAfter with{Complete=false},anomalyBefore).Length==0,"Lectura incompleta no genera hallazgos");
+Assert(StorageAnomalies.Compare(anomalyAfter,anomalyBefore with{Volume="vol-b"}).Length==0,"No comparar identidad distinta");
+Assert(StorageAnomalies.Compare(anomalyAfter,anomalyBefore with{Date=anomalyDate.AddDays(-8)}).Length==0,"No comparar referencia demasiado antigua");
+Assert(StorageAnomalies.Compare(anomalyAfter with{Entries=anomalyBefore.Entries},anomalyBefore).Length==0,"Sin cambios no hay hallazgos");
 var destinationFixture=new VolumeInfo(@"D:\","Datos","NTFS","123",100L*1073741824,90L*1073741824,false);
 Assert(ApplicationDestinations.Destination(ApplicationDestinations.Find("ea"),destinationFixture)==@"D:\Juegos\EA Games","Destino EA relativo al volumen preferido");
 Assert(ApplicationDestinations.Catalog.All(g=>!System.IO.Path.IsPathRooted(g.Relative)&&!g.Relative.Contains("..")&&g.Source.StartsWith("https://")),"Rutas relativas y ayuda oficial HTTPS");

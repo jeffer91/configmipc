@@ -381,6 +381,7 @@ public sealed partial class MainWindow
             {
                 if(a.Kind=="Archivo"&&a.Path is not null){actions.Add("Revisar traslado");actions.Add("Recordar regla de organización");actions.Add("Ignorar esta ruta");}
                 if(a.Kind is "Almacenamiento" or "Crecimiento de C")actions.Add("Revisar ocupación");
+                if(a.Kind is "Cambios de almacenamiento" or "Acumulación posible"){actions.Add("Revisar cambios de carpetas");actions.Add("Abrir Seguridad de Windows");}
                 if(a.Kind=="Programas")actions.Add("Revisar ubicaciones");
                 if(RecommendationPolicy.Optional(a))actions.Add(RecommendationPolicy.Dismissed(a,feedback)?"Volver a evaluar":"Descartar recomendación");
             }
@@ -390,6 +391,8 @@ public sealed partial class MainWindow
         AddAsyncButton("Continuar con la recomendación",async()=>{
             if(alertGrid.SelectedItem is not GuardianAlert a||reviewAction.SelectedItem is not string action){status.Text="Selecciona una recomendación y una acción.";return;}
             if(action=="Revisar ocupación"){NavigateRoute(new("Almacenamiento",4));return;}
+            if(action=="Revisar cambios de carpetas"){openStorageAnomalies=true;NavigateRoute(new("Almacenamiento",4));return;}
+            if(action=="Abrir Seguridad de Windows"){WindowsQuery.Open("windowsdefender:");return;}
             if(action=="Revisar ubicaciones"){NavigateRoute(new("Ubicación de programas",10));return;}
             if(action=="Revisar traslado"&&a.Kind=="Archivo"&&a.Path is not null){migrationInput=a.Path;NavigateRoute(new("Traslados",7));return;}
             if(System.Windows.MessageBox.Show(this,$"¿{action}?\\n{a.Message}\\n{a.Path??""}\\nNo autoriza mover ni eliminar archivos.","Confirmar preferencia",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;

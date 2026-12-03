@@ -228,6 +228,15 @@ public sealed partial class MainWindow : Window
             if(folders.SelectedItem is not string selected)return;
             await RunDiagnostic("Midiendo carpetas por metadatos...",async token=>ShowGrowth(await Task.Run(()=>ConfigMiPC.Modules.FolderGrowthReview.Capture(selected,token,ConfigMiPC.Modules.GamingSession.KnownGameOrRecordingRunning),token)),deferDuringGaming:true);
         });
+        var anomalyPanel=new Expander{Header="Cambios y carpetas desconocidas",Margin=new Thickness(0,6,0,6)};
+        content.Children.Add(anomalyPanel);var anomalyContent=new StackPanel();anomalyPanel.Content=anomalyContent;
+        bool anomalyBuilt=false;
+        anomalyPanel.Expanded+=(_,_)=>{
+            if(anomalyBuilt)return;anomalyBuilt=true;int start=content.Children.Count;
+            try{StorageAnomalyWorkspace();}catch(Exception ex){AddText("No se pudo consultar: "+ex.Message);}
+            finally{while(content.Children.Count>start){var child=content.Children[start];content.Children.RemoveAt(start);anomalyContent.Children.Add(child);}}
+        };
+        if(openStorageAnomalies){openStorageAnomalies=false;anomalyPanel.IsExpanded=true;}
         AddStorageHistory();
         AddButton("Actualizar", Render);
     }

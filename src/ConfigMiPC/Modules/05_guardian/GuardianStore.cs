@@ -23,6 +23,7 @@ internal sealed class GuardianState
     public double? DiskBusyPercent { get; set; }
     public long GuardianWorkingSetBytes { get; set; }
     public DateTimeOffset? LastAudit { get; set; }
+    public DateTimeOffset? LastAnomalyAttempt { get; set; }
     public DateTimeOffset? LastInventory { get; set; }
     public DateTimeOffset? LastUpdateAttempt { get; set; }
     public string UpdateReviewStatus { get; set; } = "Sin consultar";

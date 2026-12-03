@@ -235,11 +235,18 @@ internal sealed class GuardianHost : IDisposable
                         var rows=PackageCenter.Parse(raw,"winget").Take(200).ToArray();
                         state.AvailableUpdates=rows;
                         state.UpdateReviewStatus=rows.Length+" paquetes reconocidos; inventario parcial.";
-                        if(rows.Length>0)Add("Actualizaciones",$"{rows.Length} paquetes WinGet reconocidos con actualización disponible. Revisa Programas para seleccionar y autorizar.");
+                        if(rows.Length>0)Add("Actualizaciones",$"{rows.Length} paquetes WinGet reconocidos con actualización disponible. Consulta las actualizaciones desde las aplicaciones o fuentes oficiales.");
                     }
                     catch(OperationCanceledException) when(!stop.IsCancellationRequested){state.UpdateReviewStatus="Consulta aplazada por actividad prioritaria o límite de tiempo.";}
                     catch(Exception ex) when(ex is not OperationCanceledException){state.UpdateReviewStatus="Consulta no confirmada: "+ex.Message;}
                     GuardianStore.SaveState(state);
+                }
+                var anomalyDue=state.LastAnomalyAttempt is null||state.LastAnomalyAttempt.Value.LocalDateTime.Date<now.LocalDateTime.Date;
+                if(!YieldToUserOrGame()&&anomalyDue&&cpu is <10&&memory is <80&&disk is <10)
+                {
+                    state.LastAnomalyAttempt=now;
+                    var review=await Task.Run(()=>StorageAnomalies.Capture(stop.Token,YieldToUserOrGame),stop.Token);
+                    if(review.Findings.Length>0)Add("Cambios de almacenamiento",$"{review.Findings.Length} observaciones de carpetas o atributos (detalle limitado). Consulta la revisión; no implica malware.");
                 }
                 var intervalDue=state.LastAudit is null||state.LastAudit.Value.LocalDateTime.Date<now.LocalDateTime.Date;
                 if(!YieldToUserOrGame() && now>=nextAudit && intervalDue && cpu is < 50 && memory is < 80 && disk is < 50)
