@@ -6,6 +6,23 @@ internal static class EntryPoint
     [STAThread]
     internal static int Main(string[] args)
     {
+        try{return Run(args);}
+        catch(Exception ex)
+        {
+            try
+            {
+                var folder=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ConfigMiPC");
+                System.IO.Directory.CreateDirectory(folder);
+                System.IO.File.WriteAllText(System.IO.Path.Combine(folder,"startup-error.log"),DateTimeOffset.Now.ToString("O")+Environment.NewLine+ex);
+            }
+            catch{}
+            if(!args.Contains("--guardian",StringComparer.Ordinal)&&!args.Contains("--verify-ui",StringComparer.Ordinal)&&!args.Contains("--verify-uninstall",StringComparer.Ordinal))
+                System.Windows.MessageBox.Show("No se pudo abrir ConfigMiPC. Revisa %LOCALAPPDATA%\\ConfigMiPC\\startup-error.log.\n"+ex.Message,"ConfigMiPC");
+            return 1;
+        }
+    }
+    private static int Run(string[] args)
+    {
         // Inno Setup checks the presence of this mutex; all app modes keep a handle.
         // The uninstall preflight is read-only and must work while the uninstaller is open.
         if(args.SequenceEqual(new[]{"--verify-uninstall"}))

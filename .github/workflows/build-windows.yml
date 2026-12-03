@@ -64,7 +64,7 @@ jobs:
         run: |
           $dest = Join-Path $env:RUNNER_TEMP ('ConfigMiPC-installed-' + [guid]::NewGuid().ToString('N'))
           $log = Join-Path $env:RUNNER_TEMP 'ConfigMiPC-setup.log'
-          $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = Join-Path $env:RUNNER_TEMP 'ConfigMiPC-installed-bundle'
+          Remove-Item Env:DOTNET_BUNDLE_EXTRACT_BASE_DIR -ErrorAction SilentlyContinue
           $p = Start-Process -FilePath (Join-Path $pwd 'artifacts/ConfigMiPC-Setup.exe') -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=""$dest""","/LOG=""$log""",'/TASKS=desktopicon') -PassThru
           if (!$p.WaitForExit(180000)) { $p.Kill(); throw 'Tiempo de instalación excedido' }
           if ($p.ExitCode -ne 0) { Get-Content $log -ErrorAction SilentlyContinue; throw "Instalación: $($p.ExitCode)" }
@@ -73,6 +73,29 @@ jobs:
           $test = Start-Process -FilePath $exe -ArgumentList '--verify-ui' -PassThru
           if (!$test.WaitForExit(120000)) { $test.Kill(); throw 'Tiempo de prueba excedido' }
           if ($test.ExitCode -ne 0) { throw 'Falló navegación instalada' }
+          # Exercise the installed launcher and the ordinary visible startup, not only --verify-ui.
+          $shell = New-Object -ComObject WScript.Shell
+          $shortcut = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'ConfigMiPC.lnk'))
+          if ($shortcut.TargetPath -ne (Join-Path $dest 'Abrir-ConfigMiPC.cmd')) { throw 'Acceso directo no utiliza el lanzador' }
+          $launcher = Start-Process -FilePath (Join-Path $dest 'Abrir-ConfigMiPC.cmd') -WindowStyle Minimized -PassThru
+          $app = $null
+          try {
+            $deadline = (Get-Date).AddSeconds(75)
+            do {
+              Start-Sleep -Milliseconds 500
+              $app = Get-Process ConfigMiPC -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -and $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -like '*Centro de control*' } | Select-Object -First 1
+            } until ($app -or (Get-Date) -gt $deadline -or $launcher.HasExited)
+            if (!$app) {
+              Get-Content (Join-Path $env:LOCALAPPDATA 'ConfigMiPC/startup-error.log') -ErrorAction SilentlyContinue
+              throw 'No apareció la ventana normal de ConfigMiPC'
+            }
+            if (!$app.CloseMainWindow() -or !$app.WaitForExit(30000)) { throw 'No se cerró la ventana normal' }
+            if ($app.ExitCode -ne 0) { throw 'El arranque normal terminó con error' }
+            if (!$launcher.WaitForExit(30000) -or $launcher.ExitCode -ne 0) { throw 'El lanzador no terminó correctamente' }
+          } finally {
+            if ($app -and !$app.HasExited) { $app.Kill() }
+            if (!$launcher.HasExited) { $launcher.Kill() }
+          }
           $sentinel = Join-Path $dest 'datos-del-usuario.txt'
           Set-Content $sentinel 'conservar'
           $uninstaller = Join-Path $dest 'unins000.exe'

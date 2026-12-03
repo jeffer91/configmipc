@@ -41,8 +41,8 @@ Source: "..\artifacts\PRIMER-USO.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\artifacts\Abrir-ConfigMiPC.cmd"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{userprograms}\ConfigMiPC"; Filename: "{app}\ConfigMiPC.exe"; WorkingDir: "{app}"
-Name: "{userdesktop}\ConfigMiPC"; Filename: "{app}\ConfigMiPC.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{userprograms}\ConfigMiPC"; Filename: "{app}\Abrir-ConfigMiPC.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\ConfigMiPC.exe"; Flags: runminimized
+Name: "{userdesktop}\ConfigMiPC"; Filename: "{app}\Abrir-ConfigMiPC.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\ConfigMiPC.exe"; Flags: runminimized; Tasks: desktopicon
 
 [Code]
 function DriveType(Root: String): Cardinal;
