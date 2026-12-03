@@ -10,21 +10,6 @@ public sealed partial class MainWindow
     {
         var wrap=OverviewCard(parent,"Aprovechamiento del hardware");
         OverviewText(wrap,"Restricciones configuradas, capacidad reconocida y posibles mejoras. No se eliminan protecciones del fabricante.",13);
-        PowerLimitChange? pending=null;
-        try{pending=PowerLimitReview.Pending();}catch{OverviewText(wrap,"Registro de recuperación no disponible. No aplicar cambios.");}
-        if(pending is not null)
-        {
-            OverviewText(wrap,$"Recuperación disponible · {PowerLimitReview.ChangeLabel(pending)}: {pending.Previous} → {pending.Applied}"+(pending.Kind=="boost"?" (modo).":" %.")+$" Plan {pending.Plan}.",13);
-            var undo=new Button{Content="Restaurar ajuste anterior de CPU",HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,4,0,8)};wrap.Children.Add(undo);
-            undo.Click+=async(_,_)=>{
-                if(OperationActive||MessageBox.Show(this,"¿Restaurar el valor anterior registrado del plan original?","Restaurar",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-                await RunDiagnostic("Restaurando ajuste de CPU",async token=>{
-                    await Task.Run(()=>PowerLimitReview.Restore(token),token);
-                    var snapshot=await Task.Run(()=>ComputerHealth.Capture(token),token);
-                    refresh(snapshot);status.Text="Configuración anterior restaurada y nueva medición guardada.";
-                },deferDuringGaming:true);
-            };
-        }
         if(result is null){OverviewText(wrap,"Ejecuta el diagnóstico general para identificar restricciones. No se aplican cambios sin autorización.");return;}
         var count=result.Findings.Count(x=>x.State==HardwareLimits.Configured);
         var possible=result.Findings.Count(x=>x.State==HardwareLimits.Possible);
@@ -51,43 +36,13 @@ public sealed partial class MainWindow
         if(result.Findings.Length>0)table.SelectedIndex=0;
         var actions=new WrapPanel{Margin=new Thickness(0,5,0,5)};wrap.Children.Add(actions);
         void Link(string label,Action action){var b=new Button{Content=label,Margin=new Thickness(0,0,5,5)};b.Click+=(_,_)=>{try{action();}catch(Exception ex){status.Text=ex.Message;}};actions.Children.Add(b);}
-        if(pending is null&&PowerLimitReview.CanApply(result.Power))
-        {
-            var expected=result.Power!;
-            var fix=new Button{Content=$"Revisar ajuste CPU: {expected.Ac}% → 100%",Background=Brush("#1D4ED8"),Foreground=Brushes.White,Margin=new Thickness(0,0,5,5)};actions.Children.Add(fix);
-            fix.Click+=async(_,_)=>{
-                if(OperationActive)return;
-                if(MessageBox.Show(this,$"¿Cambiar solo el máximo de CPU con corriente del plan {expected.Plan} de {expected.Ac}% a 100%? Puede aumentar temperatura, ruido y consumo. No cambian batería, mínimo, voltajes ni protecciones. Si el límite se configuró por problemas térmicos, conserva el valor.","Autorizar ajuste reversible",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-                await RunDiagnostic("Ajustando máximo de CPU con corriente",async token=>{
-                    try{
-                        await Task.Run(()=>PowerLimitReview.Apply(expected,token),token);
-                        var snapshot=await Task.Run(()=>ComputerHealth.Capture(token,seconds:30),token);
-                        refresh(snapshot);status.Text="Valor máximo verificado y nueva captura de 30 s; compara condiciones equivalentes en Mediciones comparables.";
-                    }catch{var last=ComputerHealth.Last();if(last is not null)refresh(last);throw;}
-                },deferDuringGaming:true);
-            };
-        }
-        if(pending is null&&PowerLimitReview.CanApplyBoost(result.Power))
-        {
-            var expected=result.Power!;
-            var boost=new Button{Content="Habilitar Turbo de CPU con corriente",Background=Brush("#1D4ED8"),Foreground=Brushes.White,Margin=new Thickness(0,0,5,5)};actions.Children.Add(boost);
-            boost.Click+=async(_,_)=>{
-                if(OperationActive)return;
-                if(MessageBox.Show(this,"El plan activo tiene Turbo deshabilitado. ¿Cambiar solo el modo con corriente de 0 a 1? Puede aumentar temperatura, ruido y consumo. No cambia batería, voltajes, potencia ni protecciones térmicas. Si se deshabilitó por temperatura, conserva el ajuste.","Autorizar ajuste reversible",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-                await RunDiagnostic("Habilitando Turbo de CPU con corriente",async token=>{
-                    try{
-                        await Task.Run(()=>PowerLimitReview.ApplyBoost(expected,token),token);
-                        var snapshot=await Task.Run(()=>ComputerHealth.Capture(token,seconds:30),token);
-                        refresh(snapshot);status.Text="Modo Turbo verificado y captura de 30 s guardada. Compara frecuencias bajo carga equivalente.";
-                    }catch{var last=ComputerHealth.Last();if(last is not null)refresh(last);throw;}
-                },deferDuringGaming:true);
-            };
-        }
+        if(PowerLimitReview.CanApply(result.Power)||PowerLimitReview.CanApplyBoost(result.Power))
+            OverviewText(wrap,"Hay topes de CPU corregibles. Se corrigen con «Optimizar todo» (categoría «Quitar topes de CPU»), con respaldo y restauración.",12);
         Link("Energía de Windows",()=>WindowsQuery.Open("ms-settings:powersleep"));
         Link("Gráficos por aplicación",()=>WindowsQuery.Open("ms-settings:display-advancedgraphics"));
         Link("Pantalla avanzada",()=>WindowsQuery.Open("ms-settings:display-advanced"));
         Link("Memoria virtual / sistema",()=>WindowsQuery.Open("SystemPropertiesAdvanced.exe"));
         Link("Revisar arranque (MSConfig)",()=>WindowsQuery.Open("msconfig.exe"));
-        OverviewText(wrap,"Los accesos oficiales son de revisión manual. No se cambian BCD, BIOS, FPS, memoria virtual, frecuencias ni voltajes automáticamente. Verificación del ajuste no demuestra una mejora de FPS.",12);
+        OverviewText(wrap,"Los accesos oficiales son de revisión manual. No se cambian BCD, BIOS, memoria virtual, frecuencias ni voltajes. La verificación de un ajuste no demuestra más FPS.",12);
     }
 }

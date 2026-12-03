@@ -64,6 +64,18 @@ internal static class TechnicalReport
         Safe("Sesiones",()=>{foreach(var old in ContinuousMonitor.History().Where(x=>x.Id!=session?.Id))Session(old,false);});
         Section("Optimización y comparación");
         Safe("Cambios",()=>{foreach(var x in OptimizationOutcome.History().Take(30))Line($"{x.Date:O} · {x.Action} · {x.Metric} · {x.Change:N1} pp · {x.Verdict}");var p=PowerLimitReview.Pending();if(p is not null)Line($"Recuperación disponible: {PowerLimitReview.ChangeLabel(p)} {p.Previous} → {p.Applied}");});
+        Section("Optimización inteligente (RC14)");
+        Safe("Optimización",()=>{
+            var engine=OptimizationRuntime.Default;var policy=engine.Policy();var checks=engine.Plan();var summary=engine.Summary(checks);
+            Line($"Permisos: {(policy.HasConsent?string.Join(", ",policy.Categories):"ninguno")} · automática: {(policy.Automatic?"activa":"desactivada")} · aceptado: {policy.Accepted?.ToString("O")??"—"} · versión de política {policy.Version}");
+            Line($"Resumen: {summary.Text} · cambios restaurables: {summary.ActiveChanges} · última ejecución: {summary.LastRun?.ToString("O")??"—"} · {summary.LastResult}");
+            Line("Ajustes comprobados (valores con corriente):");
+            foreach(var c in checks)Line($"  {c.Title}: ahora {c.Current} · recomendado {c.Target} · {c.State} · {c.Reason}");
+            Line("Diario de cambios (más recientes primero):");
+            var journal=engine.Journal();if(journal.Length==0)Line("  Sin cambios registrados.");
+            foreach(var j in journal.Take(40))Line($"  {j.Date:O} · {j.Title} · {j.BeforeLabel} → {j.AfterLabel} · {j.Status} · origen {j.Origin} · {j.Detail}");
+            Line("Comprobar un ajuste confirma el valor en Windows; no demuestra por sí solo una mejora de rendimiento.");
+        });
         Section("ConfigMiPC y Guardian");
         Safe("Guardian",()=>{var g=GuardianStore.State();var set=GuardianStore.Settings();Line($"Habilitado: {set.Enabled}; pausado: {set.Paused}; reciente: {g.IsRecent}; CPU {g.GuardianCpuPercent:N2}%; RAM {g.GuardianWorkingSetBytes/1048576d:N1} MB");});
         Line("GPU NVIDIA se consulta como máximo cada 15 s cuando el controlador permite leer una sola GPU NVIDIA; las muestras entre consultas quedan vacías y no se acumula duración de carga GPU. GPU Intel y NVIDIA motor se leen mediante contadores PDH asociados por LUID DXGI, si están disponibles; temperatura CPU depende de consultas puntuales disponibles. No se miden todos los sensores, FPS ni límites físicos PL1/PL2.");

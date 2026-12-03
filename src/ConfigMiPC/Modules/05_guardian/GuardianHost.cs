@@ -34,6 +34,8 @@ internal sealed class GuardianHost : IDisposable
     private GameIdentity? lastGame;
     private OptimizationRating[]? cycleFeedback;
     private DateTimeOffset nextGamingRecovery=DateTimeOffset.MinValue,nextGamingReview=DateTimeOffset.MinValue;
+    private DateTimeOffset nextOptimization=DateTimeOffset.MinValue;
+    private bool? lastAc;
     private Dictionary<string,AuditItem> pending=new(StringComparer.OrdinalIgnoreCase);
     internal GuardianHost(Action<int> shutdown) => this.shutdown=shutdown;
     internal void Start()
@@ -108,6 +110,27 @@ internal sealed class GuardianHost : IDisposable
                     if(await GamingTuning.RestoreEnded(stop.Token))Add("Gaming","Ajustes de sesión finalizada revisados y restaurados cuando correspondía.");
                 }
                 catch(Exception ex) when(ex is not OperationCanceledException){Add("Gaming","Restauración pendiente: "+ex.Message);}
+            }
+            if(!s.Paused)
+            {
+                // RC14: mantener los ajustes autorizados. Lectura ligera de energía; el motor aplaza con batería, juego u OBS.
+                var ac=WindowsPowerPlatform.Instance.OnAcPower();
+                if(ac==true&&lastAc==false)nextOptimization=DateTimeOffset.MinValue;
+                lastAc=ac;
+                if(now>=nextOptimization&&!OperationCoordinator.UserWaiting())
+                {
+                    nextOptimization=now+OptimizationRuntime.GuardianInterval;
+                    try
+                    {
+                        var run=OptimizationRuntime.Default.Maintain(stop.Token,OptimizationRuntime.GuardianInterval);
+                        if(run is {Changes.Length:>0})
+                        {
+                            Add("Optimización",run.Message);
+                            if(s.Notifications)Notify("ConfigMiPC · Optimización",run.Message);
+                        }
+                    }
+                    catch(Exception ex) when(ex is not OperationCanceledException){state.Error="Optimización automática no completada: "+ex.Message;}
+                }
             }
             if(s.Paused){mode="Multimedia/pausa";timer!.Interval=30000;diskProbe?.Dispose();diskProbe=null;ClearWatchers();fileEvents.Clear();nextWatch=DateTimeOffset.MinValue;Interlocked.Exchange(ref dirty,1);return;}
             var game=GamingSession.Detect().FirstOrDefault();

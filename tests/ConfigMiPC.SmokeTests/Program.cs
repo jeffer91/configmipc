@@ -22,6 +22,7 @@ Assert(HardwareLimits.MemorySpeed("Intel(R) Core(TM) i7-9750H CPU",3200,2667).St
 Assert(HardwareLimits.MemorySpeed("Intel(R) Core(TM) i7-9750H CPU",3200,2133).State==HardwareLimits.Possible,"Frecuencia inferior a referencia requiere revisión");
 Assert(PowerLimitReview.CanApplyBoost(new PowerLimitReading(Guid.NewGuid(),100,100,0,0,0,0))&&!PowerLimitReview.CanApplyBoost(new PowerLimitReading(Guid.NewGuid(),80,100,0,0,0,0))&&!PowerLimitReview.CanApplyBoost(new PowerLimitReading(Guid.NewGuid(),100,100,0,0,1,0)),"Turbo solo si deshabilitado y máximo AC al 100%");
 Assert(HardwareLimits.BoostMode("CPU",0,true).State==HardwareLimits.Configured&&HardwareLimits.BoostMode("CPU",null,true).State==HardwareLimits.Unknown,"Modo Turbo deshabilitado y datos desconocidos");
+OptimizationTests.Run((ok,message)=>Assert(ok,message));
 var accumulator=new MetricAccumulator("C:");
 accumulator.Add(100,1);accumulator.Add(null,1);accumulator.Add(10,1);
 var acc=accumulator.Read();

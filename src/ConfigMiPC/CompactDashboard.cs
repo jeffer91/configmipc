@@ -26,7 +26,7 @@ public sealed partial class MainWindow
         var shell=new StackPanel{Background=Dash("#F3F6FA","#111827")};content.Children.Add(shell);
         var header=new DockPanel{LastChildFill=true,Margin=new Thickness(0,0,0,4)};
         var stamp=new TextBlock{FontSize=11,Foreground=muted,VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis};header.Children.Add(stamp);shell.Children.Add(header);
-        var cards=new System.Windows.Controls.Primitives.UniformGrid{Columns=4};shell.Children.Add(cards);
+        var cards=new System.Windows.Controls.Primitives.UniformGrid{Columns=4,ToolTip="Verde: normal observado · Rojo: problema por revisar · Neutro: sin evidencia suficiente."};shell.Children.Add(cards);
         var fields=new Dictionary<string,(TextBlock Value,TextBlock State)>();
         foreach(var name in new[]{"CPU","RAM","Disco C","Disco D","GPU NVIDIA","GPU Intel","CPU GHz","Restricciones"})
         {
@@ -37,6 +37,33 @@ public sealed partial class MainWindow
             var tile=new Border{Height=62,Background=surface,BorderBrush=border,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(7),Padding=new Thickness(7,3,7,3),Margin=new Thickness(0,0,4,4),Child=grid};cards.Children.Add(tile);
             fields[name]=(value,state);
         }
+        // RC14: una sola línea de optimización inteligente bajo las tarjetas.
+        var optimizationRow=new DockPanel{Margin=new Thickness(0,0,4,2),LastChildFill=true};
+        var optimizationTile=new Border{Background=surface,BorderBrush=border,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(7),Padding=new Thickness(7,2,4,2),Margin=new Thickness(0,0,4,2),Child=optimizationRow};
+        shell.Children.Add(optimizationTile);
+        var optimizeButton=new Button{Content="Optimizar todo",FontSize=11,MinHeight=22,Padding=new Thickness(9,1,9,1),Margin=new Thickness(4,0,0,0),Background=Brush("#1D4ED8"),Foreground=Brushes.White,FontWeight=FontWeights.SemiBold};
+        var optimizeDetails=new Button{Content="Ver",FontSize=11,MinHeight=22,Padding=new Thickness(9,1,9,1),Margin=new Thickness(4,0,0,0),ToolTip="Ajustes comprobados, permisos y restauración"};
+        DockPanel.SetDock(optimizeDetails,Dock.Right);optimizationRow.Children.Add(optimizeDetails);
+        DockPanel.SetDock(optimizeButton,Dock.Right);optimizationRow.Children.Add(optimizeButton);
+        var optimizationText=new TextBlock{FontSize=11,VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis,Foreground=muted};
+        optimizationRow.Children.Add(optimizationText);
+        int optimizationAge=0;
+        void RefreshOptimization()
+        {
+            optimizationAge=0;
+            try
+            {
+                var o=OptimizationRuntime.Default.Summary();
+                string mark=o.Fix>0?"✕":o.Correct>0?"✓":"•";
+                optimizationText.Text=$"{mark} Optimización · {o.Text} · automática: {(o.Automatic?"activa":"no")}"+(o.ActiveChanges>0?$" · {o.ActiveChanges} restaurables":"");
+                optimizationText.Foreground=o.Fix>0?Dash("#B91C1C","#F87171"):o.Correct>0?Dash("#15803D","#4ADE80"):muted;
+                optimizationText.ToolTip=o.LastRun is { } last?$"Última ejecución {last.LocalDateTime:g}: {o.LastResult}":"Sin ejecuciones todavía.";
+            }
+            catch(Exception ex){optimizationText.Text="• Optimización · no se pudo leer la energía";optimizationText.ToolTip=ex.Message;optimizationText.Foreground=muted;}
+        }
+        optimizeButton.Click+=async(_,_)=>{try{await OptimizeAll(RefreshOptimization);}catch(Exception ex){status.Text=ex.Message;}};
+        optimizeDetails.Click+=(_,_)=>NavigateRoute(new("Optimización inteligente",15,"limits"));
+        MigrateOptimizationRecords();RefreshOptimization();
         var monitorBar=new WrapPanel{Margin=new Thickness(0,2,0,2)};shell.Children.Add(monitorBar);
         Button ActionButton(Panel parent,string label,Action action)
         {
@@ -56,7 +83,6 @@ public sealed partial class MainWindow
         var chartLabel=new TextBlock{FontSize=10,Foreground=muted,TextTrimming=TextTrimming.CharacterEllipsis};shell.Children.Add(chartLabel);
         var actions=new WrapPanel{Margin=new Thickness(0,4,0,0)};shell.Children.Add(actions);
         ActionButton(actions,"Diagnóstico",()=>NavigateRoute(new("Diagnóstico",15)));
-        ActionButton(actions,"Optimizar / restaurar",()=>NavigateRoute(new("Optimización reversible",15,"limits")));
         ActionButton(actions,"Estadísticas",()=>ShowMonitorStatistics());
         ActionButton(actions,"Comparaciones",()=>NavigateRoute(new("Mediciones comparables",5,"performance")));
         ActionButton(actions,"Detalles",()=>NavigateRoute(new("Detalles y configuración inicial",1,"details")));
@@ -121,7 +147,8 @@ public sealed partial class MainWindow
             geometry.Freeze();line.Data=geometry;
             var disk=session?.Metrics.FirstOrDefault(x=>x.Name==metricKey);
             chartLabel.Text=disk is null?$"{metricKey} · últimas 60 muestras (activa el monitor)":$"{metricKey} · prom. {disk.Mean:N1}% · máx. {disk.Max:N0}% · P95 {disk.P95:N0}% · últimas 60 muestras";
-            summary.Text=session?.Error??"Verde: normal observado · Rojo: problema por revisar · Neutro: sin evidencia suficiente.";
+            summary.Text=session?.Error??"";summary.Visibility=string.IsNullOrEmpty(summary.Text)?Visibility.Collapsed:Visibility.Visible;
+            if(++optimizationAge>=30)RefreshOptimization();
         }
         toggle.Click+=async(_,_)=>{
             try{
