@@ -27,8 +27,14 @@ public sealed partial class MainWindow : Window
         Background = Brush("#F3F6FA"); FontFamily = new FontFamily("Segoe UI"); FontSize = 14;
         ApplyLightStyles();
         var root = new DockPanel();
-        var header = new TextBlock { Text = "ConfigMiPC  |  Centro de control", FontSize = 20, FontWeight = FontWeights.Bold, Padding = new Thickness(14,8,14,8), Background = Brushes.White };
-        DockPanel.SetDock(header, Dock.Top); root.Children.Add(header);
+        var header=new DockPanel{Background=Brushes.White,LastChildFill=true,Margin=new Thickness(0)};
+        updateNotice.HorizontalAlignment=HorizontalAlignment.Right;
+        updateNotice.VerticalAlignment=VerticalAlignment.Center;
+        updateNotice.Margin=new Thickness(8,4,14,4);
+        DockPanel.SetDock(updateNotice,Dock.Right);header.Children.Add(updateNotice);
+        header.Children.Add(new TextBlock{Text="ConfigMiPC  |  Centro de control",FontSize=20,FontWeight=FontWeights.Bold,Padding=new Thickness(14,8,8,8),VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis});
+        DockPanel.SetDock(header,Dock.Top);root.Children.Add(header);
+        ConfigureUpdates();
         status.Text = "Modo asistido: los traslados requieren autorización explícita.";
         var footer=new StackPanel();footer.Children.Add(operationProgress);footer.Children.Add(operationTime);cancelProgress.Click+=(_,_)=>{CancelDiagnostic();status.Text="Cancelación solicitada; espera a que termine la operación actual.";};footer.Children.Add(cancelProgress);footer.Children.Add(status);
         DockPanel.SetDock(footer,Dock.Bottom);root.Children.Add(footer);
@@ -42,7 +48,7 @@ public sealed partial class MainWindow : Window
         var copy=new Button{Content="Copiar resumen",Margin=new Thickness(3)};
         copy.Click+=(_,_)=>{try{CopyVisibleSummary();}catch(Exception ex){status.Text="No se pudo copiar: "+ex.Message;}};
         navigation.Children.Add(copy);
-        navigation.Children.Add(updateNotice);ConfigureUpdates();DockPanel.SetDock(navigation,Dock.Top);root.Children.Add(navigation);
+        DockPanel.SetDock(navigation,Dock.Top);root.Children.Add(navigation);
         menu.ItemsSource=ModuleCatalog.All;
         menu.SelectionChanged+=(_,_)=>{
             if(!choosingRoute&&!restoringSelection&&menu.SelectedIndex!=renderedIndex)
@@ -77,12 +83,19 @@ public sealed partial class MainWindow : Window
         content.Children.Add(button);
     }
     private void AddMutationButton(string label,Action action)=>AddAsyncButton(label,()=>RunDiagnostic(label,token=>{token.ThrowIfCancellationRequested();action();return Task.CompletedTask;}));
+    private void VerifyUpdateHeader()
+    {
+        if(updateNotice.Parent is not DockPanel header||Content is not DockPanel root||root.Children.Count==0||!ReferenceEquals(root.Children[0],header)||DockPanel.GetDock(header)!=Dock.Top||DockPanel.GetDock(updateNotice)!=Dock.Right||updateNotice.Visibility!=Visibility.Visible||updateNotice.HorizontalAlignment!=HorizontalAlignment.Right)
+            throw new InvalidOperationException("El actualizador debe permanecer visible en la cabecera superior derecha.");
+    }
     internal void VerifyNavigation()
     {
+        VerifyUpdateHeader();
         foreach(var area in NavigationLayout.Areas)
         foreach(var route in area.Routes)
         {
             NavigateRoute(route);
+            VerifyUpdateHeader();
             if(renderError is not null)throw new InvalidOperationException($"{area.Label} / {route.Label}: {renderError}");
             if(route.Module is 1 or 4 or 10)
             {
@@ -102,7 +115,7 @@ public sealed partial class MainWindow : Window
         var original=content.Children.Cast<UIElement>().ToArray();var index=renderedIndex;
         externalOperation=true;
         try{
-            foreach(var area in NavigationLayout.Areas){NavigateRoute(area.Routes[0]);if(!PreviewVisible||renderedIndex!=index||!original.SequenceEqual(content.Children.Cast<UIElement>()))throw new InvalidOperationException("La consulta alteró la pantalla de la operación.");}
+            foreach(var area in NavigationLayout.Areas){NavigateRoute(area.Routes[0]);VerifyUpdateHeader();if(!PreviewVisible||renderedIndex!=index||!original.SequenceEqual(content.Children.Cast<UIElement>()))throw new InvalidOperationException("La consulta alteró la pantalla de la operación.");}
             CloseOperationPreview();if(PreviewVisible)throw new InvalidOperationException("No se recuperó la vista original.");
         }finally{externalOperation=false;CloseOperationPreview();}
     }

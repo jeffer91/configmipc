@@ -190,3 +190,6 @@ Se corrigen importaciones WindowsQuery y Brushes de la etapa de anomalías. Nuev
 
 ### Cierre de integración de política de almacenamiento
 Ver AUDITORIA-INTEGRACION.md y sección vigente de VALIDACION.md. Se revisan rutas, referencias, diarios, navegación y documentación; CI del cierre y aceptación física pendientes. Solo main. No declarar estable.
+
+### Actualizador fijo en cabecera
+Se mueve el único botón de estado de actualización desde la barra de navegación a la esquina derecha de la cabecera fija, fuera del contenido desplazable. Se conserva la comprobación al abrir y cada seis horas, acceso manual y actualización autorizada. La prueba de navegación exige que el botón permanezca en la cabecera durante todos los módulos y vistas de operación. CI y comprobación visual física pendientes. Solo main.
