@@ -89,9 +89,20 @@ jobs:
               Get-Content (Join-Path $env:LOCALAPPDATA 'ConfigMiPC/startup-error.log') -ErrorAction SilentlyContinue
               throw 'No apareció la ventana normal de ConfigMiPC'
             }
+            Write-Host "Ventana normal comprobada: PID $($app.Id), título $($app.MainWindowTitle)"
+            # Retain the native process handle before exit; Get-Process objects alone
+            # may not expose the exit code after the process has disappeared.
+            $app = [System.Diagnostics.Process]::GetProcessById($app.Id)
+            $null = $app.Handle
             if (!$app.CloseMainWindow() -or !$app.WaitForExit(30000)) { throw 'No se cerró la ventana normal' }
-            if ($app.ExitCode -ne 0) { throw 'El arranque normal terminó con error' }
-            if (!$launcher.WaitForExit(30000) -or $launcher.ExitCode -ne 0) { throw 'El lanzador no terminó correctamente' }
+            $exitCode = $app.ExitCode
+            Write-Host "Código de salida de ConfigMiPC: $exitCode"
+            if ($exitCode -ne 0) {
+              Get-Content (Join-Path $env:LOCALAPPDATA 'ConfigMiPC/startup-error.log') -ErrorAction SilentlyContinue
+              throw "ConfigMiPC terminó con código $exitCode"
+            }
+            if (!$launcher.WaitForExit(30000)) { throw 'El lanzador no terminó' }
+            if ($launcher.ExitCode -ne 0) { throw "El lanzador terminó con código $($launcher.ExitCode)" }
           } finally {
             if ($app -and !$app.HasExited) { $app.Kill() }
             if (!$launcher.HasExited) { $launcher.Kill() }
