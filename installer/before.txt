@@ -1,0 +1,5 @@
+ConfigMiPC para Windows 11 x64
+
+Se instala para la cuenta actual, sin solicitar permisos de administrador. Si D: es una unidad fija NTFS con espacio disponible se propone D:\Programas\ConfigMiPC. Si no, se propone una carpeta del usuario: puedes seleccionar otra unidad antes de instalar.
+
+Cierra ConfigMiPC y desactiva Guardian. No se cambian rutas de Windows, no se inicia Guardian ni se migra contenido automáticamente. Las preferencias existentes se conservan en LocalAppData. Los accesos directos abren la aplicación. Para actualizar usa el botón de la cabecera. Antes de desinstalar, desactiva Guardian y restaura ajustes Gaming pendientes. No se eliminan respaldos ni datos personales. El instalador no tiene firma digital.

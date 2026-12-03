@@ -42,6 +42,43 @@ jobs:
         run: |
           if (!(Test-Path artifacts/ConfigMiPC.exe)) { throw "Ejecutable ausente" }
           (Get-FileHash artifacts/ConfigMiPC.exe -Algorithm SHA256).Hash + "  ConfigMiPC.exe" | Set-Content artifacts/SHA256.txt -Encoding ascii
+      - name: Compilar instalador Inno Setup
+        shell: pwsh
+        run: |
+          $compiler = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+          if (!$compiler) {
+            $candidate = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+            if (Test-Path $candidate) { $compiler = $candidate }
+          }
+          if (!$compiler) {
+            choco install innosetup --version=6.4.3 -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'No se pudo instalar el compilador Inno Setup.' }
+            $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          }
+          if (!(Test-Path $compiler)) { throw 'ISCC ausente' }
+          & $compiler "/DBuildId=$env:GITHUB_SHA" installer/ConfigMiPC.iss
+          if ($LASTEXITCODE -ne 0) { throw 'No se compiló el instalador.' }
+          Copy-Item installer-output/ConfigMiPC-Setup.exe artifacts/
+      - name: Probar instalación y desinstalación por usuario
+        shell: pwsh
+        run: |
+          $dest = Join-Path $env:RUNNER_TEMP ('ConfigMiPC-installed-' + [guid]::NewGuid().ToString('N'))
+          $log = Join-Path $env:RUNNER_TEMP 'ConfigMiPC-setup.log'
+          $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = Join-Path $env:RUNNER_TEMP 'ConfigMiPC-installed-bundle'
+          $p = Start-Process -FilePath (Join-Path $pwd 'artifacts/ConfigMiPC-Setup.exe') -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=""$dest""","/LOG=""$log""",'/TASKS=desktopicon') -PassThru
+          if (!$p.WaitForExit(180000)) { $p.Kill(); throw 'Tiempo de instalación excedido' }
+          if ($p.ExitCode -ne 0) { Get-Content $log -ErrorAction SilentlyContinue; throw "Instalación: $($p.ExitCode)" }
+          $exe = Join-Path $dest 'ConfigMiPC.exe'
+          if ((Get-FileHash $exe).Hash -ne (Get-FileHash artifacts/ConfigMiPC.exe).Hash) { throw 'Binario instalado incorrecto' }
+          $test = Start-Process -FilePath $exe -ArgumentList '--verify-ui' -PassThru
+          if (!$test.WaitForExit(120000)) { $test.Kill(); throw 'Tiempo de prueba excedido' }
+          if ($test.ExitCode -ne 0) { throw 'Falló navegación instalada' }
+          $sentinel = Join-Path $dest 'datos-del-usuario.txt'
+          Set-Content $sentinel 'conservar'
+          $uninstaller = Join-Path $dest 'unins000.exe'
+          $u = Start-Process -FilePath $uninstaller -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -PassThru
+          if (!$u.WaitForExit(120000)) { $u.Kill(); throw 'Tiempo de desinstalación excedido' }
+          if ($u.ExitCode -ne 0 -or (Test-Path $exe) -or !(Test-Path $sentinel)) { throw 'Desinstalación no conservó los datos o no retiró el ejecutable' }
       - uses: actions/upload-artifact@v4
         with:
           name: ConfigMiPC-win-x64
@@ -66,7 +103,10 @@ jobs:
         shell: pwsh
         run: |
           if (!(Test-Path artifacts/ConfigMiPC.exe) -or !(Test-Path artifacts/SHA256.txt) -or !(Test-Path artifacts/PRIMER-USO.md) -or !(Test-Path artifacts/Abrir-ConfigMiPC.cmd)) { throw "Paquete incompleto" }
-          Compress-Archive -Path artifacts/* -DestinationPath ConfigMiPC-win-x64.zip
+          Copy-Item artifacts/ConfigMiPC.exe,artifacts/ConfigMiPC-Setup.exe .
+          Compress-Archive -Path artifacts/ConfigMiPC.exe,artifacts/Abrir-ConfigMiPC.cmd,artifacts/PRIMER-USO.md,artifacts/SHA256.txt -DestinationPath ConfigMiPC-win-x64.zip
+          (Get-FileHash ConfigMiPC.exe -Algorithm SHA256).Hash + "  ConfigMiPC.exe" | Set-Content SHA256-exe.txt -Encoding ascii
+          (Get-FileHash ConfigMiPC-Setup.exe -Algorithm SHA256).Hash + "  ConfigMiPC-Setup.exe" | Set-Content SHA256-setup.txt -Encoding ascii
           (Get-FileHash ConfigMiPC-win-x64.zip -Algorithm SHA256).Hash + "  ConfigMiPC-win-x64.zip" | Set-Content SHA256-package.txt -Encoding ascii
       - name: Publicar compilación exacta del commit
         shell: pwsh
@@ -80,11 +120,11 @@ jobs:
           $tag = "build-$env:GITHUB_SHA"
           $existing = gh release view $tag --json assets --jq '.assets[].name' 2>$null
           if ($LASTEXITCODE -eq 0) {
-            if ($existing -contains 'ConfigMiPC-win-x64.zip' -and $existing -contains 'SHA256-package.txt') {
+            if (@('ConfigMiPC-win-x64.zip','SHA256-package.txt','ConfigMiPC.exe','ConfigMiPC-Setup.exe','SHA256-exe.txt','SHA256-setup.txt').Where({$_ -notin $existing}).Count -eq 0) {
               Write-Host "La compilación exacta ya está publicada."
               exit 0
             }
             throw "La publicación existente está incompleta. Revisar antes de sobrescribir."
           }
-          gh release create $tag ConfigMiPC-win-x64.zip SHA256-package.txt --target $env:GITHUB_SHA --title "ConfigMiPC build $($env:GITHUB_SHA.Substring(0,12))" --notes "Compilación autocontenida x64 de main. Pruebas automatizadas superadas; validación física pendiente." --prerelease
+          gh release create $tag ConfigMiPC-win-x64.zip SHA256-package.txt ConfigMiPC.exe ConfigMiPC-Setup.exe SHA256-exe.txt SHA256-setup.txt --target $env:GITHUB_SHA --title "ConfigMiPC build $($env:GITHUB_SHA.Substring(0,12))" --notes "Compilación autocontenida x64 de main. Pruebas automatizadas superadas; validación física pendiente." --prerelease
           if ($LASTEXITCODE -ne 0) { throw "No se pudo publicar el paquete." }

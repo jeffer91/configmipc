@@ -6,12 +6,28 @@ internal static class EntryPoint
     [STAThread]
     internal static int Main(string[] args)
     {
+        // Inno Setup checks the presence of this mutex; all app modes keep a handle.
+        // The uninstall preflight is read-only and must work while the uninstaller is open.
+        if(args.SequenceEqual(new[]{"--verify-uninstall"}))
+            return VerifyUninstall();
+        using var installationActivity=new Mutex(false,@"Local\ConfigMiPC.ApplicationRunning");
+        if(Mutex.TryOpenExisting(@"Local\ConfigMiPC.Setup",out var setup))
+        {
+            setup.Dispose();
+            System.Windows.MessageBox.Show("Cierra el instalador antes de abrir ConfigMiPC.","ConfigMiPC");
+            return 1;
+        }
         if(args.Contains("--guardian",StringComparer.Ordinal))
         {
             if(!string.Equals(System.IO.Path.GetFileName(Environment.ProcessPath),"ConfigMiPC.exe",StringComparison.OrdinalIgnoreCase))return 1;
             return RunGuardian();
         }
         return RunUi();
+    }
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int VerifyUninstall()
+    {
+        try{return !Modules.GuardianStore.Settings().Enabled&&Modules.GamingTuning.Pending() is null?0:1;}catch{return 1;}
     }
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int RunUi(){var app=new App();return app.Run();}

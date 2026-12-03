@@ -1,5 +1,12 @@
 # ConfigMiPC — candidato para pruebas en Windows 11 x64
 
+## Modalidades de distribución
+- ConfigMiPC-Setup.exe: instalador en español por usuario. Propone D:\Programas\ConfigMiPC si D es fija NTFS y tiene espacio; si no, propone una carpeta del usuario, revisa el destino antes de autorizar. Cierra la app, desactiva Guardian y restaura Gaming. Usa una carpeta nueva o vacía. Crea acceso Inicio y escritorio opcional. No activa Guardian, no migra datos. Para actualizar usa el botón fijo; para desinstalar usa Windows, después de desactivar Guardian y restaurar Gaming. Se conservan preferencias y respaldos; las copias de actualización pueden quedar en la carpeta.
+- ConfigMiPC.exe: portable directo, conservar nombre exacto, en carpeta local NTFS escribible (preferiblemente D), no requiere extraer ZIP. El runtime puede extraer bibliotecas nativas en TEMP. 
+- ZIP: modalidad compatible con lanzador y actualizador existente. Abrir-ConfigMiPC.cmd configura extracción local de bibliotecas.
+
+Comprueba el SHA-256 de cada descarga con su manifiesto correspondiente. No hay firma digital. Los registros siguen en LocalAppData; no se garantiza cero escrituras en C.
+
 ## Abrir sin modificar el equipo
 1. Descarga ConfigMiPC-win-x64.zip y SHA256-package.txt de la misma publicación de GitHub. Comprueba el hash del ZIP con PowerShell: Get-FileHash .\ConfigMiPC-win-x64.zip -Algorithm SHA256. Compara con el hash publicado.
 2. Restaura cualquier ajuste Gaming pendiente y detén Guardian anterior desde su pantalla. Cierra ConfigMiPC. Conserva la versión anterior.
