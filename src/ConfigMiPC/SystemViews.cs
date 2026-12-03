@@ -19,9 +19,9 @@ public sealed partial class MainWindow
         Show(ComputerHealth.Last());
         AddButton("Ir al diagnóstico general",()=>NavigateRoute(new("Diagnóstico",15)));
     }
-    private void PerformanceView()
+    private void PerformanceView()=>HealthDashboard();
+    private void AdditionalPerformanceQueries()
     {
-        HealthDashboard();
         AddText("Consultas adicionales de Windows",15,true);
         var output=QueryBox();QueryButton("Medir recursos",output,PerformanceService.Snapshot);
         AddButton("Cancelar consulta",()=>diagnostic?.Cancel());

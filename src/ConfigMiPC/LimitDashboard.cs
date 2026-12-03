@@ -33,23 +33,22 @@ public sealed partial class MainWindow
         var overview=new System.Windows.Controls.Primitives.UniformGrid{Columns=3};wrap.Children.Add(overview);
         foreach(var entry in new[]{("Configuradas",count,"#B91C1C"),("Por revisar",possible,"#B91C1C"),("No comprobadas",unknown,"#64748B")})
         {
-            var cell=new StackPanel();overview.Children.Add(new Border{Background=Brush("#F1F5F9"),CornerRadius=new CornerRadius(7),Margin=new Thickness(0,4,6,6),Padding=new Thickness(10),Child=cell});
+            var cell=new StackPanel();overview.Children.Add(new Border{Background=Brush("#F1F5F9"),CornerRadius=new CornerRadius(7),Margin=new Thickness(0,4,6,6),Padding=new Thickness(5),Child=cell});
             OverviewText(cell,entry.Item1,12);
-            cell.Children.Add(new TextBox{Text=entry.Item2.ToString(),FontSize=26,FontWeight=FontWeights.SemiBold,Foreground=Brush(entry.Item3),IsReadOnly=true,Background=Brushes.Transparent,BorderThickness=new Thickness(0)});
+            cell.Children.Add(new TextBox{Text=entry.Item2.ToString(),FontSize=18,FontWeight=FontWeights.SemiBold,Foreground=Brush(entry.Item3),IsReadOnly=true,Background=Brushes.Transparent,BorderThickness=new Thickness(0)});
         }
-        var details=new Expander{Header="Ver comprobaciones por componente",IsExpanded=false,Margin=new Thickness(0,3,0,6)};wrap.Children.Add(details);
-        var cards=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};cards.SizeChanged+=(_,_)=>{int c=cards.ActualWidth>=1350?4:cards.ActualWidth>=950?3:2;if(cards.Columns!=c)cards.Columns=c;};details.Content=cards;
-        foreach(var f in result.Findings)
-        {
-            var color=f.State switch{HardwareLimits.Configured or HardwareLimits.Possible=>"#B91C1C",HardwareLimits.Clear=>"#15803D",HardwareLimits.Info=>"#64748B",_=>"#64748B"};
-            var tile=new StackPanel();
-            cards.Children.Add(new Border{Background=Brush("#F8FAFC"),BorderBrush=Brush("#DCE3EC"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(8),Padding=new Thickness(6),Margin=new Thickness(0,0,5,5),Child=tile});
-            tile.Children.Add(new Border{Height=3,Background=Brush(color),CornerRadius=new CornerRadius(2),Margin=new Thickness(0,0,0,6)});
-            OverviewText(tile,f.Name,14);
-            tile.Children.Add(new TextBox{Text=f.Value,IsReadOnly=true,BorderThickness=new Thickness(0),Background=Brushes.Transparent,Foreground=Brush(color),TextWrapping=TextWrapping.Wrap,FontSize=18,FontWeight=FontWeights.SemiBold});
-            tile.Children.Add(new TextBlock{Text=f.State,Foreground=Brush(color),FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,2,0,4)});
-            var explanation=new Expander{Header="Detalle",IsExpanded=false,FontSize=11,ToolTip=f.Detail};var info=new StackPanel();OverviewText(info,f.Detail,12);explanation.Content=info;tile.Children.Add(explanation);
-        }
+        var details=new Expander{Header="Ver comprobaciones por componente",IsExpanded=false,Margin=new Thickness(0,2,0,3)};wrap.Children.Add(details);
+        var list=new StackPanel();details.Content=list;
+        var table=new DataGrid{ItemsSource=result.Findings,AutoGenerateColumns=false,IsReadOnly=true,CanUserAddRows=false,CanUserDeleteRows=false,HeadersVisibility=DataGridHeadersVisibility.Column,RowHeight=27,MaxHeight=220,Margin=new Thickness(0,2,0,2)};
+        table.Columns.Add(new DataGridTextColumn{Header="Componente",Binding=new System.Windows.Data.Binding("Name"),Width=new DataGridLength(1.1,DataGridLengthUnitType.Star)});
+        table.Columns.Add(new DataGridTextColumn{Header="Medición",Binding=new System.Windows.Data.Binding("Value"),Width=new DataGridLength(1,DataGridLengthUnitType.Star)});
+        table.Columns.Add(new DataGridTextColumn{Header="Estado",Binding=new System.Windows.Data.Binding("State"),Width=new DataGridLength(1,DataGridLengthUnitType.Star)});
+        list.Children.Add(table);
+        var detail=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,FontSize=12,BorderThickness=new Thickness(0),Background=Brushes.Transparent,MinHeight=45,MaxHeight=80,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};list.Children.Add(detail);
+        table.SelectionChanged+=(_,_)=>{
+            if(table.SelectedItem is LimitFinding item){detail.Text=item.Detail;detail.Foreground=Brush(item.State switch{HardwareLimits.Configured or HardwareLimits.Possible=>"#B91C1C",HardwareLimits.Clear=>"#15803D",_=>"#64748B"});}
+        };
+        if(result.Findings.Length>0)table.SelectedIndex=0;
         var actions=new WrapPanel{Margin=new Thickness(0,5,0,5)};wrap.Children.Add(actions);
         void Link(string label,Action action){var b=new Button{Content=label,Margin=new Thickness(0,0,5,5)};b.Click+=(_,_)=>{try{action();}catch(Exception ex){status.Text=ex.Message;}};actions.Children.Add(b);}
         if(pending is null&&PowerLimitReview.CanApply(result.Power))
@@ -62,8 +61,8 @@ public sealed partial class MainWindow
                 await RunDiagnostic("Ajustando máximo de CPU con corriente",async token=>{
                     try{
                         await Task.Run(()=>PowerLimitReview.Apply(expected,token),token);
-                        var snapshot=await Task.Run(()=>ComputerHealth.Capture(token),token);
-                        refresh(snapshot);status.Text="Valor máximo verificado y diagnóstico actualizado; compara rendimiento bajo carga equivalente.";
+                        var snapshot=await Task.Run(()=>ComputerHealth.Capture(token,seconds:30),token);
+                        refresh(snapshot);status.Text="Valor máximo verificado y nueva captura de 30 s; compara condiciones equivalentes en Mediciones comparables.";
                     }catch{var last=ComputerHealth.Last();if(last is not null)refresh(last);throw;}
                 },deferDuringGaming:true);
             };
@@ -78,8 +77,8 @@ public sealed partial class MainWindow
                 await RunDiagnostic("Habilitando Turbo de CPU con corriente",async token=>{
                     try{
                         await Task.Run(()=>PowerLimitReview.ApplyBoost(expected,token),token);
-                        var snapshot=await Task.Run(()=>ComputerHealth.Capture(token),token);
-                        refresh(snapshot);status.Text="Modo Turbo verificado y nueva captura guardada. Compara frecuencias bajo carga equivalente.";
+                        var snapshot=await Task.Run(()=>ComputerHealth.Capture(token,seconds:30),token);
+                        refresh(snapshot);status.Text="Modo Turbo verificado y captura de 30 s guardada. Compara frecuencias bajo carga equivalente.";
                     }catch{var last=ComputerHealth.Last();if(last is not null)refresh(last);throw;}
                 },deferDuringGaming:true);
             };

@@ -31,6 +31,29 @@ Assert(ContinuousMonitor.Assessment(sustained.Read()).Contains("/ revisar")&&!Co
 var gpuFixture=GpuEngineProbe.Aggregate([("pid_1_luid_0x00000000_0x00000001_phys_0_eng_0_engtype_3D",20),("pid_2_luid_0x00000000_0x00000001_phys_0_eng_0_engtype_3D",30),("pid_3_luid_0x00000000_0x00000001_phys_0_eng_1_engtype_Copy",10),("pid_4_luid_0x00000000_0x00000002_phys_0_eng_0_engtype_3D",75)],new Dictionary<string,uint>{{"luid_0x00000000_0x00000001",0x8086},{"luid_0x00000000_0x00000002",0x10de}});
 Assert(gpuFixture.Intel==50&&gpuFixture.Nvidia==75,"GPU por LUID y motor más activo; no sumar motores distintos");
 
+var monitorFolder=Path.Combine(Path.GetTempPath(),"ConfigMiPC-monitor-"+Guid.NewGuid().ToString("N"));
+try
+{
+    var monitorDb=new LocalDatabase(Path.Combine(monitorFolder,"test.db"));
+    var continuousTest=new ContinuousMonitor(monitorDb);
+    continuousTest.Start(1,null);
+    try
+    {
+        var until=DateTime.UtcNow.AddSeconds(15);
+        while((continuousTest.Current()?.Samples??0)<2&&continuousTest.IsRunning&&DateTime.UtcNow<until)await Task.Delay(100);
+        Assert(continuousTest.Current()?.Samples>=2,"Monitor registra muestras reales");
+        continuousTest.TogglePause();await Task.Delay(1200);
+        long pausedCount=continuousTest.Current()!.Samples;await Task.Delay(1300);
+        Assert(continuousTest.IsPaused&&continuousTest.Current()?.Samples==pausedCount,"Pausa no añade muestras");
+        continuousTest.TogglePause();
+        until=DateTime.UtcNow.AddSeconds(15);
+        while((continuousTest.Current()?.Samples??0)<=pausedCount&&continuousTest.IsRunning&&DateTime.UtcNow<until)await Task.Delay(100);
+        Assert(continuousTest.Current()?.Samples>pausedCount,"Reanudar conserva la sesión y agrega muestras");
+    }
+    finally{await continuousTest.StopAsync().WaitAsync(TimeSpan.FromSeconds(15));}
+    Assert(!continuousTest.IsRunning&&continuousTest.Current()?.State=="Finalizado"&&ContinuousMonitor.History(monitorDb).Length==1,"Finalizar guarda sesión aislada e historial");
+}
+finally{if(Directory.Exists(monitorFolder))Directory.Delete(monitorFolder,true);}
 var metric=new MetricSeries("C:",[10,null,100]);
 Assert(metric.Peak==100&&metric.Average==55&&new MetricSeries("D:",[null]).Average is null,"Picos y huecos no se convierten en cero");
 Assert(HardwareLimits.Maximum("CPU",80,true).State==HardwareLimits.Configured&&HardwareLimits.Maximum("CPU",100,true).State==HardwareLimits.Clear,"Máximo configurado de CPU");

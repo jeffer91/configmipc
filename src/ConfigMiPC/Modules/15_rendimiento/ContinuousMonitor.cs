@@ -4,7 +4,7 @@ namespace ConfigMiPC.Modules;
 
 internal sealed record MonitorPoint(DateTimeOffset Date,Dictionary<string,double?> Values,string[]? Processes=null);
 internal sealed record MonitorStats(string Name,long Valid,long Missing,double? Last,double? Min,double? Max,double? Mean,double? Median,double? P95,long HighSamples,double HighSeconds,double LongestHighSeconds,double LongestCorrelatedSeconds=0);
-internal sealed record MonitorSession(Guid Id,DateTimeOffset Started,DateTimeOffset Updated,string State,int Interval,int? DurationSeconds,long Samples,MonitorStats[] Metrics,MonitorPoint[] Recent,string[] Processes,string? Error=null);
+internal sealed record MonitorSession(Guid Id,DateTimeOffset Started,DateTimeOffset Updated,string State,int Interval,int? DurationSeconds,long Samples,MonitorStats[] Metrics,MonitorPoint[] Recent,string[] Processes,string? Error=null,double ActiveSeconds=0);
 internal sealed class MetricAccumulator(string name)
 {
     private long valid,missing,high;
@@ -32,8 +32,9 @@ internal sealed class MetricAccumulator(string name)
     internal void BreakStreak()=>streak=correlated=0;
     internal MonitorStats Read()=>new(name,valid,missing,last,min,max,valid>0?total/valid:null,Quantile(.5),Quantile(.95),high,above,longest,correlatedLongest);
 }
-internal sealed class ContinuousMonitor
+internal sealed class ContinuousMonitor(LocalDatabase? database=null)
 {
+    private readonly LocalDatabase db=database??LocalDatabase.Default;
     private const string Key="continuous-monitor-rc13";
     private readonly object gate=new();
     private CancellationTokenSource? cts;
@@ -51,12 +52,12 @@ internal sealed class ContinuousMonitor
             if(!loaded)
             {
                 loaded=true;
-                try{snapshot=LocalDatabase.Default.Read<MonitorSession>(Key);if(snapshot?.State is "Activo" or "Pausado")snapshot=snapshot with{State="Interrumpido; último guardado"};}catch{}
+                try{snapshot=db.Read<MonitorSession>(Key);if(snapshot?.State is "Activo" or "Pausado")snapshot=snapshot with{State="Interrumpido; último guardado"};}catch{}
             }
             return snapshot;
         }
     }
-    internal static MonitorSession[] History()=>LocalDatabase.Default.Read<MonitorSession[]>("continuous-monitor-history")??[];
+    internal static MonitorSession[] History(LocalDatabase? database=null)=>(database??LocalDatabase.Default).Read<MonitorSession[]>("continuous-monitor-history")??[];
     internal void Start(int interval,int? duration)
     {
         if(interval is not (1 or 2 or 5 or 10)||duration is <=0)throw new ArgumentException("Intervalo o duración inválida.");
@@ -83,9 +84,9 @@ internal sealed class ContinuousMonitor
         string state="Finalizado";string? error=null;string? saveError=null;
         MonitorSession Publish(string status)
         {
-            lock(gate){return snapshot=new(id,started,DateTimeOffset.Now,status,interval,duration,samples,accum.Values.Select(x=>x.Read()).ToArray(),recent.ToArray(),processes,error??saveError);}
+            lock(gate){return snapshot=new(id,started,DateTimeOffset.Now,status,interval,duration,samples,accum.Values.Select(x=>x.Read()).ToArray(),recent.ToArray(),processes,error??saveError,elapsed);}
         }
-        void Persist(MonitorSession session){try{LocalDatabase.Default.Write(Key,session);saveError=null;}catch(Exception ex){saveError="No se pudo guardar: "+ex.GetType().Name;}}
+        void Persist(MonitorSession session){try{db.Write(Key,session);saveError=null;}catch(Exception ex){saveError="No se pudo guardar: "+ex.GetType().Name;}}
         try
         {
             using var probe=new DiskActivityProbe();using var gpuProbe=new GpuEngineProbe();using var self=Process.GetCurrentProcess();
@@ -96,7 +97,7 @@ internal sealed class ContinuousMonitor
             bool wasPaused=false;
             while(!token.IsCancellationRequested&&(duration is null||elapsed<duration.Value))
             {
-                if(IsPaused){wasPaused=true;Publish("Pausado");await Task.Delay(500,token);continue;}
+                if(IsPaused){if(!wasPaused||DateTimeOffset.UtcNow-lastSave>=TimeSpan.FromSeconds(30)){var saved=Publish("Pausado");Persist(saved);lastSave=DateTimeOffset.UtcNow;}wasPaused=true;await Task.Delay(500,token);continue;}
                 if(wasPaused){probe.Read();gpuProbe.Read();self.Refresh();oldSelf=self.TotalProcessorTime;beforeCpu=PerformanceReview.ProcessTimes();beforeIo=PerformanceReview.IoTimes();processWatch.Restart();foreach(var accumulator in accum.Values)accumulator.BreakStreak();wasPaused=false;}
                 if(gpuTask is null&&DateTimeOffset.UtcNow>=nextGpu){gpuTask=ComputerHealth.NvidiaReading(sensorCancellation.Token);nextGpu=DateTimeOffset.UtcNow.AddSeconds(15);}
                 var sw=Stopwatch.StartNew();
@@ -157,7 +158,7 @@ internal sealed class ContinuousMonitor
         {
             lock(gate)paused=false;
             var final=Publish(state);Persist(final);
-            try{LocalDatabase.Default.Write("continuous-monitor-history",History().Where(x=>x.Id!=id).Prepend(final with{Recent=[]}).Take(12).ToArray());}
+            try{db.Write("continuous-monitor-history",History(db).Where(x=>x.Id!=id).Prepend(final with{Recent=[]}).Take(12).ToArray());}
             catch(Exception ex){saveError="Historial no guardado: "+ex.GetType().Name;}
             if(saveError is not null)Publish(state);
         }

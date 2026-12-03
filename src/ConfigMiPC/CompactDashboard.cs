@@ -105,7 +105,7 @@ public sealed partial class MainWindow
                 int pending=limits.Findings.Count(x=>x.State is HardwareLimits.Possible or HardwareLimits.Unknown);
                 Set("Restricciones",found>0?$"{found} detectadas":pending>0?"Por verificar":"Sin hallazgos",pending>0?$"{pending} por revisar":"Según diagnóstico",found>0?-1:pending>0?0:1);
             }else Set("Restricciones","—","Sin verificar",0);
-            monitorLabel.Text=session is null?"Sin sesión":$"{session.State} · {session.Samples:N0} muestras · {(session.Updated-session.Started):hh\\:mm\\:ss}";
+            monitorLabel.Text=session is null?"Sin sesión":$"{session.State} · {session.Samples:N0} muestras · {TimeSpan.FromSeconds(session.ActiveSeconds):hh\\:mm\\:ss}";
             var recent=session?.Recent.TakeLast(60).ToArray()??[];
             string metricKey=graphSelect.SelectedItem as string??"C:";
             var geometry=new StreamGeometry();using(var ctx=geometry.Open())

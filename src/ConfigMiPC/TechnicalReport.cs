@@ -48,10 +48,10 @@ internal static class TechnicalReport
         Section("Monitorización prolongada");
         void Session(MonitorSession s,bool samples)
         {
-            Line($"Inicio {s.Started:O} · último dato {s.Updated:O} · {s.State} · intervalo {s.Interval}s · {s.Samples} muestras");
+            Line($"Inicio {s.Started:O} · último dato {s.Updated:O} · {s.State} · intervalo {s.Interval}s · {s.Samples} muestras · tiempo medido {s.ActiveSeconds:N1} s");
             if(s.Error is not null)Line(s.Error);
             foreach(var x in s.Metrics)Line($"{x.Name}: válidas {x.Valid}, faltantes {x.Missing}, último {x.Last:N2}, mínimo {x.Min:N2}, promedio {x.Mean:N2}, máximo {x.Max:N2}, mediana aprox. {x.Median:N2}, P95 aprox. {x.P95:N2}, muestras >=85% {x.HighSamples}, segundos >=85% {x.HighSeconds:N1}, tramo máximo {x.LongestHighSeconds:N1}, coincidencia actividad/latencia {x.LongestCorrelatedSeconds:N1}");
-            Line("Mediana/P95 de porcentajes redondeadas; valores vacíos no equivalen a cero. C/D lógicos. E/S de proceso no se atribuye a un volumen.");
+            Line("Unidades: latencia ms, lectura/escritura bytes/s, frecuencia MHz, VRAM MiB, carga y batería %. Mediana/P95 de porcentajes redondeadas; valores vacíos no equivalen a cero. C/D lógicos. E/S de proceso no se atribuye a un volumen.");
             foreach(var p in s.Processes)Line(p);
             if(samples)
             {

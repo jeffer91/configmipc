@@ -117,6 +117,8 @@ public sealed partial class MainWindow : Window
             }
         }
         NavigateRoute(new("Resumen",1));
+        content.Measure(new Size(680,double.PositiveInfinity));
+        if(content.DesiredSize.Height>395)throw new InvalidOperationException("Resumen demasiado alto para una ventana compacta: "+content.DesiredSize.Height);
         var original=content.Children.Cast<UIElement>().ToArray();var index=renderedIndex;
         externalOperation=true;
         try{
@@ -188,7 +190,7 @@ public sealed partial class MainWindow : Window
                 case 12: CacheView(); break;
                 case 13: CleanupView(); break;
                 case 14: DuplicatesView(); break;
-                case 15: if(guardianSection=="limits")OptimizationWorkspace();else PerformanceView(); break;
+                case 15: if(guardianSection=="limits")OptimizationWorkspace();else if(guardianSection=="queries")AdditionalPerformanceQueries();else PerformanceView(); break;
                 case 16: ProfilesView(); break;
                 case 17: StartupView(); break;
                 case 18: DriversView(); break;
