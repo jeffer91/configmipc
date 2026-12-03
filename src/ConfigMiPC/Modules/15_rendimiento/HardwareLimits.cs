@@ -25,6 +25,14 @@ internal static class HardwareLimits
         value is null or 0?Unknown:PowerLimitReview.IsRestricted(value)?Configured:Clear,
         ac?"Máximo del plan con corriente. Un valor inferior puede ser intencional para controlar temperatura o ruido. No fija el uso mínimo.":"Máximo con batería; se conserva para autonomía y seguridad.");
     internal static LimitFinding Frequency(string label,uint? value)=>new(label,value is null?"No disponible":value==0?"Valor 0 (sin tope registrado)":value+" MHz",value is null?Unknown:value==0?Clear:Configured,"Tope configurado para la clase estándar del plan; no mide frecuencia real ni todas las clases híbridas.");
+    internal static LimitFinding BoostMode(string label,uint? value,bool ac)=>new(label,value is null?"No disponible":value==0?"Desactivado":$"Modo {value} habilitado",value is null?Unknown:value==0?(ac?Configured:Info):Info,"Modo PERFBOOSTMODE del plan de Windows. No confirma Turbo efectivo ni límites térmicos/eléctricos. La batería se conserva.","power");
+    internal static LimitFinding MemorySpeed(string cpu,uint nominal,uint configured)
+    {
+        if(nominal==0||configured==0)return new("RAM · velocidad","No disponible",Unknown,"Sin datos comparables.");
+        bool known=Regex.IsMatch(cpu,@"\bi7-9750H\b",RegexOptions.IgnoreCase);
+        uint expected=known?Math.Min(nominal,2666u):nominal;
+        return new("RAM · velocidad",$"{configured}/{nominal} MT/s",configured+2<expected?Possible:Info,known?$"Intel i7-9750H: máximo oficial DDR4-2666 MT/s (Intel ARK). Objetivo de referencia: {expected} MT/s; se acepta redondeo WMI. La placa puede imponer otros límites.":"Velocidad nominal del módulo no garantiza compatibilidad del procesador o placa; verificar fabricante antes de cambiar.");
+    }
     [StructLayout(LayoutKind.Explicit,Size=220)]
     private struct Mode
     {
@@ -71,6 +79,8 @@ internal static class HardwareLimits
         list.Add(Maximum("CPU · máximo con batería",power?.Dc,false));
         list.Add(Frequency("CPU · frecuencia máxima con corriente",power?.FrequencyAc));
         list.Add(Frequency("CPU · frecuencia máxima con batería",power?.FrequencyDc));
+        list.Add(BoostMode("CPU · Turbo con corriente",power?.BoostAc,true));
+        list.Add(BoostMode("CPU · Turbo con batería",power?.BoostDc,false));
         try{
             var bcd=await WindowsQuery.Run("bcdedit.exe",["/enum","{current}"],token,8);
             var flags=BootFlags(bcd);
@@ -81,7 +91,7 @@ internal static class HardwareLimits
         try
         {
             var providers=await DiagnosticProviders.Batch(["cpu","ram","paging","pagefiles"],"""
-Check 'cpu' { Get-CimInstance Win32_Processor -OperationTimeoutSec 4 | Select-Object NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed }
+Check 'cpu' { Get-CimInstance Win32_Processor -OperationTimeoutSec 4 | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed }
 Check 'ram' { Get-CimInstance Win32_PhysicalMemory -OperationTimeoutSec 4 | Select-Object -First 16 Speed,ConfiguredClockSpeed }
 Check 'paging' { Get-CimInstance Win32_ComputerSystem -OperationTimeoutSec 4 | Select-Object AutomaticManagedPagefile }
 Check 'pagefiles' { Get-CimInstance Win32_PageFileUsage -OperationTimeoutSec 4 | Select-Object -First 8 AllocatedBaseSize,CurrentUsage }
@@ -109,9 +119,9 @@ Check 'storage' { Get-CimInstance -Namespace root/Microsoft/Windows/Storage -Cla
         list.Add(new("CPU · núcleos reconocidos",logical>0&&active>0?$"{active} activos / {logical} informados":"No comparable",logical>0&&active>0?(active<logical?Possible:Info):Unknown,
             $"{active} procesadores lógicos activos. "+(logical>0?$"{cores} núcleos informados por WMI.":Why("cpu"))+" No acredita núcleos físicamente deshabilitados en firmware.","boot"));
         var ram=Rows(data,"ram");var comparable=ram.Where(x=>Num(x,"Speed")>0&&Num(x,"ConfiguredClockSpeed")>0).ToArray();
-        var slower=comparable.Count(x=>Num(x,"ConfiguredClockSpeed")<Num(x,"Speed"));
-        list.Add(new("RAM · velocidad",comparable.Length>0?string.Join(" · ",comparable.Select(x=>$"{Num(x,"ConfiguredClockSpeed")}/{Num(x,"Speed")}").Distinct())+" (WMI)":"No disponible",
-            comparable.Length==0?Unknown:slower>0?Possible:Info,comparable.Length==0?Why("ram"):"Velocidad configurada frente a nominal por módulo; no prueba compatibilidad de una frecuencia mayor."));
+        var cpuName=string.Join(" ",cpu.Select(x=>Text(x,"Name")));
+        var speedResults=comparable.Select(x=>MemorySpeed(cpuName,Num(x,"Speed"),Num(x,"ConfiguredClockSpeed"))).ToArray();
+        list.Add(new("RAM · velocidad",speedResults.Length>0?string.Join(" · ",speedResults.Select(x=>x.Value).Distinct()):"No disponible",speedResults.Length==0?Unknown:speedResults.Any(x=>x.State==Possible)?Possible:Info,speedResults.Length==0?Why("ram"):string.Join(" ",speedResults.Select(x=>x.Detail).Distinct())));
         var paging=Rows(data,"paging");var pagefiles=Rows(data,"pagefiles");bool? auto=paging.Length>0&&paging[0].TryGetProperty("AutomaticManagedPagefile",out var a)&&a.ValueKind is JsonValueKind.True or JsonValueKind.False?a.GetBoolean():null;
         list.Add(new("Memoria virtual",auto is null?"No disponible":auto.Value?"Administrada por Windows":"Configuración manual",
             auto is null?Unknown:auto.Value?Info:Possible,(auto is null?Why("paging")+". ":"")+(pagefiles.Length>0?$"Asignación observada: {pagefiles.Sum(x=>(long)Num(x,"AllocatedBaseSize"))} MB. ":"Asignación no disponible. ")+"No se cambia automáticamente.","paging"));

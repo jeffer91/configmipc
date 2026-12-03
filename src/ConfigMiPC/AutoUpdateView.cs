@@ -23,7 +23,7 @@ public sealed partial class MainWindow
     }
     private async Task CheckForUpdate(bool manual=false)
     {
-        if(checkingUpdate||diagnostic is not null||externalOperation||GamingSession.KnownGameOrRecordingRunning())
+        if(checkingUpdate||!manual&&(diagnostic is not null||externalOperation||GamingSession.KnownGameOrRecordingRunning()))
         {
             if(manual)status.Text=checkingUpdate?"Ya se está comprobando si hay actualizaciones.":"La comprobación está aplazada mientras hay una operación, un juego o una grabación en curso.";
             return;
@@ -48,6 +48,7 @@ public sealed partial class MainWindow
         if(release is {Different:true})
         {
             status.Text="Hay una actualización disponible.";
+            if(OperationActive||GamingSession.KnownGameOrRecordingRunning()){status.Text="Actualización disponible; termina la operación, juego o grabación para instalarla.";return;}
             await InstallUpdate(release);
         }
         else status.Text=release is null?"La compilación más reciente todavía no tiene un paquete publicado.":"ConfigMiPC está al día.";

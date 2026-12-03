@@ -18,6 +18,11 @@ var restrictionRead=await Task.Run(()=>HardwareLimits.Capture(CancellationToken.
 Assert(restrictionRead.Findings.Length>=12&&restrictionRead.Findings.Any(f=>f.Name=="RAM reconocida"),"Diagnóstico de restricciones de solo lectura devuelve categorías aun si proveedores no responden");
 Assert(HardwareLimits.Memory(16UL*1048576,8UL*1048576).State==HardwareLimits.Possible,"RAM reservada requiere revisión, no diagnóstico de avería");
 Assert(HardwareLimits.Memory(null,8UL*1048576).State==HardwareLimits.Unknown,"RAM sin datos no se presume libre de límites");
+Assert(HardwareLimits.MemorySpeed("Intel(R) Core(TM) i7-9750H CPU",3200,2667).State==HardwareLimits.Info,"DDR4-2666 oficial: evitar falsa alerta de frecuencia");
+Assert(HardwareLimits.MemorySpeed("Intel(R) Core(TM) i7-9750H CPU",3200,2133).State==HardwareLimits.Possible,"Frecuencia inferior a referencia requiere revisión");
+Assert(HardwareLimits.BoostMode("CPU",0,true).State==HardwareLimits.Configured&&HardwareLimits.BoostMode("CPU",null,true).State==HardwareLimits.Unknown,"Modo Turbo deshabilitado y datos desconocidos");
+var metric=new MetricSeries("C:",[10,null,100]);
+Assert(metric.Peak==100&&metric.Average==55&&new MetricSeries("D:",[null]).Average is null,"Picos y huecos no se convierten en cero");
 Assert(HardwareLimits.Maximum("CPU",80,true).State==HardwareLimits.Configured&&HardwareLimits.Maximum("CPU",100,true).State==HardwareLimits.Clear,"Máximo configurado de CPU");
 Assert(!PowerLimitReview.CanApply(new PowerLimitReading(Guid.Empty,80,80,0,0))&&!PowerLimitReview.IsRestricted(null)&&!PowerLimitReview.IsRestricted(100),"No ofrecer cambios sin plan válido o límite");
 Assert(DiagnosticProviders.Parse("advertencia") is null&&DiagnosticProviders.Parse("CMPC:invalid") is null,"Salida ajena o inválida no invalida otros proveedores");

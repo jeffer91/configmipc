@@ -2,13 +2,14 @@ using System.IO;
 using System.Runtime.InteropServices;
 using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
-internal sealed record PowerLimitReading(Guid Plan,uint? Ac,uint? Dc,uint? FrequencyAc,uint? FrequencyDc);
+internal sealed record PowerLimitReading(Guid Plan,uint? Ac,uint? Dc,uint? FrequencyAc,uint? FrequencyDc,uint? BoostAc=null,uint? BoostDc=null);
 internal sealed record PowerLimitChange(Guid Plan,uint Previous,uint Applied,DateTimeOffset Date);
 internal static class PowerLimitReview
 {
     private const string Key="processor-limit-recovery";
     private static Guid Subgroup=new("54533251-82be-4824-96c1-47b60b740d00");
     private static Guid Maximum=new("bc5038f7-23e0-4960-96da-33abaf5935ec");
+    private static Guid Boost=new("be337238-0d82-4146-a960-4f3749d470c7");
     private static Guid Frequency=new("75b0ae3f-bce0-45a7-8c89-c9611c25e100");
     [DllImport("powrprof.dll")] private static extern uint PowerGetActiveScheme(IntPtr key,out IntPtr scheme);
     [DllImport("kernel32.dll")] private static extern IntPtr LocalFree(IntPtr ptr);
@@ -29,7 +30,7 @@ internal static class PowerLimitReview
     private static uint? Percent(uint? value)=>value is <=100?value:null;
     internal static PowerLimitReading? Current()
     {
-        try{var p=Active();var r=new PowerLimitReading(p,Percent(Read(p,Maximum,true)),Percent(Read(p,Maximum,false)),Read(p,Frequency,true),Read(p,Frequency,false));return Active()==p?r:null;}
+        try{var p=Active();var r=new PowerLimitReading(p,Percent(Read(p,Maximum,true)),Percent(Read(p,Maximum,false)),Read(p,Frequency,true),Read(p,Frequency,false),Read(p,Boost,true),Read(p,Boost,false));return Active()==p?r:null;}
         catch{return null;}
     }
     internal static PowerLimitChange? Pending()=>LocalDatabase.Default.Read<PowerLimitChange>(Key);

@@ -37,18 +37,18 @@ public sealed partial class MainWindow
             OverviewText(cell,entry.Item1,12);
             cell.Children.Add(new TextBox{Text=entry.Item2.ToString(),FontSize=26,FontWeight=FontWeights.SemiBold,Foreground=Brush(entry.Item3),IsReadOnly=true,Background=Brushes.Transparent,BorderThickness=new Thickness(0)});
         }
-        var details=new Expander{Header="Ver comprobaciones por componente",IsExpanded=count>0||possible>0||unknown>0,Margin=new Thickness(0,3,0,6)};wrap.Children.Add(details);
-        var cards=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};cards.SizeChanged+=(_,_)=>{int c=cards.ActualWidth>=1100?3:2;if(cards.Columns!=c)cards.Columns=c;};details.Content=cards;
+        var details=new Expander{Header="Ver comprobaciones por componente",IsExpanded=false,Margin=new Thickness(0,3,0,6)};wrap.Children.Add(details);
+        var cards=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};cards.SizeChanged+=(_,_)=>{int c=cards.ActualWidth>=1350?4:cards.ActualWidth>=950?3:2;if(cards.Columns!=c)cards.Columns=c;};details.Content=cards;
         foreach(var f in result.Findings)
         {
             var color=f.State switch{HardwareLimits.Configured=>"#C2410C",HardwareLimits.Possible=>"#A16207",HardwareLimits.Clear=>"#15803D",HardwareLimits.Info=>"#2563EB",_=>"#64748B"};
             var tile=new StackPanel();
-            cards.Children.Add(new Border{Background=Brush("#F8FAFC"),BorderBrush=Brush("#DCE3EC"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(8),Padding=new Thickness(10),Margin=new Thickness(0,0,6,6),Child=tile});
+            cards.Children.Add(new Border{Background=Brush("#F8FAFC"),BorderBrush=Brush("#DCE3EC"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(8),Padding=new Thickness(6),Margin=new Thickness(0,0,5,5),Child=tile});
             tile.Children.Add(new Border{Height=3,Background=Brush(color),CornerRadius=new CornerRadius(2),Margin=new Thickness(0,0,0,6)});
             OverviewText(tile,f.Name,14);
             tile.Children.Add(new TextBox{Text=f.Value,IsReadOnly=true,BorderThickness=new Thickness(0),Background=Brushes.Transparent,Foreground=Brush(color),TextWrapping=TextWrapping.Wrap,FontSize=18,FontWeight=FontWeights.SemiBold});
             tile.Children.Add(new TextBlock{Text=f.State,Foreground=Brush(color),FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,2,0,4)});
-            OverviewText(tile,f.Detail,12);
+            var explanation=new Expander{Header="Detalle",IsExpanded=false,FontSize=11,ToolTip=f.Detail};var info=new StackPanel();OverviewText(info,f.Detail,12);explanation.Content=info;tile.Children.Add(explanation);
         }
         var actions=new WrapPanel{Margin=new Thickness(0,5,0,5)};wrap.Children.Add(actions);
         void Link(string label,Action action){var b=new Button{Content=label,Margin=new Thickness(0,0,5,5)};b.Click+=(_,_)=>{try{action();}catch(Exception ex){status.Text=ex.Message;}};actions.Children.Add(b);}

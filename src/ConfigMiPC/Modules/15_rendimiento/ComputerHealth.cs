@@ -3,7 +3,7 @@ using System.Text.Json;
 using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
 internal sealed record HealthTile(string Name,string Value,string State,string Detail,double? Percent=null);
-internal sealed record HealthSnapshot(DateTimeOffset Date,HealthTile[] Tiles,string[] CpuProcesses,string[] MemoryProcesses,string[] Findings,string[] Details,LimitSnapshot? Limits=null);
+internal sealed record HealthSnapshot(DateTimeOffset Date,HealthTile[] Tiles,string[] CpuProcesses,string[] MemoryProcesses,string[] Findings,string[] Details,LimitSnapshot? Limits=null,MetricSeries[]? Series=null,string[]? IoProcesses=null);
 internal static class ComputerHealth
 {
     internal const string Normal="Normal",Review="Revisar",High="Carga alta",Critical="Alerta",Unknown="Sin datos";
@@ -15,16 +15,30 @@ internal static class ComputerHealth
     }
     internal static string SpaceState(long free,long total)=>total<=0?Unknown:SystemStorageReview.Level(free,total) switch
     {"CRÍTICO"=>Critical,"ALERTA"=>Critical,"PRECAUCIÓN"=>Review,_=>Normal};
-    internal static async Task<HealthSnapshot> Capture(CancellationToken token,IProgress<(int Done,int Total,string Stage)>? progress=null)
+    internal static async Task<HealthSnapshot> Capture(CancellationToken token,IProgress<(int Done,int Total,string Stage)>? progress=null,int seconds=3)
     {
         var tiles=new List<HealthTile>();var findings=new List<string>();var details=new List<string>();
         void Guard(){token.ThrowIfCancellationRequested();if(GamingSession.KnownGameOrRecordingRunning())throw new OperationCanceledException("Análisis aplazado por juego conocido u OBS.");}
         void Stage(int n,string name){Guard();progress?.Report((n,6,name));}
-        Stage(0,"CPU, RAM, actividad de disco y procesos (3 muestras)");
-        var perf=await PerformanceReview.Capture(token);
-        tiles.Add(LoadTile("Procesador",perf.Cpu,"Promedio de tres muestras de 1 segundo. "+Safe(NativeHardware.Cpu)));
-        tiles.Add(LoadTile("Memoria RAM",perf.Memory,"Promedio de tres muestras. "+Safe(NativeHardware.Memory)));
-        tiles.Add(LoadTile("Actividad de discos C/D",perf.Disk,"Promedio de actividad del disco más ocupado en cada muestra; no mide salud física."));
+        seconds=Math.Clamp(seconds,3,120);
+        Stage(0,$"CPU, RAM y discos · {seconds} muestras");
+        var sampleProgress=new DirectProgress<int>(n=>{Guard();progress?.Report((0,6,$"Muestreo {n}/{seconds} s · CPU, RAM, discos y frecuencia"));});
+        var perf=await PerformanceReview.Capture(token,seconds,sampleProgress);
+        tiles.Add(LoadTile("Procesador",perf.Cpu,"Promedio de "+seconds+" muestras de 1 segundo. "+Safe(NativeHardware.Cpu)));
+        tiles.Add(LoadTile("Memoria RAM",perf.Memory,"Promedio de "+seconds+" muestras. "+Safe(NativeHardware.Memory)));
+        foreach(var drive in new[]{"C:","D:"})
+        {
+            var s=perf.Series?.FirstOrDefault(x=>x.Name==drive);
+            if(s is null)continue;
+            var lat=perf.Series?.FirstOrDefault(x=>x.Name==drive+" latency")?.Average;
+            var rate=perf.Series?.FirstOrDefault(x=>x.Name==drive+" bytes")?.Average;
+            var tile=LoadTile("Actividad "+drive,s.Values.All(v=>v.HasValue)?s.Average:null,$"Pico: {s.Peak?.ToString("N1")??"sin datos"} % · latencia media: {lat?.ToString("N1")??"sin datos"} ms · transferencia media: {(rate/1048576d)?.ToString("N2")??"sin datos"} MB/s.");
+            if(s.Peak>=95&&tile.State==Normal)tile=tile with{State=Review};
+            tiles.Add(tile);
+        }
+        var freq=perf.Series?.FirstOrDefault(x=>x.Name=="CPU MHz");
+        var effective=perf.Series?.FirstOrDefault(x=>x.Name=="CPU performance");
+        tiles.Add(new("Frecuencia CPU",freq?.Average is double mhz?$"{mhz:N0} MHz":"No disponible",Unknown,$"Pico de frecuencia reportada: {freq?.Peak?.ToString("N0")??"sin datos"} MHz. Rendimiento relativo máximo: {effective?.Peak?.ToString("N1")??"sin datos"} %. No prueba límites térmicos o eléctricos."));
         findings.AddRange(perf.Findings);
         Stage(1,"Capacidad, hardware y alimentación");
         var volumes=VolumeService.Read();
@@ -92,11 +106,12 @@ internal static class ComputerHealth
         Stage(4,"Comprobando restricciones de configuración");
         var limits=await HardwareLimits.Capture(token,physical);
         Stage(5,"Guardando resultado local");
-        var result=new HealthSnapshot(DateTimeOffset.Now,tiles.ToArray(),perf.CpuProcesses??[],perf.Processes,findings.Distinct().ToArray(),details.ToArray(),limits);
+        var result=new HealthSnapshot(DateTimeOffset.Now,tiles.ToArray(),perf.CpuProcesses??[],perf.Processes,findings.Distinct().ToArray(),details.ToArray(),limits,perf.Series,perf.IoProcesses);
         LocalDatabase.Default.Write("computer-health",result);
         progress?.Report((6,6,"Análisis general completado"));
         return result;
     }
+    private sealed class DirectProgress<T>(Action<T> action):IProgress<T>{public void Report(T value)=>action(value);}
     private static string Safe(Func<string> read){try{return read();}catch{return "No disponible";}}
     private static string ProviderReason(DiagnosticProvider? p)=>p is {Ok:true}?p.Rows.Length==0?"Consulta completada sin filas.":"Consulta completada.":p?.Error??"Proveedor sin respuesta.";
     private static int? CountRows(DiagnosticProvider? p)=>p is {Ok:true}?p.Rows.Length:null;

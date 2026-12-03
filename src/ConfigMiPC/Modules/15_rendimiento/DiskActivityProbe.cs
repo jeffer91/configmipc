@@ -14,25 +14,39 @@ internal sealed class DiskActivityProbe : IDisposable
         [FieldOffset(8)] public double Value;
     }
     private IntPtr query;
-    private readonly List<IntPtr> counters=[];
+    private readonly Dictionary<string,IntPtr> counters=[];
     internal DiskActivityProbe()
     {
         if(PdhOpenQueryW(null,IntPtr.Zero,out query)!=0){query=IntPtr.Zero;return;}
+        void Add(string name,string path)
+        {
+            if(PdhAddEnglishCounterW(query,path,IntPtr.Zero,out var counter)==0)counters[name]=counter;
+        }
         foreach(var drive in new[]{"C:","D:"})
-            if(PdhAddEnglishCounterW(query,@"\LogicalDisk("+drive+@")\% Idle Time",IntPtr.Zero,out var counter)==0)counters.Add(counter);
+        {
+            Add(drive,@"\LogicalDisk("+drive+@")\% Idle Time");
+            Add(drive+" latency",@"\LogicalDisk("+drive+@")\Avg. Disk sec/Transfer");
+            Add(drive+" bytes",@"\LogicalDisk("+drive+@")\Disk Bytes/sec");
+        }
+        Add("CPU MHz",@"\Processor Information(_Total)\Processor Frequency");
+        Add("CPU performance",@"\Processor Information(_Total)\% Processor Performance");
         PdhCollectQueryData(query);
+    }
+    internal Dictionary<string,double> Read()
+    {
+        var result=new Dictionary<string,double>();
+        if(query==IntPtr.Zero||counters.Count==0||PdhCollectQueryData(query)!=0)return result;
+        foreach(var (name,counter) in counters)
+        {
+            if(PdhGetFormattedCounterValue(counter,0x8200,out _,out var v)!=0||v.Status>1||!double.IsFinite(v.Value)||v.Value<0)continue;
+            result[name]=name is "C:" or "D:"?Math.Clamp(100-v.Value,0,100):name.EndsWith(" latency")?v.Value*1000:v.Value;
+        }
+        return result;
     }
     internal double? Sample()
     {
-        if(query==IntPtr.Zero||counters.Count==0||PdhCollectQueryData(query)!=0)return null;
-        double? max=null;
-        foreach(var counter in counters)
-        {
-            if(PdhGetFormattedCounterValue(counter,0x200,out _,out var v)!=0||v.Status>1||!double.IsFinite(v.Value))return null;
-            var busy=Math.Clamp(100-v.Value,0,100);
-            max=max is double old?Math.Max(old,busy):busy;
-        }
-        return max;
+        var r=Read();var values=r.Where(x=>x.Key is "C:" or "D:").Select(x=>x.Value).ToArray();
+        return values.Length==0?null:values.Max();
     }
     public void Dispose(){if(query!=IntPtr.Zero){PdhCloseQuery(query);query=IntPtr.Zero;}}
 }
