@@ -22,6 +22,13 @@ Assert(HardwareLimits.MemorySpeed("Intel(R) Core(TM) i7-9750H CPU",3200,2667).St
 Assert(HardwareLimits.MemorySpeed("Intel(R) Core(TM) i7-9750H CPU",3200,2133).State==HardwareLimits.Possible,"Frecuencia inferior a referencia requiere revisión");
 Assert(PowerLimitReview.CanApplyBoost(new PowerLimitReading(Guid.NewGuid(),100,100,0,0,0,0))&&!PowerLimitReview.CanApplyBoost(new PowerLimitReading(Guid.NewGuid(),80,100,0,0,0,0))&&!PowerLimitReview.CanApplyBoost(new PowerLimitReading(Guid.NewGuid(),100,100,0,0,1,0)),"Turbo solo si deshabilitado y máximo AC al 100%");
 Assert(HardwareLimits.BoostMode("CPU",0,true).State==HardwareLimits.Configured&&HardwareLimits.BoostMode("CPU",null,true).State==HardwareLimits.Unknown,"Modo Turbo deshabilitado y datos desconocidos");
+var accumulator=new MetricAccumulator("C:");
+accumulator.Add(100,1);accumulator.Add(null,1);accumulator.Add(10,1);
+var acc=accumulator.Read();
+Assert(acc.Valid==2&&acc.Missing==1&&acc.Mean==55&&acc.P95==100&&acc.LongestHighSeconds==1,"Estadísticas de sesión conservan picos y faltantes");
+var sustained=new MetricAccumulator("C:");for(int sample=0;sample<35;sample++)sustained.Add(99,1);
+var latency=new MetricAccumulator("C: latency");for(int sample=0;sample<35;sample++)latency.Add(25,1);
+Assert(ContinuousMonitor.Assessment(sustained.Read(),latency.Read()).Contains("/ revisar")&&!ContinuousMonitor.Assessment(sustained.Read()).Contains("/ revisar"),"Saturación necesita duración y latencia; no confundir carga con avería");
 var metric=new MetricSeries("C:",[10,null,100]);
 Assert(metric.Peak==100&&metric.Average==55&&new MetricSeries("D:",[null]).Average is null,"Picos y huecos no se convierten en cero");
 Assert(HardwareLimits.Maximum("CPU",80,true).State==HardwareLimits.Configured&&HardwareLimits.Maximum("CPU",100,true).State==HardwareLimits.Clear,"Máximo configurado de CPU");

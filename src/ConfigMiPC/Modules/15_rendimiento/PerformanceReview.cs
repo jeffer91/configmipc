@@ -62,7 +62,7 @@ internal static class PerformanceReview
         LocalDatabase.Default.Write("performance-review",History().Prepend(reading).Take(60).ToArray());
         return reading;
     }
-    private static Dictionary<(int Id,long Start),(string Name,double Seconds)> ProcessTimes()
+    internal static Dictionary<(int Id,long Start),(string Name,double Seconds)> ProcessTimes()
     {
         var result=new Dictionary<(int,long),(string,double)>();
         foreach(var p in Process.GetProcesses())
@@ -80,7 +80,7 @@ internal static class PerformanceReview
     [StructLayout(LayoutKind.Sequential)] private struct IoCounters {public ulong ReadOps,WriteOps,OtherOps,ReadBytes,WriteBytes,OtherBytes;}
     [DllImport("kernel32.dll",SetLastError=true)] [return:MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetProcessIoCounters(IntPtr process,out IoCounters counters);
-    private static Dictionary<(int Id,long Start),(string Name,ulong Bytes)> IoTimes()
+    internal static Dictionary<(int Id,long Start),(string Name,ulong Bytes)> IoTimes()
     {
         var result=new Dictionary<(int,long),(string,ulong)>();
         foreach(var p in Process.GetProcesses())using(p)

@@ -14,10 +14,11 @@ public sealed partial class MainWindow
     private void SettingsLink(string text,string uri)=>AddButton(text,()=>WindowsQuery.Open(uri));
     private void PerformanceView()
     {
-        AddText("Mide CPU durante tres segundos y consulta memoria, procesos, discos, GPU y batería según contadores disponibles. No termina procesos ni modifica el sistema. No interpreta un pico aislado como diagnóstico definitivo.");
+        HealthDashboard();
+        AddText("Consultas adicionales de Windows",15,true);
         var output=QueryBox();QueryButton("Medir recursos",output,PerformanceService.Snapshot);
         AddButton("Cancelar consulta",()=>diagnostic?.Cancel());
-        AddText("Temperaturas, latencia y GPU dependen de sensores y controladores. Para datos continuos usa el Administrador de tareas.");
+        AddText("Temperaturas, latencia y GPU dependen de sensores y controladores. Para datos continuos activa el monitor en Inicio.");
         SettingsLink("Abrir configuración de gráficos","ms-settings:display-advancedgraphics");
     }
     private void ProfilesView()

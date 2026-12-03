@@ -10,8 +10,8 @@ public sealed partial class MainWindow
         button.Setters.Add(new Setter(Control.BackgroundProperty,Brush("#FFFFFF")));
         button.Setters.Add(new Setter(Control.ForegroundProperty,Brush("#172033")));
         button.Setters.Add(new Setter(Control.BorderBrushProperty,Brush("#CBD5E1")));
-        button.Setters.Add(new Setter(Control.PaddingProperty,new Thickness(12,8,12,8)));
-        button.Setters.Add(new Setter(FrameworkElement.MinHeightProperty,34d));
+        button.Setters.Add(new Setter(Control.PaddingProperty,new Thickness(8,4,8,4)));
+        button.Setters.Add(new Setter(FrameworkElement.MinHeightProperty,28d));
         Resources[typeof(Button)]=button;
         var grid=new Style(typeof(DataGrid));
         grid.Setters.Add(new Setter(Control.BackgroundProperty,Brushes.White));

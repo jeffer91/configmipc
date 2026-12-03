@@ -67,6 +67,7 @@ public sealed partial class MainWindow
     private async Task InstallUpdate(ReleaseCheck release)
     {
         if(diagnostic is not null||externalOperation){status.Text="Termina la operación actual antes de actualizar.";return;}
+        if(continuous.IsRunning){status.Text="Finaliza la monitorización en Inicio antes de instalar la actualización.";NavigateRoute(new ConfigMiPC.Core.NavigationRoute("Resumen",1));return;}
         if(GamingTuning.Pending() is not null){status.Text="Restaura los ajustes Gaming antes de actualizar.";NavigateRoute(new ConfigMiPC.Core.NavigationRoute("Sesión y requisitos",5,"gaming"));return;}
         if(GuardianStore.Settings().Enabled){status.Text="Desactiva Guardian antes de actualizar.";NavigateRoute(new ConfigMiPC.Core.NavigationRoute("Guardian",5));return;}
         if(System.Windows.MessageBox.Show(this,"¿Descargar y actualizar ConfigMiPC?\n"+release.Notes+"\nSe verificará la integridad, se conservará el ejecutable anterior y se cerrará la aplicación para reiniciarla. No se modifican tus datos.","Actualización disponible",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;

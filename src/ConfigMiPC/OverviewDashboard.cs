@@ -10,14 +10,14 @@ public sealed partial class MainWindow
     {
         var panel=new StackPanel();
         panel.Children.Add(new TextBlock{Text=heading,FontSize=14,FontWeight=FontWeights.SemiBold,Foreground=Brush("#172033"),Margin=new Thickness(0,0,0,4)});
-        parent.Children.Add(new Border{Background=Brushes.White,BorderBrush=Brush("#DCE3EC"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(8),Padding=new Thickness(10,8,10,8),Margin=new Thickness(0,0,6,6),Child=panel});
+        parent.Children.Add(new Border{Background=Brushes.White,BorderBrush=Brush("#DCE3EC"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(8),Padding=new Thickness(7,5,7,5),Margin=new Thickness(0,0,6,6),Child=panel});
         return panel;
     }
     private void OverviewText(Panel parent,string value,int size=14)
     {
         parent.Children.Add(new TextBox{Text=value,IsReadOnly=true,BorderThickness=new Thickness(0),Background=Brushes.Transparent,Foreground=Brush("#172033"),FontSize=size,TextWrapping=TextWrapping.Wrap,Padding=new Thickness(0),Margin=new Thickness(0,0,0,2)});
     }
-    private void OverviewDashboard()
+    private void DetailedOverviewDashboard()
     {
         var volumes=VolumeService.Read();
         var settings=GuardianStore.Settings();var state=GuardianStore.State();
@@ -26,7 +26,6 @@ public sealed partial class MainWindow
         var system=volumes.FirstOrDefault(v=>v.IsSystem);
         var free=system is null||system.TotalBytes<=0?(double?)null:100d*system.FreeBytes/system.TotalBytes;
         var space=system is null?"Sin medición":SystemStorageReview.Level(system.FreeBytes,system.TotalBytes);
-        HealthDashboard();
         var extra=new Expander{Header="Estado actual, almacenamiento y actividad de ConfigMiPC",IsExpanded=false,Margin=new Thickness(0,4,0,6)};
         var supplementary=new StackPanel();extra.Content=supplementary;content.Children.Add(extra);
         var top=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};

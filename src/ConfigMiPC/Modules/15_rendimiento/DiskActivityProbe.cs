@@ -27,6 +27,8 @@ internal sealed class DiskActivityProbe : IDisposable
             Add(drive,@"\LogicalDisk("+drive+@")\% Idle Time");
             Add(drive+" latency",@"\LogicalDisk("+drive+@")\Avg. Disk sec/Transfer");
             Add(drive+" bytes",@"\LogicalDisk("+drive+@")\Disk Bytes/sec");
+            Add(drive+" read",@"\LogicalDisk("+drive+@")\Disk Read Bytes/sec");
+            Add(drive+" write",@"\LogicalDisk("+drive+@")\Disk Write Bytes/sec");
         }
         Add("CPU MHz",@"\Processor Information(_Total)\Processor Frequency");
         Add("CPU performance",@"\Processor Information(_Total)\% Processor Performance");

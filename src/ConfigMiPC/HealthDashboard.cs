@@ -7,8 +7,7 @@ public sealed partial class MainWindow
 {
     private static string HealthColor(string state)=>state switch
     {
-        ComputerHealth.Normal=>"#15803D",ComputerHealth.Review=>"#A16207",ComputerHealth.High=>"#C2410C",
-        ComputerHealth.Critical=>"#B91C1C",_=>"#64748B"
+        ComputerHealth.Normal=>"#15803D",ComputerHealth.Review or ComputerHealth.Critical=>"#B91C1C",_=>"#64748B"
     };
     private void HealthDashboard()
     {
@@ -67,7 +66,7 @@ public sealed partial class MainWindow
         {
             output.Children.Clear();
             timestamp.Text=result is null?"Sin diagnóstico general registrado":$"Última medición: {result.Date.LocalDateTime:g} · captura manual";
-            OverviewText(output,"Verde: normal en la medición · Ámbar: revisar · Naranja: carga alta · Rojo: alerta · Gris: sin datos o sin criterio de salud.",12);
+            OverviewText(output,"Verde: normal observado · Rojo: revisar problema · Texto neutro: carga alta sin diagnóstico de avería o sin verificar.",12);
             if(result is null)
             {
                 OverviewText(output,"Pulsa el botón para medir componentes, identificar los procesos que más consumen recursos y consultar problemas registrados. No se modificará Windows.");
@@ -77,7 +76,7 @@ public sealed partial class MainWindow
                 LimitDashboard(output,null,Show);
                 return;
             }
-            var cards=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};cards.SizeChanged+=(_,_)=>{var cols=cards.ActualWidth>=1350?4:cards.ActualWidth>=950?3:2;if(cards.Columns!=cols)cards.Columns=cols;};output.Children.Add(cards);
+            var cards=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};cards.SizeChanged+=(_,_)=>{var cols=cards.ActualWidth>=1000?4:cards.ActualWidth>=640?3:2;if(cards.Columns!=cols)cards.Columns=cols;};output.Children.Add(cards);
             foreach(var t in result.Tiles)HealthCard(cards,t);
             if(result.Series is {Length:>0})AddMetricCharts(output,result.Series);
             LimitDashboard(output,result.Limits,Show);
@@ -129,11 +128,11 @@ public sealed partial class MainWindow
     private void HealthCard(Panel parent,HealthTile t)
     {
         var card=new StackPanel();
-        parent.Children.Add(new Border{Background=Brush("#FFFFFF"),BorderBrush=Brush("#DCE3EC"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(8),Padding=new Thickness(7),Margin=new Thickness(0,0,5,5),VerticalAlignment=VerticalAlignment.Top,Child=card});
+        parent.Children.Add(new Border{Background=Brush("#FFFFFF"),BorderBrush=Brush("#DCE3EC"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(8),Padding=new Thickness(5),Margin=new Thickness(0,0,4,4),VerticalAlignment=VerticalAlignment.Top,Child=card});
         var color=HealthColor(t.State);
         card.Children.Add(new Border{Background=Brush(color),Height=3,CornerRadius=new CornerRadius(2),Margin=new Thickness(0,0,0,3)});
         OverviewText(card,t.Name,12);
-        card.Children.Add(new TextBox{Text=t.Value,IsReadOnly=true,BorderThickness=new Thickness(0),Background=Brushes.Transparent,FontSize=19,FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap,Foreground=Brush(color)});
+        card.Children.Add(new TextBox{Text=t.Value,IsReadOnly=true,BorderThickness=new Thickness(0),Background=Brushes.Transparent,FontSize=16,FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap,Foreground=Brush(color)});
         card.Children.Add(new TextBlock{Text=t.State,Foreground=Brush(color),FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,3,0,4)});
         if(t.Percent is double p&&double.IsFinite(p))card.Children.Add(new ProgressBar{Minimum=0,Maximum=100,Value=Math.Clamp(p,0,100),Height=5,Foreground=Brush(color),Background=Brush("#E2E8F0"),Margin=new Thickness(0,4,0,5)});
         var details=new Expander{Header="Detalle",IsExpanded=false,FontSize=11,ToolTip=t.Detail};var info=new StackPanel();OverviewText(info,t.Detail,12);details.Content=info;card.Children.Add(details);

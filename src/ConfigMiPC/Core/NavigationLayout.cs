@@ -4,7 +4,7 @@ internal sealed record NavigationArea(string Label,NavigationRoute[] Routes);
 internal static class NavigationLayout
 {
     internal static readonly NavigationArea[] Areas=[
-        new("Inicio",[new("Resumen",1),new("Recomendaciones",5,"alerts")]),
+        new("Inicio",[new("Resumen",1),new("Detalles y configuración inicial",1,"details"),new("Recomendaciones",5,"alerts")]),
         new("Programas",[new("Ubicación de programas",10),new("Uso, desinstalación y residuos",5,"programs")]),
         new("Archivos",[new("Almacenamiento",4),new("Auditoría",6),new("Traslados",7),new("Descargas",11),new("Limpieza",13),new("Duplicados",14),new("Cachés",12)]),
         new("Rendimiento",[new("Diagnóstico",15),new("Mediciones comparables",5,"performance"),new("Inicio de Windows",5,"startup"),new("Hardware",2),new("Controladores",18),new("Herramientas de inicio",17)]),

@@ -31,7 +31,7 @@ public sealed partial class MainWindow
         var unknown=result.Findings.Count(x=>x.State==HardwareLimits.Unknown);
         OverviewText(wrap,"Resultado de la última captura · la ausencia de una restricción conocida no garantiza capacidad máxima.",12);
         var overview=new System.Windows.Controls.Primitives.UniformGrid{Columns=3};wrap.Children.Add(overview);
-        foreach(var entry in new[]{("Configuradas",count,"#C2410C"),("Por revisar",possible,"#A16207"),("No comprobadas",unknown,"#64748B")})
+        foreach(var entry in new[]{("Configuradas",count,"#B91C1C"),("Por revisar",possible,"#B91C1C"),("No comprobadas",unknown,"#64748B")})
         {
             var cell=new StackPanel();overview.Children.Add(new Border{Background=Brush("#F1F5F9"),CornerRadius=new CornerRadius(7),Margin=new Thickness(0,4,6,6),Padding=new Thickness(10),Child=cell});
             OverviewText(cell,entry.Item1,12);
@@ -41,7 +41,7 @@ public sealed partial class MainWindow
         var cards=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};cards.SizeChanged+=(_,_)=>{int c=cards.ActualWidth>=1350?4:cards.ActualWidth>=950?3:2;if(cards.Columns!=c)cards.Columns=c;};details.Content=cards;
         foreach(var f in result.Findings)
         {
-            var color=f.State switch{HardwareLimits.Configured=>"#C2410C",HardwareLimits.Possible=>"#A16207",HardwareLimits.Clear=>"#15803D",HardwareLimits.Info=>"#2563EB",_=>"#64748B"};
+            var color=f.State switch{HardwareLimits.Configured or HardwareLimits.Possible=>"#B91C1C",HardwareLimits.Clear=>"#15803D",HardwareLimits.Info=>"#64748B",_=>"#64748B"};
             var tile=new StackPanel();
             cards.Children.Add(new Border{Background=Brush("#F8FAFC"),BorderBrush=Brush("#DCE3EC"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(8),Padding=new Thickness(6),Margin=new Thickness(0,0,5,5),Child=tile});
             tile.Children.Add(new Border{Height=3,Background=Brush(color),CornerRadius=new CornerRadius(2),Margin=new Thickness(0,0,0,6)});
