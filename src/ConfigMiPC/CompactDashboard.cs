@@ -45,14 +45,8 @@ public sealed partial class MainWindow
         var intervalPicker=new ComboBox{ItemsSource=new[]{1,2,5,10},SelectedIndex=1,Width=46,Margin=new Thickness(0,0,4,3),ToolTip="Intervalo entre muestras en segundos"};monitorBar.Children.Add(intervalPicker);
         monitorBar.Children.Add(new TextBlock{Text="s",Foreground=muted,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,5,0)});
         var durationPicker=new ComboBox{ItemsSource=new MonitorDuration[]{new("Continuo",null),new("30 s",30),new("5 min",300),new("15 min",900),new("30 min",1800),new("1 h",3600)},DisplayMemberPath="Label",SelectedIndex=0,Width=85,Margin=new Thickness(0,0,4,3)};monitorBar.Children.Add(durationPicker);
-        var toggle=ActionButton(monitorBar,"Activar en vivo",()=>{});toggle.Click+=async(_,_)=>{
-            try{
-                if(continuous.IsRunning){toggle.IsEnabled=false;await continuous.StopAsync();toggle.IsEnabled=true;}
-                else{continuous.Start((int)(intervalPicker.SelectedItem??2),((MonitorDuration)durationPicker.SelectedItem).Seconds);}
-                Refresh();
-            }catch(Exception ex){status.Text=ex.Message;toggle.IsEnabled=true;}
-        };
-        var pause=ActionButton(monitorBar,"Pausar",()=>{continuous.TogglePause();Refresh();});
+        var toggle=ActionButton(monitorBar,"Activar en vivo",()=>{});
+        var pause=ActionButton(monitorBar,"Pausar",()=>{});
         var monitorLabel=new TextBlock{Foreground=muted,FontSize=11,VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis};monitorBar.Children.Add(monitorLabel);
         var chart=new Canvas{Width=480,Height=45,Background=surface,ClipToBounds=true};
         var view=new Viewbox{Height=48,Stretch=Stretch.Fill,Child=chart};shell.Children.Add(view);
@@ -123,6 +117,14 @@ public sealed partial class MainWindow
             chartLabel.Text=disk is null?$"{metricKey} · últimas 60 muestras (activa el monitor)":$"{metricKey} · prom. {disk.Mean:N1}% · máx. {disk.Max:N0}% · P95 {disk.P95:N0}% · últimas 60 muestras";
             summary.Text=session?.Error??"Verde: normal observado · Rojo: problema por revisar · Neutro: sin evidencia suficiente.";
         }
+        toggle.Click+=async(_,_)=>{
+            try{
+                if(continuous.IsRunning){toggle.IsEnabled=false;await continuous.StopAsync();toggle.IsEnabled=true;}
+                else{continuous.Start((int)(intervalPicker.SelectedItem??2),((MonitorDuration)durationPicker.SelectedItem).Seconds);}
+                Refresh();
+            }catch(Exception ex){status.Text=ex.Message;toggle.IsEnabled=true;}
+        };
+        pause.Click+=(_,_)=>{continuous.TogglePause();Refresh();};
         Refresh();dashboardTimer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};dashboardTimer.Tick+=(_,_)=>Refresh();dashboardTimer.Start();
     }
     private void ShowMonitorStatistics()
