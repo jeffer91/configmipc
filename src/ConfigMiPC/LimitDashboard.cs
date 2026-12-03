@@ -29,8 +29,16 @@ public sealed partial class MainWindow
         var count=result.Findings.Count(x=>x.State==HardwareLimits.Configured);
         var possible=result.Findings.Count(x=>x.State==HardwareLimits.Possible);
         var unknown=result.Findings.Count(x=>x.State==HardwareLimits.Unknown);
-        OverviewText(wrap,$"{count} restricciones configuradas · {possible} puntos por revisar · {unknown} sin comprobar",16);
-        var cards=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};cards.SizeChanged+=(_,_)=>{int c=cards.ActualWidth>=1100?3:2;if(cards.Columns!=c)cards.Columns=c;};wrap.Children.Add(cards);
+        OverviewText(wrap,"Resultado de la última captura · la ausencia de una restricción conocida no garantiza capacidad máxima.",12);
+        var overview=new System.Windows.Controls.Primitives.UniformGrid{Columns=3};wrap.Children.Add(overview);
+        foreach(var entry in new[]{("Configuradas",count,"#C2410C"),("Por revisar",possible,"#A16207"),("No comprobadas",unknown,"#64748B")})
+        {
+            var cell=new StackPanel();overview.Children.Add(new Border{Background=Brush("#F1F5F9"),CornerRadius=new CornerRadius(7),Margin=new Thickness(0,4,6,6),Padding=new Thickness(10),Child=cell});
+            OverviewText(cell,entry.Item1,12);
+            cell.Children.Add(new TextBox{Text=entry.Item2.ToString(),FontSize=26,FontWeight=FontWeights.SemiBold,Foreground=Brush(entry.Item3),IsReadOnly=true,Background=Brushes.Transparent,BorderThickness=new Thickness(0)});
+        }
+        var details=new Expander{Header="Ver comprobaciones por componente",IsExpanded=count>0||possible>0,Margin=new Thickness(0,3,0,6)};wrap.Children.Add(details);
+        var cards=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};cards.SizeChanged+=(_,_)=>{int c=cards.ActualWidth>=1100?3:2;if(cards.Columns!=c)cards.Columns=c;};details.Content=cards;
         foreach(var f in result.Findings)
         {
             var color=f.State switch{HardwareLimits.Configured=>"#C2410C",HardwareLimits.Possible=>"#A16207",HardwareLimits.Clear=>"#15803D",HardwareLimits.Info=>"#2563EB",_=>"#64748B"};
@@ -52,9 +60,11 @@ public sealed partial class MainWindow
                 if(OperationActive)return;
                 if(MessageBox.Show(this,$"¿Cambiar solo el máximo de CPU con corriente del plan {expected.Plan} de {expected.Ac}% a 100%? Puede aumentar temperatura, ruido y consumo. No cambian batería, mínimo, voltajes ni protecciones. Si el límite se configuró por problemas térmicos, conserva el valor.","Autorizar ajuste reversible",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
                 await RunDiagnostic("Ajustando máximo de CPU con corriente",async token=>{
-                    await Task.Run(()=>PowerLimitReview.Apply(expected,token),token);
-                    var snapshot=await Task.Run(()=>ComputerHealth.Capture(token),token);
-                    refresh(snapshot);status.Text="Valor máximo verificado y diagnóstico actualizado; compara rendimiento bajo carga equivalente.";
+                    try{
+                        await Task.Run(()=>PowerLimitReview.Apply(expected,token),token);
+                        var snapshot=await Task.Run(()=>ComputerHealth.Capture(token),token);
+                        refresh(snapshot);status.Text="Valor máximo verificado y diagnóstico actualizado; compara rendimiento bajo carga equivalente.";
+                    }catch{var last=ComputerHealth.Last();if(last is not null)refresh(last);throw;}
                 },deferDuringGaming:true);
             };
         }

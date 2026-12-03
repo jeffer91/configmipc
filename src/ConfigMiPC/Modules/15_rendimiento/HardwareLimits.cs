@@ -10,7 +10,11 @@ internal sealed record LimitSnapshot(DateTimeOffset Date,LimitFinding[] Findings
 internal static class HardwareLimits
 {
     internal const string Configured="Restricción configurada",Possible="Revisar",Clear="Sin restricción observada",Unknown="No comprobado",Info="Informativo";
-    internal static string[] BootFlags(string raw)=>raw.Split('\n').Select(l=>l.Trim().Split((char[]?)null,StringSplitOptions.RemoveEmptyEntries)).Where(a=>a.Length>=2&&new[]{"numproc","onecpu","truncatememory","removememory","maxmem","groupsize","maxgroup","groupaware","usefirmwarepcisettings"}.Contains(a[0],StringComparer.OrdinalIgnoreCase)).Select(a=>string.Join(" ",a)).Take(12).ToArray();
+    internal static string[] BootFlags(string raw)=>raw.Split('\n').Select(l=>l.Trim().Split((char[]?)null,StringSplitOptions.RemoveEmptyEntries))
+        .Where(a=>a.Length>=2&&(a[0].Equals("onecpu",StringComparison.OrdinalIgnoreCase)
+            ?new[]{"yes","true","sí","si","1"}.Contains(a[1],StringComparer.OrdinalIgnoreCase)
+            :new[]{"numproc","truncatememory","removememory","maxmem"}.Contains(a[0],StringComparer.OrdinalIgnoreCase)&&a[1]!="0"&&a[1]!="0x0"))
+        .Select(a=>string.Join(" ",a)).Take(12).ToArray();
     internal static LimitFinding Memory(ulong? installed,ulong? usable)
     {
         if(installed is not ulong i||usable is not ulong u||i==0||u==0||u>i)return new("RAM reconocida","No comparable",Unknown,"No se obtuvo una capacidad instalada y utilizable comparable.");
@@ -20,7 +24,7 @@ internal static class HardwareLimits
     internal static LimitFinding Maximum(string label,uint? value,bool ac)=>new(label,value is uint v?$"{v}%":"No disponible",
         value is null or 0?Unknown:PowerLimitReview.IsRestricted(value)?Configured:Clear,
         ac?"Máximo del plan con corriente. Un valor inferior puede ser intencional para controlar temperatura o ruido. No fija el uso mínimo.":"Máximo con batería; se conserva para autonomía y seguridad.");
-    internal static LimitFinding Frequency(string label,uint? value)=>new(label,value is null?"No disponible":value==0?"Sin tope explícito":value+" MHz",value is null?Unknown:value==0?Clear:Configured,"Tope configurado para la clase estándar del plan; no mide frecuencia real ni todas las clases híbridas.");
+    internal static LimitFinding Frequency(string label,uint? value)=>new(label,value is null?"No disponible":value==0?"Valor 0 (sin tope registrado)":value+" MHz",value is null?Unknown:value==0?Clear:Configured,"Tope configurado para la clase estándar del plan; no mide frecuencia real ni todas las clases híbridas.");
     [StructLayout(LayoutKind.Explicit,Size=220)]
     private struct Mode
     {
@@ -53,7 +57,7 @@ internal static class HardwareLimits
         try
         {
             using var key=Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\DirectX\UserGpuPreferences");
-            var entries=key?.GetValueNames().Where(n=>Path.IsPathFullyQualified(n)&&File.Exists(n)&&key.GetValue(n) is string s&&Regex.IsMatch(s,@"(?:^|;)GpuPreference=1(?:;|$)",RegexOptions.IgnoreCase)).Take(12).Select(n=>Path.GetFileName(n)).ToArray()??[];
+            var entries=key?.GetValueNames().Where(n=>n.Length>=3&&char.IsAsciiLetter(n[0])&&n[1]==':'&&n[2]=='\\'&&Path.IsPathFullyQualified(n)&&File.Exists(n)&&key.GetValue(n) is string s&&Regex.IsMatch(s,@"(?:^|;)GpuPreference=1(?:;|$)",RegexOptions.IgnoreCase)).Take(12).Select(n=>Path.GetFileName(n)).ToArray()??[];
             return new("Preferencias GPU",entries.Length>0?$"{entries.Length} aplicaciones en ahorro":"Sin preferencia de ahorro detectada",entries.Length>0?Possible:Info,
                 (entries.Length>0?string.Join(", ",entries)+". ":"")+"Preferencias de ejecutables encontrados; no confirma GPU efectiva, FPS ni límites del controlador. Elegir alto rendimiento solo para aplicaciones concretas.","gpu");
         }catch{return new("Preferencias GPU","No disponible",Unknown,"Revisa gráficos en Windows.","gpu");}
@@ -70,8 +74,8 @@ internal static class HardwareLimits
         try{
             var bcd=await WindowsQuery.Run("bcdedit.exe",["/enum","{current}"],token,8);
             var flags=BootFlags(bcd);
-            list.Add(new("Arranque · RAM y núcleos",flags.Length>0?string.Join(" · ",flags):"Sin parámetros conocidos",flags.Length>0?Configured:Clear,
-                "Solo entrada de arranque actual y parámetros enumerados. No se edita BCD automáticamente; un cambio puede afectar BitLocker o el arranque.","boot"));
+            list.Add(new("Arranque · RAM y núcleos",flags.Length>0?string.Join(" · ",flags):"Sin parámetros conocidos",flags.Length>0?Possible:Clear,
+                "Parámetros explícitos de la entrada actual; se debe verificar si reducen capacidad. No se edita BCD automáticamente; un cambio puede afectar BitLocker o el arranque.","boot"));
         }catch(OperationCanceledException){throw;}catch{list.Add(new("Arranque · RAM y núcleos","Consulta no disponible",Unknown,"Puede requerir permisos administrativos. No se presupone ausencia de límites.","boot"));}
         token.ThrowIfCancellationRequested();list.Add(Display());list.Add(Gpu());
         try

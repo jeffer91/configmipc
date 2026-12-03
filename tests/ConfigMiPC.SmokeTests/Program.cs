@@ -13,6 +13,9 @@ Assert(ComputerHealth.LoadTile("CPU",null,"").State==ComputerHealth.Unknown&&Com
 Assert(ComputerHealth.LoadTile("CPU",95,"").State==ComputerHealth.High&&ComputerHealth.LoadTile("RAM",40,"").State==ComputerHealth.Normal,"Distinguir carga alta de avería");
 Assert(ComputerHealth.SpaceState(0,0)==ComputerHealth.Unknown&&ComputerHealth.SpaceState(2L*1073741824,100L*1073741824)==ComputerHealth.Critical,"Estado de capacidad distingue falta de datos y alerta");
 Assert(HardwareLimits.BootFlags("numproc 4\ntruncatememory 0x10000000\ndescription Windows").Length==2,"Detectar límites BCD sin editar");
+Assert(HardwareLimits.BootFlags("onecpu No\nremovememory 0\nusefirmwarepcisettings Yes").Length==0,"No confundir indicadores inactivos con límites");
+var restrictionRead=await Task.Run(()=>HardwareLimits.Capture(CancellationToken.None)).WaitAsync(TimeSpan.FromSeconds(60));
+Assert(restrictionRead.Findings.Length>=12&&restrictionRead.Findings.Any(f=>f.Name=="RAM reconocida"),"Diagnóstico de restricciones de solo lectura devuelve categorías aun si proveedores no responden");
 Assert(HardwareLimits.Memory(16UL*1048576,8UL*1048576).State==HardwareLimits.Possible,"RAM reservada requiere revisión, no diagnóstico de avería");
 Assert(HardwareLimits.Memory(null,8UL*1048576).State==HardwareLimits.Unknown,"RAM sin datos no se presume libre de límites");
 Assert(HardwareLimits.Maximum("CPU",80,true).State==HardwareLimits.Configured&&HardwareLimits.Maximum("CPU",100,true).State==HardwareLimits.Clear,"Máximo configurado de CPU");
