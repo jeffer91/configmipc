@@ -48,7 +48,7 @@ function Check($name,[scriptblock]$query) {
             catch(OperationCanceledException)
             {
                 try{if(!p.HasExited)p.Kill(entireProcessTree:true);}catch{}
-                try{await p.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(2));}catch{}
+                try{await p.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(2));await Task.WhenAll(outputEnded.Task,errorEnded.Task).WaitAsync(TimeSpan.FromSeconds(1));}catch{}
                 token.ThrowIfCancellationRequested();
                 reason="Tiempo de consulta excedido ("+seconds+" s).";
             }

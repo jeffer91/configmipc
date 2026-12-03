@@ -62,7 +62,7 @@ internal static class HardwareLimits
                 (entries.Length>0?string.Join(", ",entries)+". ":"")+"Preferencias de ejecutables encontrados; no confirma GPU efectiva, FPS ni límites del controlador. Elegir alto rendimiento solo para aplicaciones concretas.","gpu");
         }catch{return new("Preferencias GPU","No disponible",Unknown,"Revisa gráficos en Windows.","gpu");}
     }
-    internal static async Task<LimitSnapshot> Capture(CancellationToken token)
+    internal static async Task<LimitSnapshot> Capture(CancellationToken token,DiagnosticProvider? physical=null)
     {
         var list=new List<LimitFinding>();token.ThrowIfCancellationRequested();
         list.Add(Memory(NativeHardware.InstalledMemoryKiB(),NativeHardware.UsableMemoryKiB()));
@@ -86,7 +86,7 @@ Check 'ram' { Get-CimInstance Win32_PhysicalMemory -OperationTimeoutSec 4 | Sele
 Check 'paging' { Get-CimInstance Win32_ComputerSystem -OperationTimeoutSec 4 | Select-Object AutomaticManagedPagefile }
 Check 'pagefiles' { Get-CimInstance Win32_PageFileUsage -OperationTimeoutSec 4 | Select-Object -First 8 AllocatedBaseSize,CurrentUsage }
 """,token,12);
-            var storage=await DiagnosticProviders.Batch(["storage"],"""
+            var storage=physical is not null?new[]{physical with{Name="storage"}}:await DiagnosticProviders.Batch(["storage"],"""
 Check 'storage' { Get-CimInstance -Namespace root/Microsoft/Windows/Storage -ClassName MSFT_PhysicalDisk -OperationTimeoutSec 5 | Select-Object -First 8 FriendlyName,@{n='BusType';e={switch([int]$_.BusType){7{'USB'} 11{'SATA'} 17{'NVMe'} 8{'RAID'} 10{'SAS'} default{[string]$_.BusType}}}},MediaType }
 """,token,9);
             providers=[..providers,..storage];

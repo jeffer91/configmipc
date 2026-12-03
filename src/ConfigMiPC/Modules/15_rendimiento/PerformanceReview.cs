@@ -18,8 +18,8 @@ internal static class PerformanceReview
             if(PerformanceService.MemoryLoad() is uint m)memories.Add(m);
             if(disk.Sample() is double d)disks.Add(d);
         }
-        var end=ProcessTimes();
         var elapsed=clock.Elapsed.TotalSeconds;
+        var end=ProcessTimes();
         var cpuProcesses=end.Where(x=>start.TryGetValue(x.Key,out var old)&&x.Value.Seconds>=old.Seconds)
             .Select(x=>(x.Value.Name,Percent:100*(x.Value.Seconds-start[x.Key].Seconds)/Math.Max(0.001,elapsed)/Environment.ProcessorCount))
             .GroupBy(x=>x.Name,StringComparer.OrdinalIgnoreCase).Select(g=>(Name:g.Key,Percent:g.Sum(x=>x.Percent),Count:g.Count()))

@@ -45,7 +45,9 @@ internal static class ComputerHealth
         Guard();
         var gpu=providers.FirstOrDefault(x=>x.Name=="gpu");
         var gpuMax=gpu is {Ok:true,Rows.Length:>0}?gpu.Rows.Select(x=>Number(x,"Usage")).Where(x=>x.HasValue).Max():null;
+        Guard();
         var nvidia=await NvidiaReading(token);
+        Guard();
         if(nvidia.Length>0)
         {
             foreach(var n in nvidia)
@@ -88,7 +90,7 @@ internal static class ComputerHealth
         foreach(var t in tiles.Where(t=>t.State is Critical or Review or High))findings.Add(t.Name+": "+t.Value+" · "+t.State+". "+t.Detail);
         foreach(var p in providers.Where(x=>!x.Ok))details.Add(p.Name+": "+ProviderReason(p));
         Stage(4,"Comprobando restricciones de configuración");
-        var limits=await HardwareLimits.Capture(token);
+        var limits=await HardwareLimits.Capture(token,physical);
         Stage(5,"Guardando resultado local");
         var result=new HealthSnapshot(DateTimeOffset.Now,tiles.ToArray(),perf.CpuProcesses??[],perf.Processes,findings.Distinct().ToArray(),details.ToArray(),limits);
         LocalDatabase.Default.Write("computer-health",result);
@@ -127,7 +129,7 @@ Check 'events' {
 }
 """,token,12);
         var physical=await DiagnosticProviders.Batch(["disks"],"""
-Check 'disks' { Get-CimInstance -Namespace root/Microsoft/Windows/Storage -ClassName MSFT_PhysicalDisk -OperationTimeoutSec 6 | Select-Object -First 8 @{n='Name';e={$_.FriendlyName}},@{n='Health';e={switch([int]$_.HealthStatus){0{'Healthy'} 1{'Warning'} 2{'Unhealthy'} default{'Unknown'}}}},@{n='Operational';e={if(@($_.OperationalStatus).Count -eq 1 -and $_.OperationalStatus[0] -eq 2){'OK'}else{($_.OperationalStatus -join ', ')}}} }
+Check 'disks' { Get-CimInstance -Namespace root/Microsoft/Windows/Storage -ClassName MSFT_PhysicalDisk -OperationTimeoutSec 6 | Select-Object -First 8 @{n='Name';e={$_.FriendlyName}},FriendlyName,@{n='BusType';e={switch([int]$_.BusType){7{'USB'} 11{'SATA'} 17{'NVMe'} 8{'RAID'} 10{'SAS'} default{[string]$_.BusType}}}},@{n='Health';e={switch([int]$_.HealthStatus){0{'Healthy'} 1{'Warning'} 2{'Unhealthy'} default{'Unknown'}}}},@{n='Operational';e={if(@($_.OperationalStatus).Count -eq 1 -and $_.OperationalStatus[0] -eq 2){'OK'}else{($_.OperationalStatus -join ', ')}}} }
 """,token,12);
         var graphics=await DiagnosticProviders.Batch(["gpu","thermal"],"""
 Check 'gpu' { Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -OperationTimeoutSec 5 | Sort-Object UtilizationPercentage -Descending | Select-Object -First 8 @{n='Usage';e={[double]$_.UtilizationPercentage}} }

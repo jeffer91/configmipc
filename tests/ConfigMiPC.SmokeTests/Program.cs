@@ -25,6 +25,8 @@ var parsedProvider=DiagnosticProviders.Parse("CMPC:{\"Name\":\"test\",\"Ok\":tru
 Assert(parsedProvider is {Ok:true,Rows.Length:0},"Resultado individual JSON válido aunque no tenga filas");
 var partialProbe=await DiagnosticProviders.Batch(["quick","missing"],"Check 'quick' { [pscustomobject]@{Value=42} }; Start-Sleep -Seconds 15",CancellationToken.None,7);
 Assert(partialProbe[0].Ok&&partialProbe[0].Rows.Length==1&&!partialProbe[1].Ok,"Conservar resultados previos al vencer plazo del proveedor");
+var general=await Task.Run(()=>ComputerHealth.Capture(CancellationToken.None)).WaitAsync(TimeSpan.FromSeconds(100));
+Assert(general.Tiles.Length>=8&&general.Limits is not null&&general.Limits.Findings.Length>=12,"Diagnóstico general completo tolera consultas parciales");
 Assert(ModuleCatalog.All.Select(x=>x.Id).SequenceEqual(Enumerable.Range(1,24)),"24 módulos consecutivos");
 Assert(AuditService.Classify(".MP4").Category=="Videos","Clasificación de video");
 Assert(!AuditService.Classify(".exe").Assessment.StartsWith("Revisar posible traslado"),"Ejecutable fuera del migrador");
