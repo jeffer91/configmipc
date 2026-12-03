@@ -12,6 +12,11 @@ Console.WriteLine("Diagnóstico nativo: "+nativeWatch.ElapsedMilliseconds+" ms")
 Assert(ComputerHealth.LoadTile("CPU",null,"").State==ComputerHealth.Unknown&&ComputerHealth.LoadTile("CPU",double.NaN,"").State==ComputerHealth.Unknown,"Diagnóstico sin datos no es saludable");
 Assert(ComputerHealth.LoadTile("CPU",95,"").State==ComputerHealth.High&&ComputerHealth.LoadTile("RAM",40,"").State==ComputerHealth.Normal,"Distinguir carga alta de avería");
 Assert(ComputerHealth.SpaceState(0,0)==ComputerHealth.Unknown&&ComputerHealth.SpaceState(2L*1073741824,100L*1073741824)==ComputerHealth.Critical,"Estado de capacidad distingue falta de datos y alerta");
+Assert(HardwareLimits.BootFlags("numproc 4\ntruncatememory 0x10000000\ndescription Windows").Length==2,"Detectar límites BCD sin editar");
+Assert(HardwareLimits.Memory(16UL*1048576,8UL*1048576).State==HardwareLimits.Possible,"RAM reservada requiere revisión, no diagnóstico de avería");
+Assert(HardwareLimits.Memory(null,8UL*1048576).State==HardwareLimits.Unknown,"RAM sin datos no se presume libre de límites");
+Assert(HardwareLimits.Maximum("CPU",80,true).State==HardwareLimits.Configured&&HardwareLimits.Maximum("CPU",100,true).State==HardwareLimits.Clear,"Máximo configurado de CPU");
+Assert(!PowerLimitReview.CanApply(new PowerLimitReading(Guid.Empty,80,80,0,0))&&!PowerLimitReview.IsRestricted(null)&&!PowerLimitReview.IsRestricted(100),"No ofrecer cambios sin plan válido o límite");
 Assert(ModuleCatalog.All.Select(x=>x.Id).SequenceEqual(Enumerable.Range(1,24)),"24 módulos consecutivos");
 Assert(AuditService.Classify(".MP4").Category=="Videos","Clasificación de video");
 Assert(!AuditService.Classify(".exe").Assessment.StartsWith("Revisar posible traslado"),"Ejecutable fuera del migrador");

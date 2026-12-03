@@ -3,7 +3,7 @@ using System.Text.Json;
 using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
 internal sealed record HealthTile(string Name,string Value,string State,string Detail,double? Percent=null);
-internal sealed record HealthSnapshot(DateTimeOffset Date,HealthTile[] Tiles,string[] CpuProcesses,string[] MemoryProcesses,string[] Findings,string[] Details);
+internal sealed record HealthSnapshot(DateTimeOffset Date,HealthTile[] Tiles,string[] CpuProcesses,string[] MemoryProcesses,string[] Findings,string[] Details,LimitSnapshot? Limits=null);
 internal static class ComputerHealth
 {
     internal const string Normal="Normal",Review="Revisar",High="Carga alta",Critical="Alerta",Unknown="Sin datos";
@@ -19,7 +19,7 @@ internal static class ComputerHealth
     {
         var tiles=new List<HealthTile>();var findings=new List<string>();var details=new List<string>();
         void Guard(){token.ThrowIfCancellationRequested();if(GamingSession.KnownGameOrRecordingRunning())throw new OperationCanceledException("Análisis aplazado por juego conocido u OBS.");}
-        void Stage(int n,string name){Guard();progress?.Report((n,5,name));}
+        void Stage(int n,string name){Guard();progress?.Report((n,6,name));}
         Stage(0,"CPU, RAM, actividad de disco y procesos (3 muestras)");
         var perf=await PerformanceReview.Capture(token);
         tiles.Add(LoadTile("Procesador",perf.Cpu,"Promedio de tres muestras de 1 segundo. "+Safe(NativeHardware.Cpu)));
@@ -74,10 +74,12 @@ internal static class ComputerHealth
         if(events is {Ok:true})foreach(var row in events.Rows.Take(20))details.Add("Evento: "+Str(row,"Date")+" · "+Str(row,"Provider")+" · ID "+Str(row,"Id"));
         foreach(var t in tiles.Where(t=>t.State is Critical or Review or High))findings.Add(t.Name+": "+t.Value+" · "+t.State+". "+t.Detail);
         foreach(var p in providers.Where(x=>!x.Ok))details.Add(p.Name+": consulta no disponible.");
-        Stage(4,"Guardando resultado local");
-        var result=new HealthSnapshot(DateTimeOffset.Now,tiles.ToArray(),perf.CpuProcesses??[],perf.Processes,findings.Distinct().ToArray(),details.ToArray());
+        Stage(4,"Comprobando restricciones de configuración");
+        var limits=await HardwareLimits.Capture(token);
+        Stage(5,"Guardando resultado local");
+        var result=new HealthSnapshot(DateTimeOffset.Now,tiles.ToArray(),perf.CpuProcesses??[],perf.Processes,findings.Distinct().ToArray(),details.ToArray(),limits);
         LocalDatabase.Default.Write("computer-health",result);
-        progress?.Report((5,5,"Análisis general completado"));
+        progress?.Report((6,6,"Análisis general completado"));
         return result;
     }
     private static string Safe(Func<string> read){try{return read();}catch{return "No disponible";}}

@@ -170,5 +170,5 @@ begin
   end;
   if not Exec(ExpandConstant('{app}\ConfigMiPC.exe'), '--verify-uninstall', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ExitCode) then Exit;
   Result := ExitCode = 0;
-  if not Result then MsgBox('Abre ConfigMiPC, desactiva Guardian y restaura los ajustes Gaming pendientes antes de desinstalar.', mbError, MB_OK);
+  if not Result then MsgBox('Abre ConfigMiPC, desactiva Guardian y restaura los ajustes Gaming y de CPU pendientes antes de desinstalar.', mbError, MB_OK);
 end;

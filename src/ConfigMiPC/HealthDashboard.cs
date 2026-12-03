@@ -29,10 +29,12 @@ public sealed partial class MainWindow
                 var empty=new System.Windows.Controls.Primitives.UniformGrid{Columns=3};output.Children.Add(empty);
                 foreach(var name in new[]{"Procesador","Memoria RAM","Actividad de discos","GPU","Salud física","Eventos de Windows"})
                     HealthCard(empty,new(name,"Pendiente",ComputerHealth.Unknown,"Ejecuta el diagnóstico."));
+                LimitDashboard(output,null,Show);
                 return;
             }
             var cards=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};cards.SizeChanged+=(_,_)=>{var cols=cards.ActualWidth>=1050?3:2;if(cards.Columns!=cols)cards.Columns=cols;};output.Children.Add(cards);
             foreach(var t in result.Tiles)HealthCard(cards,t);
+            LimitDashboard(output,result.Limits,Show);
             var processes=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};output.Children.Add(processes);
             var cpu=OverviewCard(processes,"Procesos · mayor CPU (aprox.)");OverviewText(cpu,result.CpuProcesses.Length==0?"Sin datos":string.Join(Environment.NewLine,result.CpuProcesses),13);
             var ram=OverviewCard(processes,"Procesos · mayor RAM residente");OverviewText(ram,result.MemoryProcesses.Length==0?"Sin datos":string.Join(Environment.NewLine,result.MemoryProcesses),13);

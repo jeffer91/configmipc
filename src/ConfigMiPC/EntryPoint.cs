@@ -44,7 +44,7 @@ internal static class EntryPoint
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int VerifyUninstall()
     {
-        try{return !Modules.GuardianStore.Settings().Enabled&&Modules.GamingTuning.Pending() is null?0:1;}catch{return 1;}
+        try{return !Modules.GuardianStore.Settings().Enabled&&Modules.GamingTuning.Pending() is null&&Modules.PowerLimitReview.Pending() is null?0:1;}catch{return 1;}
     }
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int RunUi(){var app=new App();return app.Run();}
