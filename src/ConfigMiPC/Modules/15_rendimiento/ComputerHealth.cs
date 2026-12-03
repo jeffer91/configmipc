@@ -56,7 +56,7 @@ internal static class ComputerHealth
                 tiles.Add(new("Temperatura · "+n.Name,n.Temp is double temp?$"{temp:N0} °C":"No disponible",Unknown,"Lectura del controlador; sin umbral específico del modelo no se certifica temperatura segura."));
             }
         }
-        if(gpuMax.HasValue||nvidia.Length==0)tiles.Add(LoadTile("GPU · motor más activo",gpuMax,"Instantánea del motor más ocupado, no uso total de GPU. "+Safe(NativeHardware.Graphics)));
+        if(gpuMax.HasValue||nvidia.Length==0)tiles.Add(LoadTile("GPU · motor más activo",gpuMax,"Instantánea del motor más ocupado, no uso total de GPU. "+(gpuMax.HasValue?"":ProviderReason(gpu)+" ")+Safe(NativeHardware.Graphics)));
         else details.Add("Contadores generales GPU: "+ProviderReason(gpu));
         var physical=providers.FirstOrDefault(x=>x.Name=="disks");
         if(physical is {Ok:true,Rows.Length:>0})
@@ -119,8 +119,8 @@ internal static class ComputerHealth
     }
     private static async Task<DiagnosticProvider[]> ReadProviders(CancellationToken token)
     {
-        // Keep fast queries ahead of optional slow providers; retain completed lines on timeout.
-        var basic=await DiagnosticProviders.Batch(["devices","events"],"""
+        // Start independent groups together so slow providers do not add their timeouts.
+        var basic=DiagnosticProviders.Batch(["devices","events"],"""
 Check 'devices' { Get-CimInstance Win32_PnPEntity -Filter 'ConfigManagerErrorCode <> 0' -OperationTimeoutSec 5 | Where-Object {$_.Present -ne $false} | Select-Object -First 100 @{n='Name';e={$_.Name}},@{n='Code';e={$_.ConfigManagerErrorCode}} }
 Check 'events' {
  $filter=@{LogName='System';StartTime=(Get-Date).AddDays(-7);Level=1,2;ProviderName=@('disk','Ntfs','Microsoft-Windows-Ntfs','Microsoft-Windows-WHEA-Logger','stornvme','storahci','Microsoft-Windows-StorPort')}
@@ -128,13 +128,14 @@ Check 'events' {
  catch { if($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound*'){throw} }
 }
 """,token,12);
-        var physical=await DiagnosticProviders.Batch(["disks"],"""
-Check 'disks' { Get-CimInstance -Namespace root/Microsoft/Windows/Storage -ClassName MSFT_PhysicalDisk -OperationTimeoutSec 6 | Select-Object -First 8 @{n='Name';e={$_.FriendlyName}},FriendlyName,@{n='BusType';e={switch([int]$_.BusType){7{'USB'} 11{'SATA'} 17{'NVMe'} 8{'RAID'} 10{'SAS'} default{[string]$_.BusType}}}},@{n='Health';e={switch([int]$_.HealthStatus){0{'Healthy'} 1{'Warning'} 2{'Unhealthy'} default{'Unknown'}}}},@{n='Operational';e={if(@($_.OperationalStatus).Count -eq 1 -and $_.OperationalStatus[0] -eq 2){'OK'}else{($_.OperationalStatus -join ', ')}}} }
+        var physical=DiagnosticProviders.Batch(["disks"],"""
+Check 'disks' { Get-CimInstance -Namespace root/Microsoft/Windows/Storage -ClassName MSFT_PhysicalDisk -OperationTimeoutSec 6 | Select-Object -First 8 @{n='Name';e={$_.FriendlyName}},FriendlyName,@{n='BusType';e={switch([int]$_.BusType){7{'USB'} 11{'SATA'} 17{'NVMe'} 8{'RAID'} 10{'SAS'} default{[string]$_.BusType}}}},@{n='Health';e={switch($_.HealthStatus){0{'Healthy'} 1{'Warning'} 2{'Unhealthy'} default{'Unknown'}}}},@{n='Operational';e={if(@($_.OperationalStatus).Count -eq 1 -and $_.OperationalStatus[0] -eq 2){'OK'}else{($_.OperationalStatus -join ', ')}}} }
 """,token,12);
-        var graphics=await DiagnosticProviders.Batch(["gpu","thermal"],"""
+        var graphics=DiagnosticProviders.Batch(["gpu","thermal"],"""
 Check 'gpu' { Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -OperationTimeoutSec 5 | Sort-Object UtilizationPercentage -Descending | Select-Object -First 8 @{n='Usage';e={[double]$_.UtilizationPercentage}} }
 Check 'thermal' { Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -OperationTimeoutSec 5 | Where-Object {$_.CurrentTemperature -gt 0} | Select-Object -First 8 @{n='Name';e={$_.InstanceName}},@{n='Celsius';e={[math]::Round($_.CurrentTemperature/10.0-273.15,1)}} }
 """,token,12);
-        return [..basic,..physical,..graphics];
+        var groups=await Task.WhenAll(basic,physical,graphics);
+        return groups.SelectMany(group=>group).ToArray();
     }
 }
