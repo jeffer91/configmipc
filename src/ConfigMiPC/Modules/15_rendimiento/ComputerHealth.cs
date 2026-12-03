@@ -38,7 +38,7 @@ internal static class ComputerHealth
         }
         var freq=perf.Series?.FirstOrDefault(x=>x.Name=="CPU MHz");
         var effective=perf.Series?.FirstOrDefault(x=>x.Name=="CPU performance");
-        tiles.Add(new("Frecuencia CPU",freq?.Average is double mhz?$"{mhz:N0} MHz":"No disponible",Unknown,$"Pico de frecuencia reportada: {freq?.Peak?.ToString("N0")??"sin datos"} MHz. Rendimiento relativo máximo: {effective?.Peak?.ToString("N1")??"sin datos"} %. No prueba límites térmicos o eléctricos."));
+        tiles.Add(new("Frecuencia CPU",freq?.Average is double cpuMhz?$"{cpuMhz:N0} MHz":"No disponible",Unknown,$"Pico de frecuencia reportada: {freq?.Peak?.ToString("N0")??"sin datos"} MHz. Rendimiento relativo máximo: {effective?.Peak?.ToString("N1")??"sin datos"} %. No prueba límites térmicos o eléctricos."));
         findings.AddRange(perf.Findings);
         Stage(1,"Capacidad, hardware y alimentación");
         var volumes=VolumeService.Read();
