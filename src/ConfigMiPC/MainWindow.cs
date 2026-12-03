@@ -42,7 +42,10 @@ public sealed partial class MainWindow : Window
         var navigation=new StackPanel{Width=130,Margin=new Thickness(6,5,3,5)};
         foreach(var area in NavigationLayout.Areas)
         {
-            var nav=new Button{Content=area.Label,HorizontalContentAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,2,0,2),Padding=new Thickness(9,5,4,5)};
+            var navLabel=new StackPanel{Orientation=Orientation.Horizontal};
+            var glyph=area.Label switch{"Inicio"=>"\uE80F","Programas"=>"\uE7F4","Archivos"=>"\uE8B7","Rendimiento"=>"\uE9D9","Gaming"=>"\uE7FC",_=>"\uE713"};
+            navLabel.Children.Add(new TextBlock{Text=glyph,FontFamily=new FontFamily("Segoe MDL2 Assets"),FontSize=13,Margin=new Thickness(0,0,6,0),VerticalAlignment=VerticalAlignment.Center});navLabel.Children.Add(new TextBlock{Text=area.Label,VerticalAlignment=VerticalAlignment.Center});
+            var nav=new Button{Content=navLabel,HorizontalContentAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,2,0,2),Padding=new Thickness(7,5,3,5)};
             nav.Click+=(_,_)=>NavigateRoute(area.Routes[0]);
             areaButtons.Add(area.Label,nav);navigation.Children.Add(nav);
         }

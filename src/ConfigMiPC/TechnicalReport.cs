@@ -50,7 +50,7 @@ internal static class TechnicalReport
         {
             Line($"Inicio {s.Started:O} · último dato {s.Updated:O} · {s.State} · intervalo {s.Interval}s · {s.Samples} muestras");
             if(s.Error is not null)Line(s.Error);
-            foreach(var x in s.Metrics)Line($"{x.Name}: válidas {x.Valid}, faltantes {x.Missing}, último {x.Last:N2}, mínimo {x.Min:N2}, promedio {x.Mean:N2}, máximo {x.Max:N2}, mediana aprox. {x.Median:N2}, P95 aprox. {x.P95:N2}, muestras >=85% {x.HighSamples}, segundos >=85% {x.HighSeconds:N1}, tramo máximo {x.LongestHighSeconds:N1}");
+            foreach(var x in s.Metrics)Line($"{x.Name}: válidas {x.Valid}, faltantes {x.Missing}, último {x.Last:N2}, mínimo {x.Min:N2}, promedio {x.Mean:N2}, máximo {x.Max:N2}, mediana aprox. {x.Median:N2}, P95 aprox. {x.P95:N2}, muestras >=85% {x.HighSamples}, segundos >=85% {x.HighSeconds:N1}, tramo máximo {x.LongestHighSeconds:N1}, coincidencia actividad/latencia {x.LongestCorrelatedSeconds:N1}");
             Line("Mediana/P95 de porcentajes redondeadas; valores vacíos no equivalen a cero. C/D lógicos. E/S de proceso no se atribuye a un volumen.");
             foreach(var p in s.Processes)Line(p);
             if(samples)
@@ -66,7 +66,7 @@ internal static class TechnicalReport
         Safe("Cambios",()=>{foreach(var x in OptimizationOutcome.History().Take(30))Line($"{x.Date:O} · {x.Action} · {x.Metric} · {x.Change:N1} pp · {x.Verdict}");var p=PowerLimitReview.Pending();if(p is not null)Line($"Recuperación disponible: {PowerLimitReview.ChangeLabel(p)} {p.Previous} → {p.Applied}");});
         Section("ConfigMiPC y Guardian");
         Safe("Guardian",()=>{var g=GuardianStore.State();var set=GuardianStore.Settings();Line($"Habilitado: {set.Enabled}; pausado: {set.Paused}; reciente: {g.IsRecent}; CPU {g.GuardianCpuPercent:N2}%; RAM {g.GuardianWorkingSetBytes/1048576d:N1} MB");});
-        Line("GPU NVIDIA se consulta como máximo cada 15 s cuando el controlador permite leer una sola GPU NVIDIA; las muestras entre consultas quedan vacías y no se acumula duración de carga GPU. GPU Intel y temperatura CPU dependen de consultas puntuales disponibles. No se miden todos los sensores, FPS ni límites físicos PL1/PL2.");
+        Line("GPU NVIDIA se consulta como máximo cada 15 s cuando el controlador permite leer una sola GPU NVIDIA; las muestras entre consultas quedan vacías y no se acumula duración de carga GPU. GPU Intel y NVIDIA motor se leen mediante contadores PDH asociados por LUID DXGI, si están disponibles; temperatura CPU depende de consultas puntuales disponibles. No se miden todos los sensores, FPS ni límites físicos PL1/PL2.");
         // Eliminar rutas de perfil y nombres de usuario/equipo explícitos; no incluir inventarios de archivos o claves.
         string result=b.ToString();string profile=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if(!string.IsNullOrWhiteSpace(profile))result=result.Replace(profile,"[PERFIL]",StringComparison.OrdinalIgnoreCase);

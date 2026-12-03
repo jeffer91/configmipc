@@ -26,15 +26,15 @@ public sealed partial class MainWindow
         var shell=new StackPanel{Background=Dash("#F3F6FA","#111827")};content.Children.Add(shell);
         var header=new DockPanel{LastChildFill=true,Margin=new Thickness(0,0,0,4)};
         var stamp=new TextBlock{FontSize=11,Foreground=muted,VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis};header.Children.Add(stamp);shell.Children.Add(header);
-        var cards=new System.Windows.Controls.Primitives.UniformGrid{Columns=3};shell.Children.Add(cards);
+        var cards=new System.Windows.Controls.Primitives.UniformGrid{Columns=4};shell.Children.Add(cards);
         var fields=new Dictionary<string,(TextBlock Value,TextBlock State)>();
-        foreach(var name in new[]{"CPU","RAM","Disco C","Disco D","GPU","Restricciones"})
+        foreach(var name in new[]{"CPU","RAM","Disco C","Disco D","GPU NVIDIA","GPU Intel","CPU GHz","Restricciones"})
         {
             var grid=new Grid();grid.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});grid.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});grid.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
             var label=new TextBlock{Text=name,FontSize=11,Foreground=muted};grid.Children.Add(label);
             var value=new TextBlock{FontSize=17,FontWeight=FontWeights.SemiBold,Foreground=fg,TextTrimming=TextTrimming.CharacterEllipsis};Grid.SetRow(value,1);grid.Children.Add(value);
             var state=new TextBlock{FontSize=10,Foreground=muted,TextTrimming=TextTrimming.CharacterEllipsis};Grid.SetRow(state,2);grid.Children.Add(state);
-            var tile=new Border{Height=65,Background=surface,BorderBrush=border,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(7),Padding=new Thickness(7,3,7,3),Margin=new Thickness(0,0,4,4),Child=grid};cards.Children.Add(tile);
+            var tile=new Border{Height=62,Background=surface,BorderBrush=border,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(7),Padding=new Thickness(7,3,7,3),Margin=new Thickness(0,0,4,4),Child=grid};cards.Children.Add(tile);
             fields[name]=(value,state);
         }
         var monitorBar=new WrapPanel{Margin=new Thickness(0,2,0,2)};shell.Children.Add(monitorBar);
@@ -52,7 +52,7 @@ public sealed partial class MainWindow
         var view=new Viewbox{Height=48,Stretch=Stretch.Fill,Child=chart};shell.Children.Add(view);
         for(int i=0;i<=3;i++)chart.Children.Add(new System.Windows.Shapes.Line{X1=0,X2=480,Y1=i*15,Y2=i*15,Stroke=border,StrokeThickness=0.6});
         var line=new System.Windows.Shapes.Path{Stroke=fg,StrokeThickness=1.5};chart.Children.Add(line);
-        var graphSelect=new ComboBox{ItemsSource=new[]{"CPU","RAM","C:","D:"},SelectedIndex=2,Width=60,FontSize=11,Margin=new Thickness(4,0,4,0)};monitorBar.Children.Add(graphSelect);
+        var graphSelect=new ComboBox{ItemsSource=new[]{"CPU","RAM","C:","D:","GPU Intel","GPU NVIDIA motor"},SelectedIndex=2,Width=92,FontSize=11,Margin=new Thickness(4,0,4,0)};monitorBar.Children.Add(graphSelect);
         var chartLabel=new TextBlock{FontSize=10,Foreground=muted,TextTrimming=TextTrimming.CharacterEllipsis};shell.Children.Add(chartLabel);
         var actions=new WrapPanel{Margin=new Thickness(0,4,0,0)};shell.Children.Add(actions);
         ActionButton(actions,"Diagnóstico",()=>NavigateRoute(new("Diagnóstico",15)));
@@ -72,7 +72,7 @@ public sealed partial class MainWindow
         void StaticTile(string name,HealthTile? t)
         {
             if(t is null){Set(name,"—","Sin verificar",0);return;}
-            int verdict=t.State==ComputerHealth.Normal?1:t.State==ComputerHealth.Critical||t.State==ComputerHealth.Review&&name is not ("CPU" or "RAM" or "Disco C" or "Disco D" or "GPU")?-1:0;
+            int verdict=t.State==ComputerHealth.Normal?1:t.State==ComputerHealth.Critical||t.State==ComputerHealth.Review&&name is not ("CPU" or "RAM" or "Disco C" or "Disco D" or "GPU NVIDIA" or "GPU Intel")?-1:0;
             Set(name,t.Value,t.State==ComputerHealth.Unknown?"Sin verificar":t.State,verdict);
         }
         void Refresh()
@@ -84,15 +84,21 @@ public sealed partial class MainWindow
             foreach(var (name,key,oldName) in new[]{("CPU","CPU","Procesador"),("RAM","RAM","Memoria RAM"),("Disco C","C:","Actividad C:"),("Disco D","D:","Actividad D:")})
             {
                 var metric=session?.Metrics.FirstOrDefault(x=>x.Name==key);
-                if(metric is not {Valid:>0}){StaticTile(name,health?.Tiles.FirstOrDefault(x=>x.Name==oldName));continue;}
+                if(metric is not {Valid:>0}){if(running)Set(name,"—","Esperando medición",0);else StaticTile(name,health?.Tiles.FirstOrDefault(x=>x.Name==oldName));continue;}
                 var latency=session?.Metrics.FirstOrDefault(x=>x.Name==key+" latency");
                 string assessment=ContinuousMonitor.Assessment(metric,latency);
                 int verdict=assessment.Contains("/ revisar")?-1:metric.Valid>=3&&metric.HighSamples==0?1:0;
                 Set(name,metric.Last is double v?$"{v:N0}%":"—",assessment,verdict);
             }
-            var gpu=health?.Tiles.FirstOrDefault(x=>x.Name.Contains("NVIDIA",StringComparison.OrdinalIgnoreCase)&&!x.Name.StartsWith("Temperatura"))??health?.Tiles.FirstOrDefault(x=>x.Name.StartsWith("GPU"));
-            var gpuMetric=session?.Metrics.FirstOrDefault(x=>x.Name=="GPU NVIDIA");
-            if(gpuMetric is {Valid:>0})Set("GPU",gpuMetric.Last is double g?$"{g:N0}%":"—","NVIDIA · consulta cada 15 s",0);else StaticTile("GPU",gpu);
+            var gpu=health?.Tiles.FirstOrDefault(x=>x.Name.Contains("NVIDIA",StringComparison.OrdinalIgnoreCase)&&!x.Name.StartsWith("Temperatura"));
+            var gpuMetric=session?.Metrics.FirstOrDefault(x=>x.Name=="GPU NVIDIA motor");
+            if(gpuMetric is {Last:double nv})Set("GPU NVIDIA",$"{nv:N0}%","Motor más activo",gpuMetric.Valid>=3&&gpuMetric.HighSamples==0?1:0);
+            else if(session?.Metrics.FirstOrDefault(x=>x.Name=="GPU NVIDIA") is {Last:double driver})Set("GPU NVIDIA",$"{driver:N0}%","Sensor del controlador · 15 s",0);
+            else if(running)Set("GPU NVIDIA","—","Sin lectura en vivo",0);else StaticTile("GPU NVIDIA",gpu);
+            var intel=session?.Metrics.FirstOrDefault(x=>x.Name=="GPU Intel");
+            if(intel is {Last:double iv})Set("GPU Intel",$"{iv:N0}%","Motor más activo",intel.Valid>=3&&intel.HighSamples==0?1:0);else Set("GPU Intel","—","Sin verificar",0);
+            var freq=session?.Metrics.FirstOrDefault(x=>x.Name=="CPU MHz");
+            if(freq is {Last:double mhz})Set("CPU GHz",$"{mhz/1000:N2}","Frecuencia reportada",0);else StaticTile("CPU GHz",health?.Tiles.FirstOrDefault(x=>x.Name=="Frecuencia CPU"));
             if(health?.Limits is { } limits)
             {
                 int found=limits.Findings.Count(x=>x.State==HardwareLimits.Configured);
@@ -132,9 +138,9 @@ public sealed partial class MainWindow
         var snapshot=continuous.Current();
         var dialog=new Window{Owner=this,Title="Estadísticas de monitorización",Width=760,Height=440,MinWidth=560,MinHeight=300,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Brush("#F3F6FA")};
         var panel=new DockPanel{Margin=new Thickness(10)};
-        var note=new TextBlock{Text="Estadísticas acumuladas. P95/mediana aproximados en porcentajes. E/S total no identifica unidad; GPU NVIDIA depende del controlador.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,8)};DockPanel.SetDock(note,Dock.Top);panel.Children.Add(note);
+        var note=new TextBlock{Text="Estadísticas acumuladas. P95/mediana aproximados en porcentajes. E/S total no identifica unidad; GPU por motor más activo; NVIDIA también usa sensor del controlador.",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,8)};DockPanel.SetDock(note,Dock.Top);panel.Children.Add(note);
         var tabs=new TabControl();panel.Children.Add(tabs);
-        var table=MakeGrid(snapshot?.Metrics??[],[("Indicador","Name"),("Válidas","Valid"),("Faltantes","Missing"),("Mínimo","Min"),("Media","Mean"),("Máximo","Max"),("Mediana","Median"),("P95","P95"),("Picos","HighSamples"),("Tramo alto (s)","LongestHighSeconds")]);table.MaxHeight=double.PositiveInfinity;
+        var table=MakeGrid(snapshot?.Metrics??[],[("Indicador","Name"),("Válidas","Valid"),("Faltantes","Missing"),("Mínimo","Min"),("Media","Mean"),("Máximo","Max"),("Mediana","Median"),("P95","P95"),("Picos","HighSamples"),("Tramo alto (s)","LongestHighSeconds"),("Saturación + latencia (s)","LongestCorrelatedSeconds")]);table.MaxHeight=double.PositiveInfinity;
         tabs.Items.Add(new TabItem{Header="Estadísticas",Content=table});
         var processText=new TextBox{IsReadOnly=true,AcceptsReturn=true,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,TextWrapping=TextWrapping.Wrap,Text=snapshot is null?"Sin datos":string.Join(Environment.NewLine,snapshot.Recent.Where(x=>x.Processes is {Length:>0}).Reverse().Select(x=>x.Date.ToString("g")+Environment.NewLine+string.Join(Environment.NewLine,x.Processes!)+Environment.NewLine))};tabs.Items.Add(new TabItem{Header="Procesos por intervalo",Content=processText});
         dialog.Content=panel;dialog.ShowDialog();

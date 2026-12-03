@@ -26,9 +26,11 @@ var accumulator=new MetricAccumulator("C:");
 accumulator.Add(100,1);accumulator.Add(null,1);accumulator.Add(10,1);
 var acc=accumulator.Read();
 Assert(acc.Valid==2&&acc.Missing==1&&acc.Mean==55&&acc.P95==100&&acc.LongestHighSeconds==1,"Estadísticas de sesión conservan picos y faltantes");
-var sustained=new MetricAccumulator("C:");for(int sample=0;sample<35;sample++)sustained.Add(99,1);
-var latency=new MetricAccumulator("C: latency");for(int sample=0;sample<35;sample++)latency.Add(25,1);
-Assert(ContinuousMonitor.Assessment(sustained.Read(),latency.Read()).Contains("/ revisar")&&!ContinuousMonitor.Assessment(sustained.Read()).Contains("/ revisar"),"Saturación necesita duración y latencia; no confundir carga con avería");
+var sustained=new MetricAccumulator("C:");var independent=new MetricAccumulator("C:");for(int sample=0;sample<35;sample++){sustained.Add(99,1,true);independent.Add(99,1);}
+Assert(ContinuousMonitor.Assessment(sustained.Read()).Contains("/ revisar")&&!ContinuousMonitor.Assessment(independent.Read()).Contains("/ revisar"),"Saturación requiere actividad y latencia simultáneas");
+var gpuFixture=GpuEngineProbe.Aggregate([("pid_1_luid_0x00000000_0x00000001_phys_0_eng_0_engtype_3D",20),("pid_2_luid_0x00000000_0x00000001_phys_0_eng_0_engtype_3D",30),("pid_3_luid_0x00000000_0x00000001_phys_0_eng_1_engtype_Copy",10),("pid_4_luid_0x00000000_0x00000002_phys_0_eng_0_engtype_3D",75)],new Dictionary<string,uint>{{"luid_0x00000000_0x00000001",0x8086},{"luid_0x00000000_0x00000002",0x10de}});
+Assert(gpuFixture.Intel==50&&gpuFixture.Nvidia==75,"GPU por LUID y motor más activo; no sumar motores distintos");
+
 var metric=new MetricSeries("C:",[10,null,100]);
 Assert(metric.Peak==100&&metric.Average==55&&new MetricSeries("D:",[null]).Average is null,"Picos y huecos no se convierten en cero");
 Assert(HardwareLimits.Maximum("CPU",80,true).State==HardwareLimits.Configured&&HardwareLimits.Maximum("CPU",100,true).State==HardwareLimits.Clear,"Máximo configurado de CPU");
