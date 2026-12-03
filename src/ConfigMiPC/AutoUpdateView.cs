@@ -5,42 +5,63 @@ using ConfigMiPC.Modules;
 namespace ConfigMiPC;
 public sealed partial class MainWindow
 {
-    private readonly Button updateNotice=new(){Content="Actualización: sin comprobar",Visibility=Visibility.Visible,Padding=new Thickness(10,6,10,6),Margin=new Thickness(3)};
+    private readonly Button updateNotice=new(){Content="Actualizar",Visibility=Visibility.Visible,Padding=new Thickness(16,6,16,6),FontWeight=FontWeights.SemiBold,ToolTip="Buscar actualizaciones de ConfigMiPC en GitHub."};
     private DispatcherTimer? updateTimer;
-    private ReleaseCheck? availableUpdate;
     private bool checkingUpdate;
     private void ConfigureUpdates()
     {
-        updateNotice.Click+=async(_,_)=>{try{if(availableUpdate is not null)await InstallUpdate(availableUpdate);else NavigateRoute(new ConfigMiPC.Core.NavigationRoute("Actualización de ConfigMiPC",23));}catch(Exception ex){status.Text="Actualización no completada: "+ex.Message;}};
+        updateNotice.Click+=async(_,_)=>{
+            try{await CheckForUpdate(manual:true);}
+            catch(Exception ex){status.Text="Actualización no completada: "+ex.Message;}
+        };
         Loaded+=async(_,_)=>{
             updateTimer=new DispatcherTimer{Interval=TimeSpan.FromHours(6)};
-            updateTimer.Tick+=async(_,_)=>await CheckUpdateInBackground();
-            updateTimer.Start();await CheckUpdateInBackground();
+            updateTimer.Tick+=async(_,_)=>await CheckForUpdate();
+            updateTimer.Start();await CheckForUpdate();
         };
         Closed+=(_,_)=>updateTimer?.Stop();
     }
-    private async Task CheckUpdateInBackground()
+    private async Task CheckForUpdate(bool manual=false)
     {
-        if(checkingUpdate||diagnostic is not null||externalOperation||GamingSession.KnownGameOrRecordingRunning())return;
-        checkingUpdate=true;updateNotice.Content="Comprobando versión…";
+        if(checkingUpdate||diagnostic is not null||externalOperation||GamingSession.KnownGameOrRecordingRunning())
+        {
+            if(manual)status.Text=checkingUpdate?"Ya se está comprobando si hay actualizaciones.":"La comprobación está aplazada mientras hay una operación, un juego o una grabación en curso.";
+            return;
+        }
+        checkingUpdate=true;
+        updateNotice.ToolTip="Buscando actualizaciones en GitHub…";
+        if(manual)status.Text="Buscando actualizaciones en GitHub…";
+        ReleaseCheck? release;
         try
         {
-            var release=await UpdateService.Check(CancellationToken.None);
+            release=await UpdateService.Check(CancellationToken.None);
             ShowUpdateStatus(release);
         }
-        catch{ShowUpdateFailure();}
+        catch(Exception ex)
+        {
+            ShowUpdateFailure();
+            if(manual)status.Text="No se pudo comprobar GitHub: "+ex.Message;
+            return;
+        }
         finally{checkingUpdate=false;}
+        if(!manual)return;
+        if(release is {Different:true})
+        {
+            status.Text="Hay una actualización disponible.";
+            await InstallUpdate(release);
+        }
+        else status.Text=release is null?"La compilación más reciente todavía no tiene un paquete publicado.":"ConfigMiPC está al día.";
     }
     private void ShowUpdateStatus(ReleaseCheck? release)
     {
-        availableUpdate=release is {Different:true}?release:null;
-        updateNotice.Content=release is null?"Actualización: publicación pendiente":release.Different?"Actualizar ConfigMiPC":"ConfigMiPC al día";
-        updateNotice.ToolTip="Comprobación: "+DateTimeOffset.Now.ToLocalTime().ToString("g")+" · "+(release?.Tag??"Sin paquete confirmado para main")+". Pulsa para revisar.";
+        updateNotice.Content="Actualizar";
+        var result=release is null?"Publicación pendiente.":release.Different?"Actualización disponible.":"ConfigMiPC está al día.";
+        updateNotice.ToolTip=result+" Pulsa para buscar en GitHub.";
     }
     private void ShowUpdateFailure()
     {
-        availableUpdate=null;updateNotice.Content="Actualización: sin verificar";
-        updateNotice.ToolTip="No se pudo comprobar GitHub. Pulsa para buscar manualmente.";
+        updateNotice.Content="Actualizar";
+        updateNotice.ToolTip="No se pudo comprobar GitHub. Pulsa para volver a buscar.";
     }
     private async Task InstallUpdate(ReleaseCheck release)
     {
