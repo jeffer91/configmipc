@@ -62,6 +62,13 @@ Assert(FolderGrowthReview.Association(@"C:\Apps\EjemploOtro",[locationFixture])=
 Assert(ApplicationDestinations.Catalog.Select(x=>x.Id).Distinct().Count()==ApplicationDestinations.Catalog.Length,"Guías sin identidades duplicadas");
 Assert(ApplicationDestinations.Catalog.Where(x=>x.Tool.Length>0).Select(x=>x.Tool).Order().SequenceEqual(new[]{"npm","nuget-http","pip","uv"}),"Solo cachés compatibles admiten modificación en guías");
 Assert(CacheService.Tools.Length==5&&CacheService.Tools.Select(CacheService.Variable).Distinct().Count()==5,"Lista cerrada de variables de usuario");
+var childTemp=new System.Diagnostics.ProcessStartInfo("winget.exe"){UseShellExecute=false};
+var previousTemp=Environment.GetEnvironmentVariable("TEMP",EnvironmentVariableTarget.Process);
+InstallerTemporary.SetChildEnvironment(childTemp,@"D:\ConfigMiPC-Temp-test");
+Assert(childTemp.Environment["TEMP"]==@"D:\ConfigMiPC-Temp-test"&&childTemp.Environment["TMP"]==@"D:\ConfigMiPC-Temp-test","Redirección limitada al proceso hijo");
+Assert(Environment.GetEnvironmentVariable("TEMP",EnvironmentVariableTarget.Process)==previousTemp,"No altera entorno del proceso actual");
+Assert(InstallerTemporary.Apply(childTemp,false,"winget") is null&&InstallerTemporary.Apply(childTemp,true,"msstore") is null,"Sin autorización o Microsoft Store no redirige");
+Reject(()=>InstallerTemporary.SetChildEnvironment(childTemp,"relative"),"Rechazar ruta temporal relativa");
 Assert(!CacheService.SupportedVariable("TEMP")&&!CacheService.SupportedVariable("TMP")&&!CacheService.SupportedVariable("NUGET_PACKAGES"),"No modificar temporales globales ni paquetes");
 Assert(CacheService.SupportedVariable("NUGET_SCRATCH")&&CacheService.Relative("nuget-scratch")==@"Temporales\NuGet","Temporal específico y reversible");
 Assert(ApplicationDestinations.Catalog.Where(g=>g.Tool.Length>0).All(g=>g.Relative==CacheService.Relative(g.Tool)),"Guías coinciden con configuración de cachés");

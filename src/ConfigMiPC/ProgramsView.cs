@@ -186,6 +186,6 @@ public sealed partial class MainWindow
         AddButton("Revisar otros datos por carpeta",()=>NavigateRoute(new("Almacenamiento",4)));
         AddButton("Abrir almacenamiento de Windows",()=>WindowsQuery.Open("ms-settings:storagesense"));
         AddButton("Restaurar configuración anterior",()=>NavigateRoute(new("Recuperación",22)));
-        AddText("La medición es acotada, puede ser parcial y no demuestra espacio recuperable. No se cambia TEMP/TMP global, AppData, ProgramData, paquetes globales de NuGet ni temporales de Windows. La configuración por proyecto, proceso o aplicación puede prevalecer.");
+        AddText("La medición es acotada, puede ser parcial y no demuestra espacio recuperable. Para temporales de instalaciones WinGet, activa la opción en Programas / Instalar y actualizar. No se cambia TEMP/TMP global, AppData, ProgramData, paquetes globales de NuGet ni temporales de Windows. La configuración por proyecto, proceso o aplicación puede prevalecer.");
     }
 }

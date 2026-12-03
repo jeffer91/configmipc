@@ -24,3 +24,6 @@ En Windows con SDK .NET 10:
 - dotnet publish src/ConfigMiPC/ConfigMiPC.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o artifacts
 
 La CI publica únicamente el candidato aprobado correspondiente al commit exacto de main. Las pruebas físicas siguen pendientes. Ver [VALIDACION.md](VALIDACION.md), [AUDITORIA-INTEGRACION.md](AUDITORIA-INTEGRACION.md) y DECISIONES.md para historia y límites.
+
+### Instalación EXE y temporales de instaladores
+Las nuevas publicaciones incluyen ConfigMiPC-Setup.exe, ConfigMiPC.exe y los hashes correspondientes. El instalador por usuario crea accesos y desinstalador; conserva los datos de usuario. En el asistente de programas puede autorizarse TEMP/TMP en la unidad secundaria para el proceso WinGet. Se crean carpetas privadas por ejecución y se detiene la cola si no se valida la unidad o sus permisos. No cambia el entorno del sistema ni garantiza que terceros respeten la ruta. No mueve AppData ni elimina temporales anteriores. Validación física pendiente.

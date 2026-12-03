@@ -28,6 +28,14 @@ internal static class CacheInventory
             ("Temporales locales del usuario",Path.Combine(local,"Temp"))
         };
         try{var target=PreferredPaths.Target();foreach(var tool in CacheService.Tools)candidates.Add((tool+" (destino preferido)",Path.Combine(target.Root,CacheService.Relative(tool))));}catch(IOException){}
+        // No enumerate arbitrary paths; sample a bounded number of own temporary directory names.
+        try
+        {
+            var target=PreferredPaths.Target();
+            foreach(var dir in Directory.EnumerateDirectories(target.Root,"ConfigMiPC-Temp-*",SearchOption.TopDirectoryOnly).Take(12))
+                candidates.Add(("Temporales de instaladores ConfigMiPC (revisión)",dir));
+        }
+        catch(IOException){}catch(UnauthorizedAccessException){}
         var results=new List<CacheSample>();var global=Stopwatch.StartNew();
         foreach(var (name,path) in candidates.DistinctBy(x=>x.Path,StringComparer.OrdinalIgnoreCase))
         {

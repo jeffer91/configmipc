@@ -87,7 +87,7 @@ internal static class PackageCenter
         while((n=await reader.ReadAsync(buf.AsMemory()))>0){sb.Append(buf,0,n);if(sb.Length>65536)sb.Remove(0,sb.Length-65536);}
         return sb.ToString();
     }
-    internal static async Task<Execution> Execute(ProgramEntry p,bool upgrade,string? folder,bool preferSilent=false)
+    internal static async Task<Execution> Execute(ProgramEntry p,bool upgrade,string? folder,bool preferSilent=false,bool secondaryTemporary=false)
     {
         if(!upgrade&&p.Source=="winget")
         {
@@ -105,6 +105,8 @@ internal static class PackageCenter
         var psi=new ProcessStartInfo(path){UseShellExecute=false,CreateNoWindow=silent,RedirectStandardOutput=silent,RedirectStandardError=silent};
         if(silent){psi.StandardOutputEncoding=Encoding.UTF8;psi.StandardErrorEncoding=Encoding.UTF8;}
         foreach(var a in args)psi.ArgumentList.Add(a);
+        var temporary=InstallerTemporary.Apply(psi,secondaryTemporary,p.Source);
+        File.AppendAllText(log,temporary is null?"Temporales: entorno habitual del proveedor.\n":"TEMP/TMP del proceso WinGet: "+temporary+"\nNo garantiza que el instalador respete las variables; se conservan los archivos.\n");
         using var process=Process.Start(psi)??throw new IOException("No se pudo iniciar WinGet. Registro: "+log);
         Task<string>? stdout=silent?Tail(process.StandardOutput):null,stderr=silent?Tail(process.StandardError):null;
         await process.WaitForExitAsync();

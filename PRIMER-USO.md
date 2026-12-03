@@ -35,3 +35,8 @@ No es una versión estable. No garantiza cero escrituras en C ni que todas las a
 
 ## Cómo reportar un problema
 Indica commit de la publicación, pantalla, acción, resultado esperado, resultado observado, mensajes copiados, si había juego/OBS y si Guardian estaba activo. No compartas rutas personales, credenciales ni archivos privados. Prioriza fallos de pérdida de datos, recuperación, autorización y bloqueo. No incorporar nuevas funciones hasta revisar los resultados de aceptación.
+
+## Instalación y temporales de programas
+La publicación nueva incluye ConfigMiPC-Setup.exe (instalador) y ConfigMiPC.exe (ejecutable independiente), además del ZIP portable. Comprueba SHA256-setup.txt o SHA256-exe.txt de la misma publicación. El instalador permite elegir carpeta y crea un acceso en Inicio; el acceso de escritorio es optativo. Cierra la aplicación y desactiva Guardian antes de instalar. No hay firma digital.
+
+En Programas / Instalar y actualizar, marca **Usar unidad secundaria para temporales de instaladores WinGet**. Se propone si hay unidad secundaria guardada. Al confirmar la cola se crean carpetas privadas ConfigMiPC-Temp-* en esa unidad, una por ejecución. Solo se cambian TEMP/TMP del proceso hijo WinGet; la ruta queda en su registro. Si no se puede validar la unidad o sus permisos se detiene la cola. No afecta a Microsoft Store, servicios, procesos elevados independientes ni instaladores que elijan su propia ruta. Los archivos anteriores se conservan. No se eliminan temporales automáticamente; revisa Archivos / Cachés. Desmarcar la opción evita redirigir las siguientes ejecuciones. Comprueba el caso EA app en Windows real: todavía no está verificado que herede el entorno de WinGet.

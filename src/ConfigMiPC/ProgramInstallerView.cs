@@ -26,6 +26,7 @@ public sealed partial class MainWindow
         var mode=new ComboBox{ItemsSource=new[]{"Todos","Pendientes","Instalados","Actualizaciones","Revisar","Guiados / web"},SelectedIndex=0,Margin=new Thickness(0,4,0,6)};
         var details=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,MaxHeight=180,MinHeight=55,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
         var silentMode=new CheckBox{Content="Instalación silenciosa en paquetes compatibles (mantiene permisos y licencias)",IsChecked=true,Margin=new Thickness(0,4,0,4)};
+        var secondaryTemp=new CheckBox{Content="Usar unidad secundaria para temporales de instaladores WinGet",IsChecked=InstallerTemporary.Available(),Margin=new Thickness(0,4,0,4)};
         var storeState=new TextBlock{Text="Microsoft Store: destino sin comprobar",TextWrapping=TextWrapping.Wrap};
         var saved=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         try{saved=LocalDatabase.Default.Read<Dictionary<string,string>>("program-results")??saved;}catch{}
@@ -105,8 +106,9 @@ public sealed partial class MainWindow
             if(!Consent())return false;
             var chosen=(scope??rows.ToArray()).Where(r=>r.Entry.Id is not null&&(all||r.Pick.IsChecked==true)&&(!upgrade||r.Code=="upgrade")).ToArray();
             var useSilent=silentMode.IsChecked==true;
+            var useSecondaryTemp=secondaryTemp.IsChecked==true;
             if(chosen.Length==0){status.Text="Selecciona programas.";return false;}
-            if(System.Windows.MessageBox.Show(this,(upgrade?"¿Solo actualizar aplicaciones ya instaladas con actualización disponible? No se instalarán ausentes.":"¿Instalar únicamente los programas que falten? No se actualizarán los existentes.")+"\nLos instaladores pueden pedir permisos, licencias y utilizar C. Los fallos aislados se registran; la cola se pausa ante problemas generales o reinicios.\n"+string.Join("\n",chosen.Where(r=>!upgrade||r.Code=="upgrade").Select(r=>r.Entry.Name+" · "+r.Entry.Source)),"Confirmar cola",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return false;
+            if(System.Windows.MessageBox.Show(this,(upgrade?"¿Solo actualizar aplicaciones ya instaladas con actualización disponible? No se instalarán ausentes.":"¿Instalar únicamente los programas que falten? No se actualizarán los existentes.")+(useSecondaryTemp?"\nTEMP/TMP se redirigirán al volumen secundario para WinGet; los instaladores pueden ignorarlo. Si no se valida el destino, se detiene la cola.":"\nLos temporales conservan las rutas habituales.")+"\nLos instaladores pueden pedir permisos, licencias y utilizar C. Los fallos aislados se registran; la cola se pausa ante problemas generales o reinicios.\n"+string.Join("\n",chosen.Where(r=>!upgrade||r.Code=="upgrade").Select(r=>r.Entry.Name+" · "+r.Entry.Source)),"Confirmar cola",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return false;
             bool completed=false;
             await RunDiagnostic(upgrade?"Actualizando programas...":"Instalando pendientes...",async token=>{
                 var remaining=chosen.Select(r=>Key(r.Entry)).ToList();
@@ -157,7 +159,7 @@ public sealed partial class MainWindow
                         if(await UpdateActivityGate.Reason(token) is string reason){Set(r,upgrade?"upgrade":"unknown","Aplazado: "+reason);Save();break;}
                         Set(r,"unknown",upgrade?"Actualizando...":"Descargando / instalando; atiende permisos si aparecen");
                         ReportProgress(done,chosen.Length,(upgrade?"Actualizando ":"Instalando ")+e.Name);
-                        var result=await PackageCenter.Execute(e,upgrade,!upgrade&&e.Source=="winget"?ProgramService.ProposedFolder(e.Id!):null,useSilent);
+                        var result=await PackageCenter.Execute(e,upgrade,!upgrade&&e.Source=="winget"?ProgramService.ProposedFolder(e.Id!):null,useSilent,useSecondaryTemp);
                         details.Text=e.Name+"\n"+result.Description+"\nRegistro: "+result.Log+"\nRegistros WinGet: "+PackageCenter.WingetLogFolder;
                         LocalHistory.Add("Programas",Key(e),result.Description+" | "+result.Log);
                         if(result.Code!=0)
@@ -235,6 +237,8 @@ public sealed partial class MainWindow
             wizardButtons.Children.Add(b);
         }
         AddText("Marca los programas que quieres instalar. Los accesos web y manuales se abren desde su sitio oficial. Ningún programa se instala sin confirmación.");
+        content.Children.Add(secondaryTemp);
+        AddText("Temporales: se crea una carpeta privada por instalación WinGet. No se alteran TEMP/TMP de Windows ni se borran archivos automáticamente. Microsoft Store y los instaladores que no respetan el entorno pueden seguir usando C.");
         content.Children.Add(wizardSwitch);content.Children.Add(pageLabel);content.Children.Add(list);content.Children.Add(wizardButtons);content.Children.Add(report);
         WizardAsync("Continuar con este grupo",async()=>{
             if(Group().Any(r=>r.Pick.IsChecked==true&&r.Entry.Id is not null))
