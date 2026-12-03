@@ -11,7 +11,7 @@ internal sealed record MetricSeries(string Name,double?[] Values)
 internal static class PerformanceReview
 {
     internal static PerformanceReading[] History()=>LocalDatabase.Default.Read<PerformanceReading[]>("performance-review")??[];
-    internal static async Task<PerformanceReading> Capture(CancellationToken token,int seconds=3,IProgress<int>? progress=null)
+    internal static async Task<PerformanceReading> Capture(CancellationToken token,int seconds=3,IProgress<int>? progress=null,IProgress<MetricSeries[]>? live=null)
     {
         using var disk=new DiskActivityProbe();
         var start=ProcessTimes();
@@ -31,6 +31,7 @@ internal static class PerformanceReview
             if(drives.Length>0)disks.Add(drives.Max());
             foreach(var key in series.Keys)series[key].Add(key=="CPU"?cpu:key=="RAM"?mem is uint mm?(double?)mm:null:sample.TryGetValue(key,out var value)?value:null);
             progress?.Report(i+1);
+            if(live is not null)live.Report(series.Where(x=>x.Key is "CPU" or "RAM" or "C:" or "D:").Select(x=>new MetricSeries(x.Key,x.Value.ToArray())).ToArray());
         }
         var elapsed=clock.Elapsed.TotalSeconds;
         var end=ProcessTimes();

@@ -19,7 +19,50 @@ public sealed partial class MainWindow
         var duration=new ComboBox{Width=105,Margin=new Thickness(0,0,8,0),VerticalAlignment=VerticalAlignment.Center,ItemsSource=new[]{3,30,60,120},SelectedIndex=1,ToolTip="Duración del muestreo en segundos; las consultas adicionales pueden tardar más."};header.Children.Add(duration);
         header.Children.Add(new TextBlock{Text="segundos",VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,12,0)});
         var timestamp=new TextBox{IsReadOnly=true,BorderThickness=new Thickness(0),Background=Brushes.Transparent,VerticalAlignment=VerticalAlignment.Center,TextWrapping=TextWrapping.Wrap};header.Children.Add(timestamp);
+        var monitor=new Button{Content="Monitorizar en vivo",Padding=new Thickness(10,5,10,5),Margin=new Thickness(0,0,8,0),VerticalAlignment=VerticalAlignment.Center};header.Children.Add(monitor);
+        var livePanel=new StackPanel();section.Children.Add(livePanel);
         var output=new StackPanel();section.Children.Add(output);
+        monitor.Click+=async(_,_)=>{
+            if(OperationActive)return;
+            int seconds=duration.SelectedItem is int selected?Math.Max(30,selected):60;
+            livePanel.Children.Clear();
+            var frame=OverviewCard(livePanel,"Monitor temporal · CPU, RAM y discos");
+            var readout=new TextBlock{Text="Iniciando...",TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,2,0,5)};frame.Children.Add(readout);
+            var canvas=new Canvas{Width=480,Height=100,ClipToBounds=true,Background=Brush("#F8FAFC")};
+            var graph=new Viewbox{Height=100,Stretch=Stretch.Uniform,Child=canvas};frame.Children.Add(graph);
+            for(int i=0;i<=4;i++)canvas.Children.Add(new System.Windows.Shapes.Line{X1=0,X2=480,Y1=i*25,Y2=i*25,Stroke=Brush("#DCE3EC"),StrokeThickness=1});
+            string[] labels=["CPU","RAM","C:","D:"];string[] colors=["#2563EB","#15803D","#C2410C","#7C3AED"];
+            var paths=new Dictionary<string,System.Windows.Shapes.Path>();
+            for(int i=0;i<labels.Length;i++){var path=new System.Windows.Shapes.Path{Stroke=Brush(colors[i]),StrokeThickness=1.5};paths[labels[i]]=path;canvas.Children.Add(path);}
+            var legend=new WrapPanel();frame.Children.Add(legend);
+            for(int i=0;i<labels.Length;i++)legend.Children.Add(new TextBlock{Text=labels[i],Foreground=Brush(colors[i]),Margin=new Thickness(0,3,12,3)});
+            OverviewText(frame,"Medición de solo lectura. No ejecuta consultas WMI, pruebas de estrés ni cambios. Puedes cancelarla en la barra inferior.",12);
+            await RunDiagnostic("Monitor temporal de rendimiento",async token=>{
+                var live=new Progress<MetricSeries[]>(values=>{
+                    if(token.IsCancellationRequested)return;
+                    readout.Text=string.Join("  ·  ",values.Select(s=>$"{s.Name}: {s.Values.LastOrDefault()?.ToString("N1")??"—"} %"));
+                    foreach(var s in values)
+                    {
+                        var geometry=new StreamGeometry();
+                        using(var ctx=geometry.Open())
+                        {
+                            bool drawing=false;
+                            for(int j=0;j<s.Values.Length;j++)
+                            {
+                                if(s.Values[j] is not double value){drawing=false;continue;}
+                                var point=new Point(j*480d/Math.Max(1,seconds-1),100-Math.Clamp(value,0,100));
+                                if(drawing)ctx.LineTo(point,true,false);else{ctx.BeginFigure(point,false,false);drawing=true;}
+                            }
+                        }
+                        geometry.Freeze();paths[s.Name].Data=geometry;
+                    }
+                    ReportProgress(values[0].Values.Length,seconds,"Monitorizando rendimiento");
+                });
+                var reading=await Task.Run(()=>PerformanceReview.Capture(token,seconds,live:live),token);
+                OverviewText(frame,string.Join(Environment.NewLine,reading.Findings),12);
+                status.Text="Monitorización finalizada; resultados guardados en mediciones comparables.";
+            });
+        };
         void Show(HealthSnapshot? result)
         {
             output.Children.Clear();

@@ -27,3 +27,10 @@ La CI publica únicamente el candidato aprobado correspondiente al commit exacto
 
 ### Instalación EXE y temporales de instaladores
 Las nuevas publicaciones incluyen ConfigMiPC-Setup.exe, ConfigMiPC.exe y los hashes correspondientes. El instalador por usuario crea accesos y desinstalador; conserva los datos de usuario. En el asistente de programas puede autorizarse TEMP/TMP en la unidad secundaria para el proceso WinGet. Se crean carpetas privadas por ejecución y se detiene la cola si no se valida la unidad o sus permisos. No cambia el entorno del sistema ni garantiza que terceros respeten la ruta. No mueve AppData ni elimina temporales anteriores. Validación física pendiente.
+
+## RC12 — diagnóstico y rendimiento
+- Panel compacto: detalles técnicos desplegables, tarjetas adaptativas y gráficos de la captura. El diagnóstico de inicio permite elegir 3/30/60/120 s de muestreo; las consultas complementarias añaden tiempo.
+- Monitor temporal de solo lectura: CPU, RAM y actividad lógica C/D por segundo; sin sondeo WMI continuo. E/S total por proceso, no atribución por volumen/archivo; usar Monitor de recursos para ello. Contadores no disponibles permanecen sin datos.
+- Comprueba PERFBOOSTMODE con corriente y batería. Si con corriente está deshabilitado y el máximo AC es 100%, se ofrece habilitar el modo 1 con autorización y recuperación local. No se toca BIOS, voltajes, potencia ni protecciones. El i7-9750H admite oficialmente DDR4-2666: evita la falsa alerta 2667/3200.
+- Se consultan datos de fiabilidad del almacenamiento y memoria gráfica si los proveedores responden. No se promete SMART completo, FPS, límites PL1/PL2, sensores CPU o identificación individual completa de todas las GPU. Validar en el equipo físico.
+- Búsqueda de versiones manual independiente de carga; instalación protegida frente a actividad sostenida, juegos/OBS y operaciones activas. El candidato se publica únicamente si CI termina correctamente.

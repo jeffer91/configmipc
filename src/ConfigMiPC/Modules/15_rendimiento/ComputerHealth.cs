@@ -84,6 +84,18 @@ internal static class ComputerHealth
             }
         }
         else tiles.Add(new("Salud física de discos","No disponible",Unknown,"Windows no devolvió un estado verificable. "+ProviderReason(physical)));
+        var reliability=providers.FirstOrDefault(x=>x.Name=="reliability");
+        if(reliability is {Ok:true})
+            foreach(var row in reliability.Rows)
+            {
+                var read=Number(row,"ReadErrors");var write=Number(row,"WriteErrors");var wear=Number(row,"Wear");var temp=Number(row,"Temperature");var hours=Number(row,"Hours");
+                bool known=read.HasValue||write.HasValue||wear.HasValue||temp.HasValue||hours.HasValue;
+                tiles.Add(new("Fiabilidad · "+Str(row,"Name"),known?(wear.HasValue?$"Desgaste {wear:N0}%":"Lectura parcial"):"No disponible",read>0||write>0?Review:Unknown,$"Errores no corregidos de lectura/escritura: {read?.ToString("N0")??"—"}/{write?.ToString("N0")??"—"} · temperatura {temp?.ToString("N0")??"—"} °C · horas {hours?.ToString("N0")??"—"}. Datos del controlador, no SMART completo. "+(known?"":Str(row,"Error"))));
+            }
+        var gpuMemory=providers.FirstOrDefault(x=>x.Name=="gpuMemory");
+        if(gpuMemory is {Ok:true})
+            foreach(var row in gpuMemory.Rows)
+                details.Add($"GPU (identificador Windows) {Str(row,"Name")} · memoria dedicada {(Number(row,"DedicatedUsage")/1048576d)?.ToString("N0")??"—"} MB · compartida {(Number(row,"SharedUsage")/1048576d)?.ToString("N0")??"—"} MB.");
         var thermal=providers.FirstOrDefault(x=>x.Name=="thermal");
         if(thermal is {Ok:true,Rows.Length:>0})
         {
@@ -146,11 +158,19 @@ Check 'events' {
         var physical=DiagnosticProviders.Batch(["disks"],"""
 Check 'disks' { Get-CimInstance -Namespace root/Microsoft/Windows/Storage -ClassName MSFT_PhysicalDisk -OperationTimeoutSec 6 | Select-Object -First 8 @{n='Name';e={$_.FriendlyName}},FriendlyName,@{n='BusType';e={switch([int]$_.BusType){7{'USB'} 11{'SATA'} 17{'NVMe'} 8{'RAID'} 10{'SAS'} default{[string]$_.BusType}}}},@{n='Health';e={switch($_.HealthStatus){0{'Healthy'} 1{'Warning'} 2{'Unhealthy'} default{'Unknown'}}}},@{n='Operational';e={if(@($_.OperationalStatus).Count -eq 1 -and $_.OperationalStatus[0] -eq 2){'OK'}else{($_.OperationalStatus -join ', ')}}} }
 """,token,12);
-        var graphics=DiagnosticProviders.Batch(["gpu","thermal"],"""
-Check 'gpu' { Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -OperationTimeoutSec 5 | Sort-Object UtilizationPercentage -Descending | Select-Object -First 8 @{n='Usage';e={[double]$_.UtilizationPercentage}} }
+        var graphics=DiagnosticProviders.Batch(["gpu","gpuMemory","thermal"],"""
+Check 'gpu' { Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -OperationTimeoutSec 5 | Sort-Object UtilizationPercentage -Descending | Select-Object -First 40 Name,@{n='Usage';e={[double]$_.UtilizationPercentage}} }
+Check 'gpuMemory' { Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdapterMemory -OperationTimeoutSec 4 | Select-Object -First 8 Name,DedicatedUsage,SharedUsage }
 Check 'thermal' { Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -OperationTimeoutSec 5 | Where-Object {$_.CurrentTemperature -gt 0} | Select-Object -First 8 @{n='Name';e={$_.InstanceName}},@{n='Celsius';e={[math]::Round($_.CurrentTemperature/10.0-273.15,1)}} }
 """,token,12);
-        var groups=await Task.WhenAll(basic,physical,graphics);
+        var smart=DiagnosticProviders.Batch(["reliability"],"""
+Check 'reliability' {
+ Get-PhysicalDisk -ErrorAction Stop | Select-Object -First 8 | ForEach-Object {
+  $d=$_; try { $r=$d | Get-StorageReliabilityCounter -ErrorAction Stop; [pscustomobject]@{Name=$d.FriendlyName;Temperature=$r.Temperature;Wear=$r.Wear;ReadErrors=$r.ReadErrorsUncorrected;WriteErrors=$r.WriteErrorsUncorrected;Hours=$r.PowerOnHours} } catch { [pscustomobject]@{Name=$d.FriendlyName;Error=$_.Exception.Message} }
+ }
+}
+""",token,12);
+        var groups=await Task.WhenAll(basic,physical,graphics,smart);
         return groups.SelectMany(group=>group).ToArray();
     }
 }

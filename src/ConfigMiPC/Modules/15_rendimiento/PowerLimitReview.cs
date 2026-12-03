@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
 internal sealed record PowerLimitReading(Guid Plan,uint? Ac,uint? Dc,uint? FrequencyAc,uint? FrequencyDc,uint? BoostAc=null,uint? BoostDc=null);
-internal sealed record PowerLimitChange(Guid Plan,uint Previous,uint Applied,DateTimeOffset Date);
+internal sealed record PowerLimitChange(Guid Plan,uint Previous,uint Applied,DateTimeOffset Date,string Kind="maximum");
 internal static class PowerLimitReview
 {
     private const string Key="processor-limit-recovery";
@@ -37,6 +37,8 @@ internal static class PowerLimitReview
     private static void Save(PowerLimitChange? value)=>LocalDatabase.Default.Write<PowerLimitChange?>(Key,value);
     internal static bool IsRestricted(uint? value)=>value is >=1 and <100;
     internal static bool CanApply(PowerLimitReading? reading)=>reading is not null&&reading.Plan!=Guid.Empty&&IsRestricted(reading.Ac);
+    internal static bool CanApplyBoost(PowerLimitReading? reading)=>reading is {Ac:100,BoostAc:0}&&reading.Plan!=Guid.Empty;
+    internal static string ChangeLabel(PowerLimitChange change)=>change.Kind=="boost"?"Turbo CPU con corriente":"Máximo CPU con corriente";
     private static void Guard(bool applying)
     {
         if(GamingSession.KnownGameOrRecordingRunning()||GamingTuning.Pending() is not null||ProfileService.Load().BeforePlan is not null)
@@ -44,15 +46,14 @@ internal static class PowerLimitReview
         if(applying&&(System.Windows.Forms.SystemInformation.PowerStatus.PowerLineStatus!=System.Windows.Forms.PowerLineStatus.Online||ProfileService.Load().Name=="Ahorro energético"))
             throw new IOException("Conecta la alimentación y revisa el perfil de ahorro antes de cambiar el máximo de CPU.");
     }
-    private static void Write(Guid plan,uint before,uint value)
+    private static void Write(Guid plan,uint before,uint value,Guid setting)
     {
-        if(Active()!=plan||Read(plan,Maximum,true)!=before)throw new IOException("El plan o valor cambió. No se sobrescribe.");
-        var setting=Maximum;
+        if(Active()!=plan||Read(plan,setting,true)!=before)throw new IOException("El plan o valor cambió. No se sobrescribe.");
         var rc=PowerWriteACValueIndex(IntPtr.Zero,ref plan,ref Subgroup,ref setting,value);
         if(rc!=0)throw new IOException("Windows rechazó el ajuste: "+rc+".");
         if(Active()!=plan)throw new IOException("El plan activo cambió; conserva el registro y revisa manualmente.");
         rc=PowerSetActiveScheme(IntPtr.Zero,ref plan);
-        if(rc!=0||Active()!=plan||Read(plan,Maximum,true)!=value)throw new IOException("No se confirmó el ajuste; conserva el registro de recuperación.");
+        if(rc!=0||Active()!=plan||Read(plan,setting,true)!=value)throw new IOException("No se confirmó el ajuste; conserva el registro de recuperación.");
     }
     internal static void Apply(PowerLimitReading expected,CancellationToken token)
     {
@@ -61,20 +62,33 @@ internal static class PowerLimitReview
         var record=new PowerLimitChange(expected.Plan,expected.Ac!.Value,100,DateTimeOffset.Now);
         Save(record); // Persist before modifying Windows, including interrupted changes.
         token.ThrowIfCancellationRequested();Guard(true);
-        Write(record.Plan,record.Previous,record.Applied);
+        Write(record.Plan,record.Previous,record.Applied,Maximum);
         LocalHistory.Add("Aprovechamiento","Máximo CPU con corriente",$"{record.Previous}% → 100%; valor comprobado. Recuperación disponible.");
+    }
+    internal static void ApplyBoost(PowerLimitReading expected,CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();Guard(true);
+        if(Pending() is not null||!CanApplyBoost(expected)||Current()!=expected)throw new IOException("Vuelve a diagnosticar o restaura el ajuste anterior.");
+        var record=new PowerLimitChange(expected.Plan,0,1,DateTimeOffset.Now,"boost");
+        Save(record);
+        token.ThrowIfCancellationRequested();Guard(true);
+        Write(record.Plan,record.Previous,record.Applied,Boost);
+        LocalHistory.Add("Aprovechamiento",ChangeLabel(record),"Modo desactivado → habilitado (1); valor comprobado. No acredita aumento de frecuencia real. Recuperación disponible.");
     }
     internal static void Restore(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();Guard(false);
         var p=Pending()??throw new IOException("No hay ajuste pendiente.");
-        if(p.Plan==Guid.Empty||!IsRestricted(p.Previous)||p.Applied!=100||Active()!=p.Plan)throw new IOException("Activa el plan original y revisa el registro.");
-        var now=Read(p.Plan,Maximum,true);
-        if(now==p.Applied)Write(p.Plan,p.Applied,p.Previous);
+        bool boost=p.Kind=="boost";
+        bool valid=boost?p.Previous==0&&p.Applied==1:(string.IsNullOrEmpty(p.Kind)||p.Kind=="maximum")&&IsRestricted(p.Previous)&&p.Applied==100;
+        if(p.Plan==Guid.Empty||!valid||Active()!=p.Plan)throw new IOException("Activa el plan original y revisa el registro.");
+        var setting=boost?Boost:Maximum;
+        var now=Read(p.Plan,setting,true);
+        if(now==p.Applied)Write(p.Plan,p.Applied,p.Previous,setting);
         else if(now!=p.Previous)throw new IOException("El valor cambió externamente; no se sobrescribe.");
         else {var plan=p.Plan;if(PowerSetActiveScheme(IntPtr.Zero,ref plan)!=0)throw new IOException("No se confirmó el plan original.");}
-        if(Active()!=p.Plan||Read(p.Plan,Maximum,true)!=p.Previous)throw new IOException("Restauración no verificada.");
+        if(Active()!=p.Plan||Read(p.Plan,setting,true)!=p.Previous)throw new IOException("Restauración no verificada.");
         Save(null);
-        LocalHistory.Add("Aprovechamiento","Máximo CPU con corriente","Valor anterior restaurado y comprobado.");
+        LocalHistory.Add("Aprovechamiento",ChangeLabel(p),"Valor anterior restaurado y comprobado.");
     }
 }

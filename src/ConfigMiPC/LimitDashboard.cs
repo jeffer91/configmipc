@@ -14,8 +14,8 @@ public sealed partial class MainWindow
         try{pending=PowerLimitReview.Pending();}catch{OverviewText(wrap,"Registro de recuperación no disponible. No aplicar cambios.");}
         if(pending is not null)
         {
-            OverviewText(wrap,$"Recuperación disponible · CPU con corriente: {pending.Previous}% → {pending.Applied}%. Plan {pending.Plan}.",13);
-            var undo=new Button{Content="Restaurar límite anterior de CPU",HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,4,0,8)};wrap.Children.Add(undo);
+            OverviewText(wrap,$"Recuperación disponible · {PowerLimitReview.ChangeLabel(pending)}: {pending.Previous} → {pending.Applied}"+(pending.Kind=="boost"?" (modo).":" %.")+$" Plan {pending.Plan}.",13);
+            var undo=new Button{Content="Restaurar ajuste anterior de CPU",HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,4,0,8)};wrap.Children.Add(undo);
             undo.Click+=async(_,_)=>{
                 if(OperationActive||MessageBox.Show(this,"¿Restaurar el valor anterior registrado del plan original?","Restaurar",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
                 await RunDiagnostic("Restaurando ajuste de CPU",async token=>{
@@ -64,6 +64,22 @@ public sealed partial class MainWindow
                         await Task.Run(()=>PowerLimitReview.Apply(expected,token),token);
                         var snapshot=await Task.Run(()=>ComputerHealth.Capture(token),token);
                         refresh(snapshot);status.Text="Valor máximo verificado y diagnóstico actualizado; compara rendimiento bajo carga equivalente.";
+                    }catch{var last=ComputerHealth.Last();if(last is not null)refresh(last);throw;}
+                },deferDuringGaming:true);
+            };
+        }
+        if(pending is null&&PowerLimitReview.CanApplyBoost(result.Power))
+        {
+            var expected=result.Power!;
+            var boost=new Button{Content="Habilitar Turbo de CPU con corriente",Background=Brush("#1D4ED8"),Foreground=Brushes.White,Margin=new Thickness(0,0,5,5)};actions.Children.Add(boost);
+            boost.Click+=async(_,_)=>{
+                if(OperationActive)return;
+                if(MessageBox.Show(this,"El plan activo tiene Turbo deshabilitado. ¿Cambiar solo el modo con corriente de 0 a 1? Puede aumentar temperatura, ruido y consumo. No cambia batería, voltajes, potencia ni protecciones térmicas. Si se deshabilitó por temperatura, conserva el ajuste.","Autorizar ajuste reversible",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+                await RunDiagnostic("Habilitando Turbo de CPU con corriente",async token=>{
+                    try{
+                        await Task.Run(()=>PowerLimitReview.ApplyBoost(expected,token),token);
+                        var snapshot=await Task.Run(()=>ComputerHealth.Capture(token),token);
+                        refresh(snapshot);status.Text="Modo Turbo verificado y nueva captura guardada. Compara frecuencias bajo carga equivalente.";
                     }catch{var last=ComputerHealth.Last();if(last is not null)refresh(last);throw;}
                 },deferDuringGaming:true);
             };

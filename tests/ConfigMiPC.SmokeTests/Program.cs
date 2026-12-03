@@ -20,6 +20,7 @@ Assert(HardwareLimits.Memory(16UL*1048576,8UL*1048576).State==HardwareLimits.Pos
 Assert(HardwareLimits.Memory(null,8UL*1048576).State==HardwareLimits.Unknown,"RAM sin datos no se presume libre de límites");
 Assert(HardwareLimits.MemorySpeed("Intel(R) Core(TM) i7-9750H CPU",3200,2667).State==HardwareLimits.Info,"DDR4-2666 oficial: evitar falsa alerta de frecuencia");
 Assert(HardwareLimits.MemorySpeed("Intel(R) Core(TM) i7-9750H CPU",3200,2133).State==HardwareLimits.Possible,"Frecuencia inferior a referencia requiere revisión");
+Assert(PowerLimitReview.CanApplyBoost(new PowerLimitReading(Guid.NewGuid(),100,100,0,0,0,0))&&!PowerLimitReview.CanApplyBoost(new PowerLimitReading(Guid.NewGuid(),80,100,0,0,0,0))&&!PowerLimitReview.CanApplyBoost(new PowerLimitReading(Guid.NewGuid(),100,100,0,0,1,0)),"Turbo solo si deshabilitado y máximo AC al 100%");
 Assert(HardwareLimits.BoostMode("CPU",0,true).State==HardwareLimits.Configured&&HardwareLimits.BoostMode("CPU",null,true).State==HardwareLimits.Unknown,"Modo Turbo deshabilitado y datos desconocidos");
 var metric=new MetricSeries("C:",[10,null,100]);
 Assert(metric.Peak==100&&metric.Average==55&&new MetricSeries("D:",[null]).Average is null,"Picos y huecos no se convierten en cero");
