@@ -9,13 +9,13 @@ public sealed partial class MainWindow
     private StackPanel OverviewCard(Panel parent,string heading)
     {
         var panel=new StackPanel();
-        panel.Children.Add(new TextBlock{Text=heading,FontSize=16,FontWeight=FontWeights.SemiBold,Foreground=Brush("#172033"),Margin=new Thickness(0,0,0,10)});
-        parent.Children.Add(new Border{Background=Brushes.White,BorderBrush=Brush("#DCE3EC"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(10),Padding=new Thickness(16),Margin=new Thickness(0,0,10,12),Child=panel});
+        panel.Children.Add(new TextBlock{Text=heading,FontSize=14,FontWeight=FontWeights.SemiBold,Foreground=Brush("#172033"),Margin=new Thickness(0,0,0,4)});
+        parent.Children.Add(new Border{Background=Brushes.White,BorderBrush=Brush("#DCE3EC"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(8),Padding=new Thickness(10,8,10,8),Margin=new Thickness(0,0,6,6),Child=panel});
         return panel;
     }
     private void OverviewText(Panel parent,string value,int size=14)
     {
-        parent.Children.Add(new TextBox{Text=value,IsReadOnly=true,BorderThickness=new Thickness(0),Background=Brushes.Transparent,Foreground=Brush("#172033"),FontSize=size,TextWrapping=TextWrapping.Wrap,Padding=new Thickness(0),Margin=new Thickness(0,0,0,6)});
+        parent.Children.Add(new TextBox{Text=value,IsReadOnly=true,BorderThickness=new Thickness(0),Background=Brushes.Transparent,Foreground=Brush("#172033"),FontSize=size,TextWrapping=TextWrapping.Wrap,Padding=new Thickness(0),Margin=new Thickness(0,0,0,2)});
     }
     private void OverviewDashboard()
     {
@@ -27,36 +27,41 @@ public sealed partial class MainWindow
         var free=system is null||system.TotalBytes<=0?(double?)null:100d*system.FreeBytes/system.TotalBytes;
         var space=free is null?"Sin medición":free<10||system!.FreeGB<10?"Crítico":free<15?"Alerta":free<20?"Precaución":free<25?"Aceptable":"Óptimo";
         var top=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};
+        top.SizeChanged+=(_,_)=>{int columns=top.ActualWidth>=1100?4:2;if(top.Columns!=columns)top.Columns=columns;};
         content.Children.Add(top);
         var disk=OverviewCard(top,"Almacenamiento del sistema");
-        OverviewText(disk,space,24);
+        OverviewText(disk,space,19);
         OverviewText(disk,system is null?"Unidad no disponible":$"{system.Root} · {system.FreeGB:N1} GB libres · {free:N1}%");
         var guardian=OverviewCard(top,"Guardian");
-        OverviewText(guardian,!settings.Enabled?"Desactivado":!state.IsRecent?"Sin actividad reciente":settings.Paused?"Pausado":"Activo",24);
+        OverviewText(guardian,!settings.Enabled?"Desactivado":!state.IsRecent?"Sin actividad reciente":settings.Paused?"Pausado":"Activo",19);
         OverviewText(guardian,settings.Enabled&&state.IsRecent?$"CPU: {state.GuardianCpuPercent?.ToString("N2")??"Sin muestra"} % · RAM: {state.GuardianWorkingSetBytes/1048576d:N1} MB":"Sin telemetría reciente");
         var performance=OverviewCard(top,"Rendimiento");
         var last=PerformanceReview.History().FirstOrDefault();
         string P(double? v)=>v is double x?$"{x:N1}%":"Sin muestra";
-        OverviewText(performance,"RAM actual: "+P(PerformanceService.MemoryLoad()),20);
+        OverviewText(performance,"RAM actual: "+P(PerformanceService.MemoryLoad()),19);
         OverviewText(performance,last is null?"CPU y disco: sin diagnóstico registrado":$"Última captura {last.Date.LocalDateTime:g} · CPU {P(last.Cpu)} · Disco {P(last.Disk)}");
         var gaming=OverviewCard(top,"Gaming");
-        OverviewText(gaming,games.Length==0?"Sin juego detectado":string.Join(", ",games.Select(g=>g.Name).Distinct()),20);
+        OverviewText(gaming,games.Length==0?"Sin juego detectado":string.Join(", ",games.Select(g=>g.Name).Distinct()),19);
         OverviewText(gaming,authorization is not null&&games.Contains(authorization.Game)?"Sesión autorizada":"Sin sesión autorizada");
         if(GamingTuning.Pending() is not null)OverviewText(gaming,"Ajustes pendientes de restauración");
         var pendingClosures=GamingClosureJournal.History().Count(GamingClosureJournal.NeedsReview);
         if(pendingClosures>0)OverviewText(gaming,$"{pendingClosures} solicitudes de cierre por revisar en Gaming.");
         var storage=OverviewCard(content,"Unidades locales");
         var preferred=PreferenceStore.Load();
+        var units=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};storage.Children.Add(units);
         foreach(var v in volumes)
         {
-            OverviewText(storage,$"{v.Root} {v.Label} · {v.FreeGB:N1} GB libres de {v.TotalGB:N1} GB"+(v.IsSystem?" · Windows, programas y juegos":preferred is not null&&VolumeService.Matches(v,preferred)?" · Archivos personales (unidad preferida)":""));
-            storage.Children.Add(new ProgressBar{Minimum=0,Maximum=100,Value=v.UsedPercent,Height=8,Margin=new Thickness(0,0,0,12),Foreground=Brush("#2563EB")});
+            var unit=new StackPanel{Margin=new Thickness(0,0,12,2)};units.Children.Add(unit);
+            OverviewText(unit,$"{v.Root} {v.Label} · {v.FreeGB:N1} GB libres de {v.TotalGB:N1} GB"+(v.IsSystem?" · Windows, programas y juegos":preferred is not null&&VolumeService.Matches(v,preferred)?" · Archivos personales (unidad preferida)":""));
+            unit.Children.Add(new ProgressBar{Minimum=0,Maximum=100,Value=v.UsedPercent,Height=6,Margin=new Thickness(0,1,0,2),Foreground=Brush("#2563EB")});
+            OverviewText(unit,$"{v.UsedPercent:N1}% ocupado",12);
         }
-        var operations=OverviewCard(content,"Últimas operaciones");
+        var bottom=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};content.Children.Add(bottom);
+        var operations=OverviewCard(bottom,"Últimas operaciones");
         var recent=OperationJournal.Read().Take(3).ToArray();
         OverviewText(operations,recent.Length==0?"Sin solicitudes registradas.":string.Join(Environment.NewLine,recent.Select(x=>$"{x.Label} · {x.State} · {x.Updated.LocalDateTime:g}")));
         if(recent.Any(x=>x.State is "En espera" or "En ejecución" or "Revisión necesaria"))OverviewText(operations,"Revisa operaciones pendientes o interrumpidas en Historial; no se ejecutan nuevamente sin autorización.");
-        var alerts=OverviewCard(content,"Recomendaciones y avisos");
+        var alerts=OverviewCard(bottom,"Recomendaciones y avisos");
         var rules=RuleStore.Load();
         var ratings=OptimizationFeedback.Read();
         var visibleAlerts=state.Alerts.Where(a=>RecommendationPolicy.Visible(a,rules,ratings)).ToArray();
@@ -64,8 +69,10 @@ public sealed partial class MainWindow
         if(state.LastUpdateAttempt is not null)OverviewText(alerts,"Actualizaciones: "+state.UpdateReviewStatus+" · "+state.LastUpdateAttempt.Value.LocalDateTime.ToString("g"));
         if(visibleAlerts.Length==0)OverviewText(alerts,"No hay avisos registrados; esto no certifica la salud del equipo.");
         foreach(var a in visibleAlerts.OrderByDescending(a=>a.Kind=="Almacenamiento"||a.Kind=="Gaming"&&a.Message.Contains("pendiente",StringComparison.OrdinalIgnoreCase)).ThenByDescending(a=>a.Date).Take(3))OverviewText(alerts,$"{a.Date.LocalDateTime:g} · {a.Kind}: {a.Message}");
-        AddButton("Revisar recomendaciones",()=>NavigateRoute(new("Recomendaciones",5,"alerts")));
-        AddButton("Actualizar resumen",Render);
+        var actions=new WrapPanel{Margin=new Thickness(0,2,0,2)};content.Children.Add(actions);
+        void Quick(string text,Action action){var button=new Button{Content=text,Margin=new Thickness(0,0,6,2),Padding=new Thickness(10,4,10,4)};button.Click+=(_,_)=>{try{action();}catch(Exception ex){status.Text=ex.Message;}};actions.Children.Add(button);}
+        Quick("Revisar recomendaciones",()=>NavigateRoute(new("Recomendaciones",5,"alerts")));
+        Quick("Actualizar resumen",Render);
         var setup=new Expander{Header="Configuración inicial y comprobaciones",IsExpanded=false,Margin=new Thickness(0,8,0,0)};
         var guided=new StackPanel();bool built=false;
         setup.Content=guided;content.Children.Add(setup);

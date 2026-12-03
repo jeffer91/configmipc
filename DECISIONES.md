@@ -166,3 +166,6 @@ Diagnóstico Gaming autorizado por sesión y confirmado en diálogo, no por pref
 
 ### Candidato de cierre de desarrollo
 Guía de primera prueba incluida en el paquete; CI exige su presencia. El servicio Gaming verifica autorización específica del diagnóstico periódico y descarta muestra si comienza OBS. Se añade prueba aislada de autorización. Congelar funcionalidades nuevas y pasar a aceptación física con la publicación exacta aprobada. No declarar estable; pendientes y riesgos explícitos en AUDITORIA-INTEGRACION.md. Solo main.
+
+### Primera prueba física — presentación del resumen y actualizador
+Capturas del usuario: C 56,7/118,2 GB libres, D 952,9/953,9 GB libres, Guardian desactivado, RAM 20 %. D identificada como preferida. No valida velocidad ni actualización. Panel compacto: título y selector juntos, márgenes reducidos, cuatro tarjetas en ancho suficiente, unidades y secciones inferiores en dos columnas, acciones en fila, barras rotuladas como ocupado. Estado permanente de actualizador en cabecera: sin comprobar, comprobando, al día, nueva publicación, pendiente o sin verificar; consulta manual sincroniza el aviso. Se conserva chequeo al abrir y cada seis horas, autorización y verificación del paquete. Nueva compilación y validación visual pendientes. Solo main.

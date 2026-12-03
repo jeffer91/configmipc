@@ -5,13 +5,13 @@ using ConfigMiPC.Modules;
 namespace ConfigMiPC;
 public sealed partial class MainWindow
 {
-    private readonly Button updateNotice=new(){Content="Actualización disponible · revisar",Visibility=Visibility.Collapsed,Padding=new Thickness(10,6,10,6),Margin=new Thickness(3)};
+    private readonly Button updateNotice=new(){Content="Actualización: sin comprobar",Visibility=Visibility.Visible,Padding=new Thickness(10,6,10,6),Margin=new Thickness(3)};
     private DispatcherTimer? updateTimer;
     private ReleaseCheck? availableUpdate;
     private bool checkingUpdate;
     private void ConfigureUpdates()
     {
-        updateNotice.Click+=async(_,_)=>{try{if(availableUpdate is not null)await InstallUpdate(availableUpdate);}catch(Exception ex){status.Text="Actualización no completada: "+ex.Message;}};
+        updateNotice.Click+=async(_,_)=>{try{if(availableUpdate is not null)await InstallUpdate(availableUpdate);else NavigateRoute(new ConfigMiPC.Core.NavigationRoute("Actualización de ConfigMiPC",23));}catch(Exception ex){status.Text="Actualización no completada: "+ex.Message;}};
         Loaded+=async(_,_)=>{
             updateTimer=new DispatcherTimer{Interval=TimeSpan.FromHours(6)};
             updateTimer.Tick+=async(_,_)=>await CheckUpdateInBackground();
@@ -22,15 +22,25 @@ public sealed partial class MainWindow
     private async Task CheckUpdateInBackground()
     {
         if(checkingUpdate||diagnostic is not null||externalOperation||GamingSession.KnownGameOrRecordingRunning())return;
-        checkingUpdate=true;
+        checkingUpdate=true;updateNotice.Content="Comprobando versión…";
         try
         {
             var release=await UpdateService.Check(CancellationToken.None);
-            availableUpdate=release is {Different:true}?release:null;
-            updateNotice.Visibility=availableUpdate is null?Visibility.Collapsed:Visibility.Visible;
+            ShowUpdateStatus(release);
         }
-        catch{ /* network failure is not a reason to interrupt the user */ }
+        catch{ShowUpdateFailure();}
         finally{checkingUpdate=false;}
+    }
+    private void ShowUpdateStatus(ReleaseCheck? release)
+    {
+        availableUpdate=release is {Different:true}?release:null;
+        updateNotice.Content=release is null?"Actualización: publicación pendiente":release.Different?"Actualizar ConfigMiPC":"ConfigMiPC al día";
+        updateNotice.ToolTip="Comprobación: "+DateTimeOffset.Now.ToLocalTime().ToString("g")+" · "+(release?.Tag??"Sin paquete confirmado para main")+". Pulsa para revisar.";
+    }
+    private void ShowUpdateFailure()
+    {
+        availableUpdate=null;updateNotice.Content="Actualización: sin verificar";
+        updateNotice.ToolTip="No se pudo comprobar GitHub. Pulsa para buscar manualmente.";
     }
     private async Task InstallUpdate(ReleaseCheck release)
     {

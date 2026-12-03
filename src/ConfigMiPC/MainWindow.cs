@@ -15,9 +15,9 @@ public sealed partial class MainWindow : Window
     private bool choosingRoute;
     private readonly Dictionary<string,Button> areaButtons=new();
     private bool OperationActive=>diagnostic is not null||externalOperation;
-    private readonly StackPanel content = new() { Margin = new Thickness(28) };
+    private readonly StackPanel content = new() { Margin = new Thickness(16) };
     private readonly ListBox menu = new() { BorderThickness = new Thickness(0), Padding = new Thickness(8), DisplayMemberPath = "Label" };
-    private readonly TextBox status = new() { IsReadOnly=true, Background=Brushes.Transparent, BorderThickness=new Thickness(0), Margin = new Thickness(12, 8, 12, 8), TextWrapping = TextWrapping.Wrap };
+    private readonly TextBox status = new() { IsReadOnly=true, Background=Brushes.Transparent, BorderThickness=new Thickness(0), Margin = new Thickness(12, 4, 12, 4), TextWrapping = TextWrapping.Wrap };
     public MainWindow()
     {
         Title = "ConfigMiPC · Centro de control";
@@ -26,7 +26,7 @@ public sealed partial class MainWindow : Window
         Background = Brush("#F3F6FA"); FontFamily = new FontFamily("Segoe UI"); FontSize = 14;
         ApplyLightStyles();
         var root = new DockPanel();
-        var header = new TextBlock { Text = "ConfigMiPC  |  Centro de control", FontSize = 23, FontWeight = FontWeights.Bold, Padding = new Thickness(20), Background = Brushes.White };
+        var header = new TextBlock { Text = "ConfigMiPC  |  Centro de control", FontSize = 20, FontWeight = FontWeights.Bold, Padding = new Thickness(14,8,14,8), Background = Brushes.White };
         DockPanel.SetDock(header, Dock.Top); root.Children.Add(header);
         status.Text = "Modo asistido: los traslados requieren autorización explícita.";
         var footer=new StackPanel();footer.Children.Add(operationProgress);footer.Children.Add(operationTime);cancelProgress.Click+=(_,_)=>{CancelDiagnostic();status.Text="Cancelación solicitada; espera a que termine la operación actual.";};footer.Children.Add(cancelProgress);footer.Children.Add(status);
@@ -100,15 +100,15 @@ public sealed partial class MainWindow : Window
         try{guardianSection=route.Module==5?route.Section:"";if(menu.SelectedIndex==route.Module-1)Render();else menu.SelectedIndex=route.Module-1;}
         finally{choosingRoute=false;}
     }
-    private void AddWorkspaceNavigation(int module)
+    private void AddWorkspaceNavigation(int module,DockPanel heading)
     {
         var area=NavigationLayout.AreaFor(module,guardianSection);
         HighlightArea(area);
         if(area.Routes.Length<2)return;
-        var selector=new ComboBox{ItemsSource=area.Routes,DisplayMemberPath="Label",SelectedItem=area.Routes.FirstOrDefault(r=>r.Module==module&&r.Section==guardianSection),MinWidth=240,MaxWidth=420,HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,0,16)};
+        var selector=new ComboBox{ItemsSource=area.Routes,DisplayMemberPath="Label",SelectedItem=area.Routes.FirstOrDefault(r=>r.Module==module&&r.Section==guardianSection),MinWidth=220,MaxWidth=380,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(12,0,0,0)};
         System.Windows.Automation.AutomationProperties.SetName(selector,"Herramientas de "+area.Label);
         selector.SelectionChanged+=(_,_)=>{if(selector.SelectedItem is NavigationRoute route)NavigateRoute(route);};
-        content.Children.Add(selector);
+        DockPanel.SetDock(selector,Dock.Right);heading.Children.Add(selector);
     }
     private void Render()
     {
@@ -124,8 +124,10 @@ public sealed partial class MainWindow : Window
         renderError=null;
         content.Children.Clear();
         var route=NavigationLayout.AreaFor(module.Id,guardianSection).Routes.FirstOrDefault(r=>r.Module==module.Id&&r.Section==guardianSection);
-        AddText(route?.Label??module.Title,29,true);AddWorkspaceNavigation(module.Id);
-        if(module.Id!=5||guardianSection=="")AddText(module.Scope);
+        var heading=new DockPanel{LastChildFill=true,Margin=new Thickness(0,0,0,8)};
+        var label=new TextBox{Text=route?.Label??module.Title,IsReadOnly=true,FontSize=22,FontWeight=FontWeights.SemiBold,Background=Brushes.Transparent,BorderThickness=new Thickness(0),Padding=new Thickness(0),VerticalAlignment=VerticalAlignment.Center};
+        AddWorkspaceNavigation(module.Id,heading);heading.Children.Add(label);content.Children.Add(heading);
+        if(module.Id!=1&&(module.Id!=5||guardianSection==""))AddText(module.Scope);
         try
         {
             switch (module.Id)

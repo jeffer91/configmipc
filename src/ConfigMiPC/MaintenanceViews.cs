@@ -89,7 +89,11 @@ public sealed partial class MainWindow
         AddAsyncButton("Buscar actualización",async()=>{
             release=null;
             await RunDiagnostic("Consultando GitHub...",async token=>{
-                release=await UpdateService.Check(token);
+                if(checkingUpdate)throw new InvalidOperationException("Hay una comprobación de actualización en curso. Reintenta al terminar.");
+                checkingUpdate=true;updateNotice.Content="Comprobando versión…";
+                try{release=await UpdateService.Check(token);ShowUpdateStatus(release);}
+                catch{ShowUpdateFailure();throw;}
+                finally{checkingUpdate=false;}
                 output.Text=release is null?"El commit actual de main aún no tiene un paquete publicado.":$"Versión publicada: {release.Tag}\n"+(release.Different?"El commit publicado es distinto del instalado.":"El commit publicado coincide con el instalado.")+$"\nPaquete verificable: {release.AssetName}";
             });
         });
