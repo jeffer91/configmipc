@@ -9,7 +9,12 @@ internal sealed record ProgramLocationRow(GuardianApp App,string Location,string
 internal sealed record ProgramLocationSnapshot(DateTimeOffset Date,GuardianApp[] Apps);
 internal static class ProgramLocations
 {
-    internal static ProgramLocationSnapshot? Last()=>LocalDatabase.Default.Read<ProgramLocationSnapshot>("program-location-snapshot");
+    internal static ProgramLocationSnapshot? Last()
+    {
+        var manual=LocalDatabase.Default.Read<ProgramLocationSnapshot>("program-location-snapshot");
+        var guardian=GuardianStore.State();
+        return guardian.Apps is not null&&guardian.LastInventory is DateTimeOffset date&&(manual is null||date>manual.Date)?new(date,guardian.Apps):manual;
+    }
     internal static ProgramLocationSnapshot Capture(CancellationToken token)
     {
         var result=new ProgramLocationSnapshot(DateTimeOffset.Now,GuardianInventory.Read(token));

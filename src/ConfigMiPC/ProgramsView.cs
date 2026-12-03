@@ -8,10 +8,11 @@ public sealed partial class MainWindow
 {
     private void ProgramsView()
     {
-        AddText("Ubicación de programas · unidad secundaria preferida. No se ejecutan instaladores desde esta pantalla.");
+        AddText("Revisa qué está en el disco del sistema y prepara destinos compatibles en la unidad preferida. No se ejecutan instaladores.");
         var system=Path.GetPathRoot(Environment.SystemDirectory)!;
         string? target=null;try{target=PreferredPaths.Target().Root;}catch{}
         var destination=target;
+        if(destination is null)AddButton("Seleccionar unidad secundaria",()=>NavigateRoute(new("Configuración inicial",3)));
         var summary=new TextBox{IsReadOnly=true,BorderThickness=new Thickness(0),Background=System.Windows.Media.Brushes.Transparent,TextWrapping=TextWrapping.Wrap};
         content.Children.Add(summary);
         var grid=MakeGrid(Array.Empty<ProgramLocationRow>(),[("Programa","Name"),("Versión","Version"),("Unidad","Unit"),("Estado","Status"),("Ruta observada","Location")]);
@@ -67,7 +68,7 @@ public sealed partial class MainWindow
         verificationPanel.Expanded+=(_,_)=>{
             if(verificationBuilt)return;verificationBuilt=true;int start=content.Children.Count;
             try{DestinationVerificationWorkspace();}
-            catch(Exception ex){AddText("No se pudo comprobar: "+ex.Message);}
+            catch(Exception ex){renderError=ex.Message;AddText("No se pudo comprobar: "+ex.Message);}
             finally{while(content.Children.Count>start){var child=content.Children[start];content.Children.RemoveAt(start);verificationContent.Children.Add(child);}}
         };
         if(openDestinationChecks){openDestinationChecks=false;verificationPanel.IsExpanded=true;}
@@ -78,7 +79,7 @@ public sealed partial class MainWindow
             if(built)return;built=true;
             int start=content.Children.Count;
             try{ApplicationDestinationWorkspace();}
-            catch(Exception ex){AddText("No se pudieron consultar destinos: "+ex.Message);}
+            catch(Exception ex){renderError=ex.Message;AddText("No se pudieron consultar destinos: "+ex.Message);}
             finally{while(content.Children.Count>start){var child=content.Children[start];content.Children.RemoveAt(start);panel.Children.Add(child);}}
         };
     }
@@ -99,7 +100,7 @@ public sealed partial class MainWindow
         AddMutationButton("Configurar caché compatible seleccionada",()=>{
             if(grid.SelectedItem is not DestinationRow r||r.Guide.Tool.Length==0){status.Text="Selecciona una guía con variable compatible. Los demás destinos se configuran en cada aplicación.";return;}
             if(GamingSession.KnownGameOrRecordingRunning()){status.Text="Aplazado durante juego o grabación.";return;}
-            if(MessageBox.Show(this,$"¿Configurar la variable de usuario para {r.Name} en {r.Path}? Cierra antes las herramientas de desarrollo. No se mueven datos anteriores.","Autorizar caché",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            if(MessageBox.Show(this,$"¿Configurar la variable de usuario para {r.Name} en {r.Path}? Cierra antes las herramientas de desarrollo y comprueba que el destino sea privado. No se mueven datos anteriores.","Autorizar caché",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             ApplicationDestinations.Prepare(r.Guide.Id,r.Path,true);Refresh();status.Text="Variable verificada; abre una nueva terminal y comprueba el uso real.";
         });
         AddButton("Abrir instrucciones oficiales seleccionadas",()=>{

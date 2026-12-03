@@ -74,6 +74,8 @@ public sealed partial class MainWindow
         var actions=new WrapPanel{Margin=new Thickness(0,2,0,2)};content.Children.Add(actions);
         void Quick(string text,Action action){var button=new Button{Content=text,Margin=new Thickness(0,0,6,2),Padding=new Thickness(10,4,10,4)};button.Click+=(_,_)=>{try{action();}catch(Exception ex){status.Text=ex.Message;}};actions.Children.Add(button);}
         Quick("Revisar recomendaciones",()=>NavigateRoute(new("Recomendaciones",5,"alerts")));
+        Quick("Organizar almacenamiento",()=>NavigateRoute(new("Almacenamiento",4)));
+        Quick("Ubicación de programas",()=>NavigateRoute(new("Ubicación de programas",10)));
         Quick("Actualizar resumen",Render);
         var setup=new Expander{Header="Configuración inicial y comprobaciones",IsExpanded=false,Margin=new Thickness(0,8,0,0)};
         var guided=new StackPanel();bool built=false;
@@ -82,7 +84,7 @@ public sealed partial class MainWindow
             if(built)return;
             int start=content.Children.Count;
             try{GuidedSteps(volumes);built=true;}
-            catch(Exception ex){OverviewText(guided,"No se pudo cargar el asistente: "+ex.Message);}
+            catch(Exception ex){renderError=ex.Message;OverviewText(guided,"No se pudo cargar el asistente: "+ex.Message);}
             finally{while(content.Children.Count>start){var child=content.Children[start];content.Children.RemoveAt(start);guided.Children.Add(child);}}
         };
     }

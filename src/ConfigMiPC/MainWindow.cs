@@ -84,6 +84,19 @@ public sealed partial class MainWindow : Window
         {
             NavigateRoute(route);
             if(renderError is not null)throw new InvalidOperationException($"{area.Label} / {route.Label}: {renderError}");
+            if(route.Module is 1 or 4 or 10)
+            {
+                var sections=content.Children.OfType<Expander>().ToArray();
+                var minimum=route.Module==10?2:1;
+                if(sections.Length<minimum)throw new InvalidOperationException("Secciones desplegables ausentes: "+route.Label);
+                foreach(var section in sections)
+                {
+                    section.IsExpanded=true;
+                    if(renderError is not null)throw new InvalidOperationException($"{route.Label} / {section.Header}: {renderError}");
+                    if(section.Content is not Panel panel||panel.Children.Count==0)throw new InvalidOperationException("Sección sin contenido: "+section.Header);
+                    section.IsExpanded=false;
+                }
+            }
         }
         NavigateRoute(new("Resumen",1));
         var original=content.Children.Cast<UIElement>().ToArray();var index=renderedIndex;
@@ -192,7 +205,7 @@ public sealed partial class MainWindow : Window
             grid.Columns.Add(new DataGridTextColumn { Header = title, Binding = new System.Windows.Data.Binding(path) });
         content.Children.Add(grid);
         AddText("Solo se muestran unidades locales fijas y disponibles.");
-        AddText("Reserva objetivo del disco del sistema: 40 % libre. D por defecto para contenido compatible; Windows y dependencias conservan sus rutas.");
+        AddText("Reserva objetivo del disco del sistema: 40 % libre. Unidad secundaria preferida para contenido compatible; Windows y dependencias conservan sus rutas.");
         var report=new TextBox{IsReadOnly=true,BorderThickness=new Thickness(0),Background=Brushes.Transparent,TextWrapping=TextWrapping.Wrap};content.Children.Add(report);
         var scopes=MakeGrid(Array.Empty<ConfigMiPC.Modules.StorageScopeResult>(),[("Categoría","Category"),("Ruta","Path"),("GiB lógicos observados","GB"),("Ocultos observados","Hidden"),("Omitidos","Skipped"),("Parcial","Partial")]);scopes.MaxHeight=320;content.Children.Add(scopes);
         void Show(ConfigMiPC.Modules.SystemStorageSnapshot? r){scopes.ItemsSource=r?.Rows??[];report.Text=r is null?"Sin auditoría de ocupación.":$"Captura {r.Date:g} · {(r.Partial?"Parcial":"Alcance revisado")} · tamaños lógicos, no espacio recuperable. Ocultos no implican malware.";}
@@ -233,7 +246,7 @@ public sealed partial class MainWindow : Window
         bool anomalyBuilt=false;
         anomalyPanel.Expanded+=(_,_)=>{
             if(anomalyBuilt)return;anomalyBuilt=true;int start=content.Children.Count;
-            try{StorageAnomalyWorkspace();}catch(Exception ex){AddText("No se pudo consultar: "+ex.Message);}
+            try{StorageAnomalyWorkspace();}catch(Exception ex){renderError=ex.Message;AddText("No se pudo consultar: "+ex.Message);}
             finally{while(content.Children.Count>start){var child=content.Children[start];content.Children.RemoveAt(start);anomalyContent.Children.Add(child);}}
         };
         if(openStorageAnomalies){openStorageAnomalies=false;anomalyPanel.IsExpanded=true;}

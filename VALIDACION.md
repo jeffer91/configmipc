@@ -58,3 +58,13 @@ El workflow en main genera artefacto candidato y SHA-256 únicamente si compila 
 
 ## Puerta de aceptación del candidato
 El paquete debe contener ConfigMiPC.exe, Abrir-ConfigMiPC.cmd, SHA256.txt y PRIMER-USO.md; verificar ZIP con SHA256-package.txt. CI compila, ejecuta smoke, prueba navegación y prepara publicación exacta. No es certificación de funcionamiento físico. Medir modos de Guardian con telemetría actual y Administrador de tareas; verificar diagnóstico Gaming optativo por sesión y ausencia de muestreo cuando no está autorizado. Primera ronda sin cambios destructivos. No publicar como estable hasta verificar aceptación y resolver incidencias críticas. Ver PRIMER-USO.md.
+
+## Aceptación vigente: política de unidad secundaria preferida (sustituye pruebas del antiguo instalador)
+1. Actualizar portable con consentimiento; verificar commit, arranque y copia de texto. Guardian y retiros desactivados. Confirmar C/D y reserva objetivo 40 %.
+2. Programas: revisar inventario registral y contrastar rutas de dos aplicaciones reales; no instalar ni desinstalar. Abrir guías y verificación. Comprobar casos de ruta desconocida/mixta.
+3. Archivos: medir una carpeta pequeña dos veces, variar solo un archivo desechable y comparar tamaños. Una captura parcial no permite inferir diferencia. Establecer referencia de anomalías sin confundir oculto con amenaza.
+4. Unidad secundaria: comprobar identidad y preparar carpetas con autorización. Probar una carpeta personal convencional en perfil de prueba; confirmar lectura/escritura y conservar archivos previos.
+5. Configurar únicamente caché de una herramienta utilizada, con procesos cerrados y destino privado; verificar terminal nueva, alerta de cambio y recuperación en entorno aislado. No tocar variables globales TEMP/TMP.
+6. Guardian: activar solo si se autoriza, comprobar alertas de cambios y consumo en reposo/Gaming; no llenar C para provocar una alerta. Usar pruebas sintéticas para umbrales y cambios de volumen. No ejecutar ni mover archivos desconocidos.
+7. Respaldo de preferencias y actualización reversible. Probar datos desechables y copia independiente. No atribuir éxito a programas guiados sin comprobación real.
+8. Registrar incidencias, consumo y aceptación. No declarar estable ni garantizar disco siempre libre; quedan fuera traslado universal, detección de malware y atribución de escrituras por proceso.

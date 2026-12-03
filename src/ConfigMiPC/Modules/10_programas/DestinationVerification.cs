@@ -56,7 +56,6 @@ internal static class DestinationVerification
             string? storedVolume=recorded.Length==3?recorded[1]:null;
             var expected=target is null?"Sin unidad verificada":Path.Combine(target.Root,spec.Relative);
             // A reference must match the fixed relative path for the currently validated target.
-            if(storedVolume is not null&&(recorded[2].Length>1024||!Equal(recorded[2],expected)))storedVolume=recorded[1];
             try
             {
                 var actual=spec.Current();bool exists=false;

@@ -39,7 +39,7 @@ public sealed partial class MainWindow
         content.Children.Add(dailyUpdates);
         AddText("Última consulta: "+(state.LastUpdateAttempt?.ToLocalTime().ToString("g")??"Sin registro")+" · "+state.UpdateReviewStatus);
         content.Children.Add(MakeGrid(state.AvailableUpdates,[("Programa","Name"),("Identificador","Id"),("Versión instalada","Version")]));
-        AddText("Resultados de la última consulta reconocida; comprueba nuevamente en Programas antes de actualizar.");
+        AddText("Resultados parciales de la última consulta; comprueba las actualizaciones desde cada aplicación o su fuente oficial. ConfigMiPC no las instala.");
         AddText("El espacio libre se evalúa automáticamente según la capacidad del disco.");
         var min=new TextBox { Text=s.MinimumFileMB.ToString(),Width=100,HorizontalAlignment=HorizontalAlignment.Left };
         AddText("Tamaño mínimo de archivo para recomendaciones, MB (10 a 10.000)");content.Children.Add(min);

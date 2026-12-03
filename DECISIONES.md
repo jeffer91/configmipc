@@ -187,3 +187,6 @@ Nueva referencia superficial para raíz del sistema, AppData Local/Roaming, Prog
 
 ### Política D por defecto — referencias autorizadas y verificación
 Se corrigen importaciones WindowsQuery y Brushes de la etapa de anomalías. Nuevo seguimiento de seis carpetas personales y cinco variables de usuario mediante referencias explícitas (identidad de volumen, ruta fija, fecha y valoración local); exportación/importación ya conserva feedback, no aplica cambios ni acredita vigencia. Captura referencias al verificar carpetas o configurar cachés autorizadas; restaurar desactiva la referencia, y el usuario puede registrar o dejar de vigilar desde Programas. Guardian compara en su ciclo de rutas; alertas de desviación no descartables mientras haya referencia. No reconfigura automáticamente, no demuestra uso efectivo de procesos, no atribuye causalidad ni verifica automáticamente los destinos guiados. Validación automatizada pendiente, actualizador conservado, solo main.
+
+### Cierre de integración de política de almacenamiento
+Ver AUDITORIA-INTEGRACION.md y sección vigente de VALIDACION.md. Se revisan rutas, referencias, diarios, navegación y documentación; CI del cierre y aceptación física pendientes. Solo main. No declarar estable.

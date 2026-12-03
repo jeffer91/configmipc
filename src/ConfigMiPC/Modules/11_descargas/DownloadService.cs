@@ -58,8 +58,13 @@ internal static class DownloadService
                 if(!Same(currentTarget.Root,target.Root)||!Same(MigrationNative.VolumeId(target.Root),volume))throw new IOException("Cambió la unidad preferida.");
                 var old=Current(route.Name);var dest=Path.Combine(target.Root,route.DestinationName);
                 if(redirect&&!Same(old,dest))RedirectKeepingFiles(old,dest,route.Name);
-                var result=Verify(route);results.Add(result);
-                if(result.Verified)DestinationVerification.Remember("folder:"+route.Name,dest);
+                var result=Verify(route);
+                if(result.Verified)
+                {
+                    try{DestinationVerification.Remember("folder:"+route.Name,dest);}
+                    catch(Exception ex) when(ex is not OperationCanceledException){result=result with{State=result.State+"; referencia no guardada: "+ex.Message};}
+                }
+                results.Add(result);
             }
             catch(Exception ex) when(ex is not OperationCanceledException){results.Add(new(route.Label,"","Revisar: "+ex.Message,false));}
             progress?.Report((results.Count,Routes.Length,route.Label));

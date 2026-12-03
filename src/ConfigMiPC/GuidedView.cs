@@ -31,13 +31,12 @@ public sealed partial class MainWindow
         var candidate=volumes.Any(v=>v.Eligible&&v.Format=="NTFS");
         VolumeInfo? target=null;
         try{target=PreferredPaths.Target();}catch{}
-        bool structure=false,routes=false,cache=false,guardian=false;
+        bool structure=false,routes=false,guardian=false;
         var programSnapshot=ProgramLocations.Last();
         if(target is not null)
         {
             try{structure=SetupService.Folders.All(n=>{try{PreferredPaths.CheckDirectory(Path.Combine(target.Root,n));return true;}catch{return false;}});}catch{}
             try{routes=DownloadService.Routes.All(r=>string.Equals(DownloadService.Current(r.Name),DownloadService.Destination(r.Name),StringComparison.OrdinalIgnoreCase));}catch{}
-            try{cache=new[]{"npm","pip"}.All(n=>string.Equals(CacheService.Current(n),CacheService.Destination(n),StringComparison.OrdinalIgnoreCase));}catch{}
         }
         try{var s=GuardianStore.Settings();guardian=s.Enabled&&!s.Paused&&GuardianStore.State().IsRecent;}catch{}
         var steps=new (string Label,string State,int Module,bool Done)[]{
@@ -46,9 +45,8 @@ public sealed partial class MainWindow
             ("Estructura de carpetas",structure?"Carpetas verificadas":"Crear o revisar carpetas",3,structure),
             ("Hardware",hardwareReviewed?"Consulta reciente registrada":"Consultar componentes",2,hardwareReviewed),
             ("Carpetas personales",routes&&folderRoutesVerified?"Seis carpetas verificadas":routes?"Verificar escritura y lectura":"Redirigir carpetas pendientes",11,routes&&folderRoutesVerified),
-            ("Caché de desarrollo",cache?"Variables configuradas; uso por herramientas por verificar":"Configurar si usas npm y pip",12,cache),
-            ("Programas",programSnapshot is null?"Analizar ubicaciones":$"{programSnapshot.Apps.Length} entradas observadas; revisar ubicaciones",10,false),
-            ("Guardian",guardian?"Actividad reciente":"Activación opcional tras revisar el equipo",5,guardian)
+            ("Inventario de programas",programSnapshot is null?"Analizar ubicaciones":$"{programSnapshot.Apps.Length} entradas observadas; ubicación real por revisar",10,programSnapshot is not null),
+            ("Guardian (opcional)",guardian?"Actividad reciente":"No activo; solo si se autoriza",5,guardian)
         };
         var completed=steps.Count(s=>s.Done);
         AddText($"{completed}/{steps.Length} comprobaciones actuales · {steps.Length-completed} pendientes o por revisar",16,true);
@@ -63,12 +61,14 @@ public sealed partial class MainWindow
         }
         content.Children.Add(compact);
         AddText("Siguiente paso",19,true);
-        var next=steps.FirstOrDefault(s=>!s.Done);
+        var next=steps.FirstOrDefault(s=>!s.Done&&s.Module!=5);
         if(next.Label is not null){AddText(next.Label+" · "+next.State,17,true);AddButton("Continuar: "+next.Label,()=>menu.SelectedIndex=next.Module-1);}
         else AddText("Las comprobaciones automáticas anteriores no requieren cambios. Revisa programas y rendimiento.");
 
         AddButton("Consultar hardware",()=>menu.SelectedIndex=1);
         AddButton("Revisar programas",()=>menu.SelectedIndex=9);
+        AddButton("Configurar cachés si las utilizas",()=>menu.SelectedIndex=11);
+        AddButton("Revisar Guardian (opcional)",()=>menu.SelectedIndex=4);
         AddButton("Revisar controladores",()=>menu.SelectedIndex=17);
         AddButton("Medir rendimiento",()=>menu.SelectedIndex=14);
         AddText("El asistente no modifica automáticamente el sistema. Las comprobaciones no sustituyen pruebas de instalación o salud.");
