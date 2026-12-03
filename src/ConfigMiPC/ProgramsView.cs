@@ -33,6 +33,18 @@ public sealed partial class MainWindow
             detail.Text=row.Location+Environment.NewLine+row.Evidence+Environment.NewLine+row.Advice+(remembered?Environment.NewLine+"Ubicación revisada y aceptada por el usuario.":"");
         };
         AddAsyncButton("Analizar ubicación de programas",async()=>await RunDiagnostic("Consultando inventario de Windows...",async token=>Show(await Task.Run(()=>ProgramLocations.Capture(token),token)),deferDuringGaming:true));
+        AddAsyncButton("Medir carpeta declarada del programa seleccionado",async()=>{
+            if(grid.SelectedItem is not ProgramLocationRow row){status.Text="Selecciona un programa.";return;}
+            var path=ProgramLocations.LocalPath(row.App.Location);
+            if(path is null||!string.Equals(Path.GetPathRoot(path),system,StringComparison.OrdinalIgnoreCase)||string.Equals(path,system,StringComparison.OrdinalIgnoreCase)||!Directory.Exists(path)){status.Text="No hay carpeta de instalación declarada y existente en el disco del sistema. Revisa datos asociados desde Archivos.";return;}
+            await RunDiagnostic("Midiendo carpeta declarada...",async token=>{
+                var captured=await Task.Run(()=>FolderGrowthReview.Capture(path,token,GamingSession.KnownGameOrRecordingRunning),token);
+                var previous=FolderGrowthReview.Previous(captured);
+                var measured=FolderGrowthReview.Rows(captured,previous);
+                detail.Text=$"{row.Name} · {captured.Date:g} · {captured.Items.Sum(x=>x.Bytes)/1073741824d:N3} GiB lógicos observados, "+(captured.Partial||captured.Items.Any(x=>x.Partial)?"medición parcial":"alcance revisado")+". No prueba espacio recuperable ni incluye todos los datos asociados."+Environment.NewLine+string.Join(Environment.NewLine,measured.Take(5).Select(x=>$"{x.Path}: {x.GiB:N3} GiB · {x.Change}"))+Environment.NewLine+"Consulta el detalle en Archivos / Almacenamiento (elige la misma carpeta).";
+            },deferDuringGaming:true);
+        });
+        AddButton("Revisar datos y cachés en el disco del sistema",()=>NavigateRoute(new("Almacenamiento",4)));
         AddButton("Abrir aplicaciones instaladas de Windows",()=>WindowsQuery.Open("ms-settings:appsfeatures"));
         AddButton("Abrir destinos de contenido nuevo",()=>WindowsQuery.Open("ms-settings:savelocations"));
         AddMutationButton("Preparar carpetas de programas y juegos en unidad preferida",()=>{

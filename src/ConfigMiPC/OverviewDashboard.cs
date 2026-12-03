@@ -47,6 +47,8 @@ public sealed partial class MainWindow
         var pendingClosures=GamingClosureJournal.History().Count(GamingClosureJournal.NeedsReview);
         if(pendingClosures>0)OverviewText(gaming,$"{pendingClosures} solicitudes de cierre por revisar en Gaming.");
         var storage=OverviewCard(content,"Unidades locales");
+        var growth=state.Alerts.FirstOrDefault(a=>a.Kind=="Crecimiento de C");
+        if(growth is not null)OverviewText(storage,"Último aviso de crecimiento: "+growth.Message,12);
         var preferred=PreferenceStore.Load();
         var units=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};storage.Children.Add(units);
         foreach(var v in volumes)

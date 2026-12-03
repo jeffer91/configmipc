@@ -199,6 +199,34 @@ public sealed partial class MainWindow : Window
         AddButton("Abrir almacenamiento de Windows",()=>WindowsQuery.Open("ms-settings:storagesense"));
         AddButton("Abrir Seguridad de Windows",()=>WindowsQuery.Open("windowsdefender:"));
         Show(ConfigMiPC.Modules.SystemStorageReview.Last());
+        AddText("Crecimiento por carpeta",18,true);
+        AddText("Selecciona una carpeta del sistema para medir sus elementos inmediatos, incluidos los ocultos. Repite la misma revisión para comparar tamaños lógicos. Los archivos activos pueden cambiar durante la lectura; no es un rastreador de escrituras.");
+        var folders=new ComboBox{MinWidth=260,MaxWidth=550,HorizontalAlignment=HorizontalAlignment.Left};
+        var systemRoot=Path.GetPathRoot(Environment.SystemDirectory)!;
+        var rootOptions=new[]{systemRoot,Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),Path.GetTempPath()}.Where(x=>!string.IsNullOrWhiteSpace(x)&&string.Equals(Path.GetPathRoot(x),systemRoot,StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        folders.ItemsSource=rootOptions;folders.SelectedIndex=0;content.Children.Add(folders);
+        var growthStatus=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,BorderThickness=new Thickness(0),Background=Brushes.Transparent};content.Children.Add(growthStatus);
+        var growthGrid=MakeGrid(Array.Empty<ConfigMiPC.Modules.FolderGrowthRow>(),[("Ruta","Path"),("GiB lógicos","GiB"),("Ocultos","Hidden"),("Medición","Completeness"),("Cambio","Change"),("Indicio de asociación","Association")]);growthGrid.MaxHeight=340;content.Children.Add(growthGrid);
+        void ShowGrowth(ConfigMiPC.Modules.FolderGrowthSnapshot? capture)
+        {
+            var previous=capture is null?null:ConfigMiPC.Modules.FolderGrowthReview.Previous(capture);
+            growthGrid.ItemsSource=capture is null?Array.Empty<ConfigMiPC.Modules.FolderGrowthRow>():ConfigMiPC.Modules.FolderGrowthReview.Rows(capture,previous);
+            growthStatus.Text=capture is null?"Sin medición para esta carpeta.":$"Captura: {capture.Date:g} · base: {previous?.Date.ToString("g")??"sin captura comparable"} · {(capture.Partial?"Lista de elementos parcial":"Lista de elementos revisada")}. Solo se comparan filas completas de listas completas. No es espacio físico recuperable.";
+        }
+        void LatestGrowth(){var selected=folders.SelectedItem as string;ShowGrowth(ConfigMiPC.Modules.FolderGrowthReview.History().FirstOrDefault(x=>string.Equals(x.Root,ConfigMiPC.Modules.ProgramLocations.LocalPath(selected),StringComparison.OrdinalIgnoreCase)));}
+        folders.SelectionChanged+=(_,_)=>LatestGrowth();LatestGrowth();
+        AddButton("Elegir otra carpeta del disco del sistema",()=>{
+            var dialog=new Microsoft.Win32.OpenFolderDialog{Title="Seleccionar carpeta para medición"};
+            if(dialog.ShowDialog(this)!=true)return;
+            var selected=ConfigMiPC.Modules.ProgramLocations.LocalPath(dialog.FolderName);
+            if(selected is null||!string.Equals(Path.GetPathRoot(selected),systemRoot,StringComparison.OrdinalIgnoreCase)){status.Text="Selecciona una carpeta de la unidad del sistema.";return;}
+            if(!rootOptions.Contains(selected,StringComparer.OrdinalIgnoreCase)){rootOptions.Add(selected);folders.Items.Refresh();}
+            folders.SelectedItem=selected;
+        });
+        AddAsyncButton("Medir carpetas y comparar",async()=>{
+            if(folders.SelectedItem is not string selected)return;
+            await RunDiagnostic("Midiendo carpetas por metadatos...",async token=>ShowGrowth(await Task.Run(()=>ConfigMiPC.Modules.FolderGrowthReview.Capture(selected,token,ConfigMiPC.Modules.GamingSession.KnownGameOrRecordingRunning),token)),deferDuringGaming:true);
+        });
         AddStorageHistory();
         AddButton("Actualizar", Render);
     }

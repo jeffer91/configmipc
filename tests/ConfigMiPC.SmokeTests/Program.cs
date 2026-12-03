@@ -50,6 +50,15 @@ Assert(ProgramLocations.Describe(locationFixture with{ExecutableHint=@"D:\Ejempl
 var diskNow=new GuardianDisk(DateTimeOffset.Now,@"C:\","123",20L*1073741824,100L*1073741824);
 Assert(SystemStorageReview.Growth([diskNow with{Date=diskNow.Date.AddMinutes(-5),FreeBytes=23L*1073741824}],diskNow)==3L*1073741824,"Pérdida rápida de espacio");
 Assert(SystemStorageReview.Growth([diskNow with{Date=diskNow.Date.AddHours(-1),FreeBytes=90L*1073741824}],diskNow)==0,"No atribuir crecimiento antiguo a ventana reciente");
+var growthItem=new FolderGrowthItem(@"C:\Apps\Ejemplo\Datos",200,1,0,false,"");
+var growthBefore=new FolderGrowthSnapshot(DateTimeOffset.Now.AddMinutes(-5),"vol-a",@"C:\Apps\Ejemplo",[growthItem with{Bytes=100}],false);
+var growthAfter=growthBefore with{Date=DateTimeOffset.Now,Items=[growthItem]};
+Assert(FolderGrowthReview.Difference(growthAfter,growthItem,growthBefore)==100,"Comparación de rutas completas");
+Assert(FolderGrowthReview.Difference(growthAfter,growthItem,growthBefore with{Volume="vol-b"}) is null,"No comparar volúmenes distintos");
+Assert(FolderGrowthReview.Difference(growthAfter,growthItem with{Partial=true},growthBefore) is null,"No comparar fila parcial");
+Assert(FolderGrowthReview.Difference(growthAfter with{Partial=true},growthItem,growthBefore) is null,"No comparar lista parcial");
+Assert(FolderGrowthReview.Association(growthItem.Path,[locationFixture]).Contains("Ejemplo"),"Indicio por ubicación registrada");
+Assert(FolderGrowthReview.Association(@"C:\Apps\EjemploOtro",[locationFixture])=="Sin asociación registral","No atribuir por prefijo de nombre");
 Assert(ProgramService.ProposedFolder("Git.Git") is null,"Instalador usa destino nativo, no D");
 Assert(GuardianEvents.ProposedFolder(null) is null,"Sin destino no se propone traslado");
 var queue=new GuardianEvents();for(int i=0;i<2100;i++)queue.Signal("test-"+i);
