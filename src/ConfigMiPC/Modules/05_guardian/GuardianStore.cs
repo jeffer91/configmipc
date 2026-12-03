@@ -45,6 +45,7 @@ internal sealed class GuardianState
     public Dictionary<string,string>? KnownPaths { get; set; }
     public string? NpmCache { get; set; }
     public string? PipCache { get; set; }
+    public Dictionary<string,string?>? CacheVariables { get; set; }
     public DateTimeOffset? LastWeeklyReview { get; set; }
     public DateTimeOffset? LastMonthlyReview { get; set; }
     public bool PathsInitialized { get; set; }

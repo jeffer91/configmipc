@@ -313,6 +313,12 @@ internal sealed class GuardianHost : IDisposable
             if(!string.Equals(npm,state.NpmCache,StringComparison.OrdinalIgnoreCase))Add("Caché","Cambió la variable de caché npm.",npm);
             if(!string.Equals(pip,state.PipCache,StringComparison.OrdinalIgnoreCase))Add("Caché","Cambió la variable de caché pip.",pip);
         }
+        var cacheVariables=CacheService.Tools.ToDictionary(t=>t,t=>CacheService.Current(t));
+        if(state.CacheVariables is not null)
+            foreach(var (tool,value) in cacheVariables.Where(x=>x.Key is not ("npm" or "pip")))
+                if(state.CacheVariables.TryGetValue(tool,out var prior)&&!string.Equals(prior,value,StringComparison.OrdinalIgnoreCase))
+                    Add("Caché","Cambió la variable de usuario "+CacheService.Variable(tool)+". Revisar destino.",value);
+        state.CacheVariables=cacheVariables;
         state.DownloadPath=download;state.NpmCache=npm;state.PipCache=pip;state.PathsInitialized=true;
     }
     private void Maintenance(DateTimeOffset now)

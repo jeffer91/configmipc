@@ -12,7 +12,7 @@ internal static class SettingsRecovery
         {
             if(selected.State!="Variable verificada; uso por herramienta pendiente")throw new IOException("Registro no confirmado o ya revertido.");
             var variable=selected.Variable;
-            if(variable is not ("NPM_CONFIG_CACHE" or "PIP_CACHE_DIR"))throw new IOException("Variable no compatible.");
+            if(!CacheService.SupportedVariable(variable)||variable is null)throw new IOException("Variable no compatible.");
             if(Environment.GetEnvironmentVariable(variable,EnvironmentVariableTarget.User)!=selected.New)throw new IOException("El valor actual cambió; no se sobrescribe.");
             if(selected.Old is not null)
             {

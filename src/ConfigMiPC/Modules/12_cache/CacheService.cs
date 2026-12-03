@@ -4,9 +4,22 @@ using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
 internal static class CacheService
 {
-    internal static string Variable(string tool)=>tool switch{"npm"=>"NPM_CONFIG_CACHE","pip"=>"PIP_CACHE_DIR",_=>throw new ArgumentException("Caché no compatible.")};
+    internal static readonly string[] Tools=["npm","pip","uv","nuget-http","nuget-scratch"];
+    internal static string Variable(string tool)=>tool switch{"npm"=>"NPM_CONFIG_CACHE","pip"=>"PIP_CACHE_DIR","uv"=>"UV_CACHE_DIR","nuget-http"=>"NUGET_HTTP_CACHE_PATH","nuget-scratch"=>"NUGET_SCRATCH",_=>throw new ArgumentException("Caché no compatible.")};
+    internal static bool SupportedVariable(string? variable)=>Tools.Any(t=>Variable(t)==variable);
+    internal static string Relative(string tool)
+    {
+        _=Variable(tool);
+        return tool=="nuget-scratch"?Path.Combine("Temporales","NuGet"):Path.Combine("Cache",tool.ToUpperInvariant());
+    }
+    internal static string VerifyCommand(string tool)=>tool switch
+    {
+        "npm"=>"npm config get cache","pip"=>"python -m pip cache dir","uv"=>"uv cache dir",
+        "nuget-http"=>"dotnet nuget locals http-cache --list","nuget-scratch"=>"dotnet nuget locals temp --list",
+        _=>throw new ArgumentException("Herramienta no compatible.")
+    };
     internal static string? Current(string tool)=>Environment.GetEnvironmentVariable(Variable(tool),EnvironmentVariableTarget.User);
-    internal static string Destination(string tool){_=Variable(tool);return Path.Combine(PreferredPaths.Target().Root,"Cache",tool.ToUpperInvariant());}
+    internal static string Destination(string tool){_=Variable(tool);return Path.Combine(PreferredPaths.Target().Root,Relative(tool));}
     internal static string[] ConfigureAll(CancellationToken token,IProgress<(int Done,int Total,string Stage)>? progress=null)
     {
         var results=new List<string>();
@@ -21,10 +34,13 @@ internal static class CacheService
     }
     internal static void Configure(string tool,string expected)
     {
-        var target=PreferredPaths.Target();var dest=Destination(tool);
+        if(GamingSession.KnownGameOrRecordingRunning())throw new IOException("Cambio aplazado durante juego o grabación.");
+        var target=PreferredPaths.Target();var dest=Path.Combine(target.Root,Relative(tool));
         if(!string.Equals(dest,expected,StringComparison.OrdinalIgnoreCase))throw new IOException("Destino cambiado.");
         PreferredPaths.EnsureSafeDirectory(dest,target);
         var variable=Variable(tool);var old=Current(tool);
+        if(string.Equals(old,dest,StringComparison.OrdinalIgnoreCase))return;
+        if(GamingSession.KnownGameOrRecordingRunning())throw new IOException("Cambio aplazado durante juego o grabación.");
         var local=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ConfigMiPC","cache-history");Directory.CreateDirectory(local);
         var record=Path.Combine(local,Guid.NewGuid().ToString("N")+".json");
         File.WriteAllText(record,JsonSerializer.Serialize(new{Variable=variable,Old=old,New=dest,Date=DateTimeOffset.Now,State="Cambio solicitado"}));

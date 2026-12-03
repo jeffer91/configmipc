@@ -87,7 +87,7 @@ public sealed partial class MainWindow
             ApplicationDestinations.Prepare(r.Guide.Id,r.Path,false);Refresh();status.Text="Carpeta preparada; aplica el ajuste en la aplicación.";
         });
         AddMutationButton("Configurar caché compatible seleccionada",()=>{
-            if(grid.SelectedItem is not DestinationRow r||r.Guide.Tool.Length==0){status.Text="Selecciona npm o pip. Los demás destinos se configuran en cada aplicación.";return;}
+            if(grid.SelectedItem is not DestinationRow r||r.Guide.Tool.Length==0){status.Text="Selecciona una guía con variable compatible. Los demás destinos se configuran en cada aplicación.";return;}
             if(GamingSession.KnownGameOrRecordingRunning()){status.Text="Aplazado durante juego o grabación.";return;}
             if(MessageBox.Show(this,$"¿Configurar la variable de usuario para {r.Name} en {r.Path}? Cierra antes las herramientas de desarrollo. No se mueven datos anteriores.","Autorizar caché",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             ApplicationDestinations.Prepare(r.Guide.Id,r.Path,true);Refresh();status.Text="Variable verificada; abre una nueva terminal y comprueba el uso real.";
@@ -146,30 +146,35 @@ public sealed partial class MainWindow
     }
     private void CacheView()
     {
-        AddAsyncButton("Configurar todas las cachés compatibles pendientes",async()=>{
-            if(System.Windows.MessageBox.Show(this,"¿Configurar npm y pip en la unidad preferida? No se borran cachés anteriores.","Confirmar",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-            await RunDiagnostic("Configurando cachés...",async token=>{
-                var progress=new Progress<(int Done,int Total,string Stage)>(p=>{if(!token.IsCancellationRequested)ReportProgress(p.Done,p.Total,p.Stage);});
-                var results=await Task.Run(()=>CacheService.ConfigureAll(token,progress),token);
-                AddText(string.Join("\n",results));
-            });
-        });
-        var cacheGrid=MakeGrid(Array.Empty<CacheSample>(),[("Aplicación","Application"),("Ruta","Path"),("MB lógicos","MB"),("Archivos","Files"),("Parcial","Partial")]);content.Children.Add(cacheGrid);
-        AddAsyncButton("Medir cachés conocidas (solo lectura)",async()=>await RunDiagnostic("Midiendo cachés...",async token=>cacheGrid.ItemsSource=await Task.Run(()=>CacheInventory.Read(token),token)));
-        AddText("La medición cubre rutas conocidas, no todas las aplicaciones ni perfiles. No borra ni mueve datos.");
-        AddText("Configura únicamente variables de entorno de usuario documentadas para npm y pip. Los datos antiguos no se eliminan ni se trasladan.");
-        foreach(var tool in new[]{"npm","pip"})
+        AddText("Cachés y temporales · configura solo las herramientas que utilizas. No se trasladan ni borran datos existentes. Cierra las herramientas antes de cambiar variables.");
+        var tools=new ComboBox{ItemsSource=CacheService.Tools,SelectedIndex=0,MinWidth=200,HorizontalAlignment=HorizontalAlignment.Left};content.Children.Add(tools);
+        var info=new TextBox{IsReadOnly=true,BorderThickness=new Thickness(0),Background=System.Windows.Media.Brushes.Transparent,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,4)};content.Children.Add(info);
+        void ShowSetting()
         {
-            var name=tool;
-            AddText(name+" · "+CacheService.Variable(name),19,true);
-            AddText("Valor de usuario: "+(CacheService.Current(name)??"No configurado"));
-            AddMutationButton("Configurar caché "+name,()=>{
-                var dest=CacheService.Destination(name);
-                if(System.Windows.MessageBox.Show(this,$"¿Configurar {CacheService.Variable(name)} en {dest}? Se conserva la caché anterior.","Confirmar",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-                CacheService.Configure(name,dest);Render();status.Text="Variable verificada; reinicia la terminal y comprueba la herramienta.";
-            });
+            if(tools.SelectedItem is not string tool)return;
+            string destination;try{destination=CacheService.Destination(tool);}catch{destination="Selecciona unidad preferida";}
+            info.Text=CacheService.Variable(tool)+" · Actual (usuario): "+(CacheService.Current(tool)??"No configurado")+Environment.NewLine+"Destino: "+destination+Environment.NewLine+"Comprueba en terminal nueva: "+CacheService.VerifyCommand(tool);
+            if(tool=="nuget-scratch")info.Text+=Environment.NewLine+"Cierra todos los procesos NuGet, dotnet y Visual Studio antes de cambiar; deben usar el mismo directorio temporal de coordinación.";
+            if(tool=="uv")info.Text+=Environment.NewLine+"Puede reducir rendimiento si los entornos Python están en otro volumen.";
         }
-        AddText("Verificación manual: npm config get cache / pip cache dir. Una configuración de proyecto o de proceso puede prevalecer.");
-        AddText("Brave, VS Code, OBS, EA App, NVIDIA, Telegram, WhatsApp y Windows Update: gestión específica pendiente. No se mueve AppData ni se borra una caché desconocida.");
+        tools.SelectionChanged+=(_,_)=>ShowSetting();ShowSetting();
+        AddAsyncButton("Configurar destino seleccionado",async()=>{
+            if(tools.SelectedItem is not string tool)return;
+            var dest=CacheService.Destination(tool);
+            var warning=tool=="nuget-scratch"?" Cierra todos los procesos NuGet/dotnet/Visual Studio antes de continuar.":" Cierra las herramientas relacionadas.";
+            if(MessageBox.Show(this,$"¿Configurar {CacheService.Variable(tool)} en {dest}?"+warning+" Comprueba que la carpeta no es compartida con usuarios no autorizados. Se conserva el contenido anterior.","Autorizar cambio",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+            await RunDiagnostic("Configurando destino...",async token=>{
+                await Task.Run(()=>{token.ThrowIfCancellationRequested();CacheService.Configure(tool,dest);},token);
+                ShowSetting();status.Text="Variable de usuario verificada; confirma uso real en terminal nueva.";
+            },deferDuringGaming:true);
+        });
+        var cacheGrid=MakeGrid(Array.Empty<CacheSample>(),[("Aplicación / alcance","Application"),("Ruta","Path"),("MiB lógicos","MB"),("Archivos","Files"),("Parcial","Partial")]);cacheGrid.MaxHeight=300;content.Children.Add(cacheGrid);
+        AddAsyncButton("Medir cachés y temporales conocidos",async()=>await RunDiagnostic("Midiendo metadatos...",async token=>cacheGrid.ItemsSource=await Task.Run(()=>CacheInventory.Read(token),token),deferDuringGaming:true));
+        AddButton("Revisar temporales elegibles para limpieza",()=>NavigateRoute(new("Limpieza",13)));
+        AddButton("Revisar residuos tras desinstalación",()=>NavigateRoute(new("Uso, desinstalación y residuos",5,"programs")));
+        AddButton("Revisar otros datos por carpeta",()=>NavigateRoute(new("Almacenamiento",4)));
+        AddButton("Abrir almacenamiento de Windows",()=>WindowsQuery.Open("ms-settings:storagesense"));
+        AddButton("Restaurar configuración anterior",()=>NavigateRoute(new("Recuperación",22)));
+        AddText("La medición es acotada, puede ser parcial y no demuestra espacio recuperable. No se cambia TEMP/TMP global, AppData, ProgramData, paquetes globales de NuGet ni temporales de Windows. La configuración por proyecto, proceso o aplicación puede prevalecer.");
     }
 }

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
 internal sealed record CacheSample(string Application,string Path,long Bytes,int Files,bool Partial)
 {
@@ -12,7 +13,7 @@ internal static class CacheInventory
     {
         var local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var roaming=Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        var candidates=new (string Name,string Path)[]{
+        var candidates=new List<(string Name,string Path)>{
             ("Brave (perfil Default)",Path.Combine(local,"BraveSoftware","Brave-Browser","User Data","Default","Cache")),
             ("Brave (Code Cache)",Path.Combine(local,"BraveSoftware","Brave-Browser","User Data","Default","Code Cache")),
             ("VS Code",Path.Combine(roaming,"Code","Cache")),
@@ -20,12 +21,18 @@ internal static class CacheInventory
             ("npm (ubicación predeterminada)",Path.Combine(local,"npm-cache")),
             ("pip (ubicación predeterminada)",Path.Combine(local,"pip","Cache")),
             ("NVIDIA (DXCache)",Path.Combine(local,"NVIDIA","DXCache")),
-            ("NVIDIA (GLCache)",Path.Combine(local,"NVIDIA","GLCache"))
+            ("NVIDIA (GLCache)",Path.Combine(local,"NVIDIA","GLCache")),
+            ("uv (predeterminado)",Path.Combine(local,"uv","cache")),
+            ("NuGet HTTP (predeterminado)",Path.Combine(local,"NuGet","v3-cache")),
+            ("NuGet temporales (ruta usual)",Path.Combine(Path.GetTempPath(),"NuGetScratch")),
+            ("Temporales locales del usuario",Path.Combine(local,"Temp"))
         };
-        var results=new List<CacheSample>();
-        foreach(var (name,path) in candidates)
+        try{var target=PreferredPaths.Target();foreach(var tool in CacheService.Tools)candidates.Add((tool+" (destino preferido)",Path.Combine(target.Root,CacheService.Relative(tool))));}catch(IOException){}
+        var results=new List<CacheSample>();var global=Stopwatch.StartNew();
+        foreach(var (name,path) in candidates.DistinctBy(x=>x.Path,StringComparer.OrdinalIgnoreCase))
         {
             token.ThrowIfCancellationRequested();
+            if(global.ElapsedMilliseconds>=12000||GamingSession.KnownGameOrRecordingRunning()){results.Add(new("Revisión interrumpida: quedan rutas sin medir",path,0,0,true));break;}
             if(!Directory.Exists(path))continue;
             var watch=Stopwatch.StartNew();var pending=new Stack<string>();pending.Push(path);
             int files=0,entries=0;long bytes=0;bool partial=false;
@@ -41,7 +48,7 @@ internal static class CacheInventory
             while(pending.Count>0)
             {
                 token.ThrowIfCancellationRequested();
-                if(entries>=10000||watch.Elapsed>TimeSpan.FromSeconds(10)){partial=true;break;}
+                if(entries>=2500||watch.ElapsedMilliseconds>=1200||global.ElapsedMilliseconds>=12000){partial=true;break;}
                 var dir=pending.Pop();
                 try
                 {
@@ -49,7 +56,7 @@ internal static class CacheInventory
                     foreach(var p in Directory.EnumerateFileSystemEntries(dir))
                     {
                         token.ThrowIfCancellationRequested();
-                        if(++entries>10000||watch.Elapsed>TimeSpan.FromSeconds(10)){partial=true;break;}
+                        if(++entries>2500||watch.ElapsedMilliseconds>=1200||global.ElapsedMilliseconds>=12000){partial=true;break;}
                         try
                         {
                             var attr=File.GetAttributes(p);
