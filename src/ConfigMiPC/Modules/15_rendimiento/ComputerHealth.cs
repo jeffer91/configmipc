@@ -35,14 +35,27 @@ internal static class ComputerHealth
         if(volumes.Count==0)tiles.Add(new("Almacenamiento","No disponible",Unknown,"No se pudieron enumerar unidades fijas."));
         details.Add(Safe(NativeHardware.Computer));details.Add(Safe(NativeHardware.Windows));details.Add(Safe(NativeHardware.Graphics));
         var battery=Safe(NativeHardware.Battery);
-        tiles.Add(new("Alimentación",PerformanceService.LowBattery()?"Batería baja":"Consultar detalle",PerformanceService.LowBattery()?Review:Unknown,battery));
+        var power=System.Windows.Forms.SystemInformation.PowerStatus;
+        var connected=power.PowerLineStatus==System.Windows.Forms.PowerLineStatus.Online;
+        var known=power.PowerLineStatus!=System.Windows.Forms.PowerLineStatus.Unknown;
+        tiles.Add(new("Alimentación",connected?"Conectado":PerformanceService.LowBattery()?"Batería baja":known?"En batería":"No disponible",PerformanceService.LowBattery()?Review:known?Normal:Unknown,battery));
         Stage(2,"GPU, salud de discos y sensores");
         // Providers have independent result flags; an empty or failed query never becomes healthy.
         var providers=await ReadProviders(token);
         Guard();
         var gpu=providers.FirstOrDefault(x=>x.Name=="gpu");
         var gpuMax=gpu is {Ok:true,Rows.Length:>0}?gpu.Rows.Select(x=>Number(x,"Usage")).Where(x=>x.HasValue).Max():null;
-        tiles.Add(LoadTile("GPU · motor más activo",gpuMax,"Instantánea del motor más ocupado, no uso total de GPU. "+Safe(NativeHardware.Graphics)));
+        var nvidia=await NvidiaReading(token);
+        if(nvidia.Length>0)
+        {
+            foreach(var n in nvidia)
+            {
+                tiles.Add(LoadTile(n.Name,n.Usage,"Uso informado por NVIDIA, instantánea. "+(n.Clock is double mhz?$"Frecuencia actual: {mhz:N0} MHz.":"Frecuencia no disponible.")));
+                tiles.Add(new("Temperatura · "+n.Name,n.Temp is double temp?$"{temp:N0} °C":"No disponible",Unknown,"Lectura del controlador; sin umbral específico del modelo no se certifica temperatura segura."));
+            }
+        }
+        if(gpuMax.HasValue||nvidia.Length==0)tiles.Add(LoadTile("GPU · motor más activo",gpuMax,"Instantánea del motor más ocupado, no uso total de GPU. "+Safe(NativeHardware.Graphics)));
+        else details.Add("Contadores generales GPU: "+ProviderReason(gpu));
         var physical=providers.FirstOrDefault(x=>x.Name=="disks");
         if(physical is {Ok:true,Rows.Length:>0})
         {
@@ -54,7 +67,7 @@ internal static class ComputerHealth
                 var label=Str(row,"Name");tiles.Add(new("Salud física · "+label,health,state,"Estado comunicado por Windows: "+operational+". No sustituye pruebas SMART completas."));
             }
         }
-        else tiles.Add(new("Salud física de discos","No disponible",Unknown,"Windows no devolvió un estado verificable."));
+        else tiles.Add(new("Salud física de discos","No disponible",Unknown,"Windows no devolvió un estado verificable. "+ProviderReason(physical)));
         var thermal=providers.FirstOrDefault(x=>x.Name=="thermal");
         if(thermal is {Ok:true,Rows.Length:>0})
         {
@@ -62,18 +75,18 @@ internal static class ComputerHealth
             tiles.Add(values.Length==0?new("Temperaturas","No disponible",Unknown,"Sensores sin lectura válida."):new("Temperaturas ACPI",$"{values.Max():N1} °C",Unknown,"Zona ACPI más caliente, no necesariamente CPU/GPU. Sin límite térmico específico del fabricante."));
             foreach(var row in thermal.Rows.Take(8))details.Add("Zona térmica: "+Str(row,"Name")+" · "+Str(row,"Celsius")+" °C");
         }
-        else tiles.Add(new("Temperaturas","No disponible",Unknown,"Sensores ACPI no expuestos; no se infiere temperatura de CPU/GPU."));
+        else tiles.Add(new("Temperaturas","No disponible",Unknown,"No se infiere temperatura de CPU/GPU a partir de ACPI. "+ProviderReason(thermal)));
         Stage(3,"Dispositivos y eventos recientes de Windows");
         var devices=providers.FirstOrDefault(x=>x.Name=="devices");
         var deviceCount=CountRows(devices);
-        tiles.Add(new("Dispositivos",deviceCount is int dc?$"{dc} problemas registrados":"No disponible",deviceCount is null?Unknown:deviceCount>0?Review:Normal,"Códigos de problema no nulos de dispositivos presentes; revisar controladores antes de cambiar."));
+        tiles.Add(new("Dispositivos",deviceCount is int dc?$"{dc} problemas registrados":"No disponible",deviceCount is null?Unknown:deviceCount>0?Review:Normal,"Códigos de problema de dispositivos presentes. "+ProviderReason(devices)));
         if(devices is {Ok:true})foreach(var row in devices.Rows.Take(12))details.Add("Dispositivo: "+Str(row,"Name")+" · código "+Str(row,"Code"));
         var events=providers.FirstOrDefault(x=>x.Name=="events");
         var eventCount=CountRows(events);
-        tiles.Add(new("Eventos del sistema",eventCount is int ec?(ec>=50?"50+":ec.ToString())+" eventos":"No disponible",eventCount is null?Unknown:eventCount>0?Review:Normal,"Errores críticos o de error seleccionados de almacenamiento y hardware (últimos 7 días; máximo 50). No demuestra una avería actual."));
+        tiles.Add(new("Eventos del sistema",eventCount is int ec?(ec>=50?"50+":ec.ToString())+" eventos":"No disponible",eventCount is null?Unknown:eventCount>0?Review:Normal,"Errores de hardware/almacenamiento (7 días; máximo 50). "+ProviderReason(events)));
         if(events is {Ok:true})foreach(var row in events.Rows.Take(20))details.Add("Evento: "+Str(row,"Date")+" · "+Str(row,"Provider")+" · ID "+Str(row,"Id"));
         foreach(var t in tiles.Where(t=>t.State is Critical or Review or High))findings.Add(t.Name+": "+t.Value+" · "+t.State+". "+t.Detail);
-        foreach(var p in providers.Where(x=>!x.Ok))details.Add(p.Name+": consulta no disponible.");
+        foreach(var p in providers.Where(x=>!x.Ok))details.Add(p.Name+": "+ProviderReason(p));
         Stage(4,"Comprobando restricciones de configuración");
         var limits=await HardwareLimits.Capture(token);
         Stage(5,"Guardando resultado local");
@@ -83,35 +96,43 @@ internal static class ComputerHealth
         return result;
     }
     private static string Safe(Func<string> read){try{return read();}catch{return "No disponible";}}
-    private sealed record Provider(string Name,bool Ok,JsonElement[] Rows);
-    private static int? CountRows(Provider? p)=>p is {Ok:true}?p.Rows.Length:null;
+    private static string ProviderReason(DiagnosticProvider? p)=>p is {Ok:true}?p.Rows.Length==0?"Consulta completada sin filas.":"Consulta completada.":p?.Error??"Proveedor sin respuesta.";
+    private static int? CountRows(DiagnosticProvider? p)=>p is {Ok:true}?p.Rows.Length:null;
     private static string Str(JsonElement x,string key)=>x.ValueKind==JsonValueKind.Object&&x.TryGetProperty(key,out var v)&&v.ValueKind!=JsonValueKind.Null?v.ToString():"No disponible";
     private static double? Number(JsonElement x,string key)=>x.ValueKind==JsonValueKind.Object&&x.TryGetProperty(key,out var v)&&v.ValueKind==JsonValueKind.Number&&v.TryGetDouble(out var d)&&double.IsFinite(d)?d:null;
-    private static async Task<Provider[]> ReadProviders(CancellationToken token)
+    private sealed record NvidiaSample(string Name,double? Usage,double? Temp,double? Clock);
+    private static async Task<NvidiaSample[]> NvidiaReading(CancellationToken token)
     {
+        // Use only fixed driver installation paths, never search arbitrary PATH.
+        var exe=new[]{Path.Combine(Environment.SystemDirectory,"nvidia-smi.exe"),Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"NVIDIA Corporation","NVSMI","nvidia-smi.exe")}.FirstOrDefault(File.Exists);
+        if(exe is null)return [];
         try
         {
-            var raw=await WindowsQuery.ReadPowerShell("""
-function Check($name,[scriptblock]$query) {
- try { $rows=@(& $query); [pscustomobject]@{Name=$name;Ok=$true;Rows=$rows} }
- catch { [pscustomobject]@{Name=$name;Ok=$false;Rows=@()} }
-}
-$result=@(
- (Check 'gpu' { Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -ErrorAction Stop | Sort-Object UtilizationPercentage -Descending | Select-Object -First 8 @{n='Usage';e={[double]$_.UtilizationPercentage}} })
- (Check 'disks' { Get-PhysicalDisk -ErrorAction Stop | Select-Object -First 8 @{n='Name';e={$_.FriendlyName}},@{n='Health';e={[string]$_.HealthStatus}},@{n='Operational';e={$_.OperationalStatus -join ', '}} })
- (Check 'thermal' { Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction Stop | Where-Object {$_.CurrentTemperature -gt 0} | Select-Object -First 8 @{n='Name';e={$_.InstanceName}},@{n='Celsius';e={[math]::Round($_.CurrentTemperature/10.0-273.15,1)}} })
- (Check 'devices' { Get-PnpDevice -PresentOnly -ErrorAction Stop | Where-Object {$_.Problem -and [string]$_.Problem -ne 'CM_PROB_NONE'} | Select-Object -First 100 @{n='Name';e={$_.FriendlyName}},@{n='Code';e={[string]$_.Problem}} })
- (Check 'events' {
-   $filter=@{LogName='System';StartTime=(Get-Date).AddDays(-7);Level=1,2;ProviderName=@('disk','Ntfs','Microsoft-Windows-Ntfs','Microsoft-Windows-WHEA-Logger','stornvme','storahci','Microsoft-Windows-StorPort')}
-   try { Get-WinEvent -FilterHashtable $filter -MaxEvents 50 -ErrorAction Stop | Select-Object @{n='Date';e={$_.TimeCreated.ToString('s')}},@{n='Provider';e={$_.ProviderName}},Id }
-   catch { if($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound*'){throw} }
- })
-)
-ConvertTo-Json -InputObject $result -Depth 5 -Compress
-""",token,40);
-            return JsonSerializer.Deserialize<Provider[]>(raw.Trim())??[];
+            var raw=await WindowsQuery.Run(exe,["--query-gpu=name,utilization.gpu,temperature.gpu,clocks.current.graphics","--format=csv,noheader,nounits"],token,7);
+            double? ParseValue(string s)=>double.TryParse(s.Trim(),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out var v)&&double.IsFinite(v)&&v>=0?v:null;
+            return raw.Split('\n').Select(x=>x.Split(',')).Where(a=>a.Length==4&&a[0].Contains("NVIDIA",StringComparison.OrdinalIgnoreCase))
+                .Take(8).Select(a=>new NvidiaSample(a[0].Trim(),ParseValue(a[1]),ParseValue(a[2]),ParseValue(a[3]))).ToArray();
         }
-        catch(OperationCanceledException){throw;}
-        catch(Exception ex) when(ex is IOException or TimeoutException or JsonException or System.ComponentModel.Win32Exception){return [];}
+        catch(OperationCanceledException){throw;}catch{return [];}
+    }
+    private static async Task<DiagnosticProvider[]> ReadProviders(CancellationToken token)
+    {
+        // Keep fast queries ahead of optional slow providers; retain completed lines on timeout.
+        var basic=await DiagnosticProviders.Batch(["devices","events"],"""
+Check 'devices' { Get-CimInstance Win32_PnPEntity -Filter 'ConfigManagerErrorCode <> 0' -OperationTimeoutSec 5 | Where-Object {$_.Present -ne $false} | Select-Object -First 100 @{n='Name';e={$_.Name}},@{n='Code';e={$_.ConfigManagerErrorCode}} }
+Check 'events' {
+ $filter=@{LogName='System';StartTime=(Get-Date).AddDays(-7);Level=1,2;ProviderName=@('disk','Ntfs','Microsoft-Windows-Ntfs','Microsoft-Windows-WHEA-Logger','stornvme','storahci','Microsoft-Windows-StorPort')}
+ try { Get-WinEvent -FilterHashtable $filter -MaxEvents 50 -ErrorAction Stop | Select-Object @{n='Date';e={$_.TimeCreated.ToString('s')}},@{n='Provider';e={$_.ProviderName}},Id }
+ catch { if($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound*'){throw} }
+}
+""",token,12);
+        var physical=await DiagnosticProviders.Batch(["disks"],"""
+Check 'disks' { Get-CimInstance -Namespace root/Microsoft/Windows/Storage -ClassName MSFT_PhysicalDisk -OperationTimeoutSec 6 | Select-Object -First 8 @{n='Name';e={$_.FriendlyName}},@{n='Health';e={switch([int]$_.HealthStatus){0{'Healthy'} 1{'Warning'} 2{'Unhealthy'} default{'Unknown'}}}},@{n='Operational';e={if(@($_.OperationalStatus).Count -eq 1 -and $_.OperationalStatus[0] -eq 2){'OK'}else{($_.OperationalStatus -join ', ')}}} }
+""",token,12);
+        var graphics=await DiagnosticProviders.Batch(["gpu","thermal"],"""
+Check 'gpu' { Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -OperationTimeoutSec 5 | Sort-Object UtilizationPercentage -Descending | Select-Object -First 8 @{n='Usage';e={[double]$_.UtilizationPercentage}} }
+Check 'thermal' { Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -OperationTimeoutSec 5 | Where-Object {$_.CurrentTemperature -gt 0} | Select-Object -First 8 @{n='Name';e={$_.InstanceName}},@{n='Celsius';e={[math]::Round($_.CurrentTemperature/10.0-273.15,1)}} }
+""",token,12);
+        return [..basic,..physical,..graphics];
     }
 }

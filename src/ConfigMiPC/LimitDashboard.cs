@@ -37,7 +37,7 @@ public sealed partial class MainWindow
             OverviewText(cell,entry.Item1,12);
             cell.Children.Add(new TextBox{Text=entry.Item2.ToString(),FontSize=26,FontWeight=FontWeights.SemiBold,Foreground=Brush(entry.Item3),IsReadOnly=true,Background=Brushes.Transparent,BorderThickness=new Thickness(0)});
         }
-        var details=new Expander{Header="Ver comprobaciones por componente",IsExpanded=count>0||possible>0,Margin=new Thickness(0,3,0,6)};wrap.Children.Add(details);
+        var details=new Expander{Header="Ver comprobaciones por componente",IsExpanded=count>0||possible>0||unknown>0,Margin=new Thickness(0,3,0,6)};wrap.Children.Add(details);
         var cards=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};cards.SizeChanged+=(_,_)=>{int c=cards.ActualWidth>=1100?3:2;if(cards.Columns!=c)cards.Columns=c;};details.Content=cards;
         foreach(var f in result.Findings)
         {

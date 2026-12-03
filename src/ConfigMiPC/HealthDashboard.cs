@@ -37,7 +37,8 @@ public sealed partial class MainWindow
             LimitDashboard(output,result.Limits,Show);
             var processes=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};output.Children.Add(processes);
             var cpu=OverviewCard(processes,"Procesos · mayor CPU (aprox.)");OverviewText(cpu,result.CpuProcesses.Length==0?"Sin datos":string.Join(Environment.NewLine,result.CpuProcesses),13);
-            var ram=OverviewCard(processes,"Procesos · mayor RAM residente");OverviewText(ram,result.MemoryProcesses.Length==0?"Sin datos":string.Join(Environment.NewLine,result.MemoryProcesses),13);
+            var ram=OverviewCard(processes,"Aplicaciones · suma de RAM residente");OverviewText(ram,result.MemoryProcesses.Length==0?"Sin datos":string.Join(Environment.NewLine,result.MemoryProcesses),13);
+            OverviewText(output,"Procesos agrupados por nombre; la suma de RAM puede contar memoria compartida varias veces. ConfigMiPC también consume recursos durante la medición.",12);
             var issues=OverviewCard(output,"Hallazgos y recomendaciones");
             OverviewText(issues,result.Findings.Length==0?"Sin hallazgos en el alcance medido.":string.Join(Environment.NewLine,result.Findings),13);
             var detail=new Expander{Header="Detalles técnicos, sensores y eventos",Margin=new Thickness(0,6,0,0)};var panel=new StackPanel();detail.Content=panel;
@@ -57,7 +58,7 @@ public sealed partial class MainWindow
     private void HealthCard(Panel parent,HealthTile t)
     {
         var card=new StackPanel();
-        parent.Children.Add(new Border{Background=Brush("#FFFFFF"),BorderBrush=Brush("#DCE3EC"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(8),Padding=new Thickness(12),Margin=new Thickness(0,0,8,8),Child=card});
+        parent.Children.Add(new Border{Background=Brush("#FFFFFF"),BorderBrush=Brush("#DCE3EC"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(8),Padding=new Thickness(12),Margin=new Thickness(0,0,8,8),VerticalAlignment=VerticalAlignment.Top,Child=card});
         var color=HealthColor(t.State);
         card.Children.Add(new Border{Background=Brush(color),Height=4,CornerRadius=new CornerRadius(2),Margin=new Thickness(0,0,0,8)});
         OverviewText(card,t.Name,14);

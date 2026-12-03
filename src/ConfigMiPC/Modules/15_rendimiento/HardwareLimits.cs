@@ -80,21 +80,16 @@ internal static class HardwareLimits
         token.ThrowIfCancellationRequested();list.Add(Display());list.Add(Gpu());
         try
         {
-            var raw=await WindowsQuery.ReadPowerShell("""
-function ReadPart($name,[scriptblock]$q) {
- try { [pscustomobject]@{Name=$name;Ok=$true;Rows=@(& $q)} }
- catch { [pscustomobject]@{Name=$name;Ok=$false;Rows=@()} }
-}
-$result=@(
- (ReadPart 'cpu' { Get-CimInstance Win32_Processor | Select-Object NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed })
- (ReadPart 'ram' { Get-CimInstance Win32_PhysicalMemory | Select-Object -First 16 Speed,ConfiguredClockSpeed })
- (ReadPart 'paging' { Get-CimInstance Win32_ComputerSystem | Select-Object AutomaticManagedPagefile })
- (ReadPart 'pagefiles' { Get-CimInstance Win32_PageFileUsage | Select-Object -First 8 AllocatedBaseSize,CurrentUsage })
- (ReadPart 'storage' { Get-PhysicalDisk | Select-Object -First 8 FriendlyName,BusType,MediaType })
-)
-ConvertTo-Json -InputObject $result -Depth 5 -Compress
-""",token,25);
-            var providers=JsonSerializer.Deserialize<Probe[]>(raw.Trim())??[];
+            var providers=await DiagnosticProviders.Batch(["cpu","ram","paging","pagefiles"],"""
+Check 'cpu' { Get-CimInstance Win32_Processor -OperationTimeoutSec 4 | Select-Object NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed }
+Check 'ram' { Get-CimInstance Win32_PhysicalMemory -OperationTimeoutSec 4 | Select-Object -First 16 Speed,ConfiguredClockSpeed }
+Check 'paging' { Get-CimInstance Win32_ComputerSystem -OperationTimeoutSec 4 | Select-Object AutomaticManagedPagefile }
+Check 'pagefiles' { Get-CimInstance Win32_PageFileUsage -OperationTimeoutSec 4 | Select-Object -First 8 AllocatedBaseSize,CurrentUsage }
+""",token,12);
+            var storage=await DiagnosticProviders.Batch(["storage"],"""
+Check 'storage' { Get-CimInstance -Namespace root/Microsoft/Windows/Storage -ClassName MSFT_PhysicalDisk -OperationTimeoutSec 5 | Select-Object -First 8 FriendlyName,@{n='BusType';e={switch([int]$_.BusType){7{'USB'} 11{'SATA'} 17{'NVMe'} 8{'RAID'} 10{'SAS'} default{[string]$_.BusType}}}},MediaType }
+""",token,9);
+            providers=[..providers,..storage];
             AddProviders(list,providers);
         }
         catch(OperationCanceledException){throw;}
@@ -103,24 +98,24 @@ ConvertTo-Json -InputObject $result -Depth 5 -Compress
         list.Add(new("Firmware y temperatura","Protecciones conservadas",Unknown,"XMP/EXPO, núcleos deshabilitados en BIOS, límites térmicos y eléctricos requieren identificación del modelo y revisión del fabricante. No se modifican."));
         return new(DateTimeOffset.Now,list.ToArray(),power);
     }
-    private sealed record Probe(string Name,bool Ok,JsonElement[] Rows);
-    private static JsonElement[] Rows(Probe[] data,string key)=>data.FirstOrDefault(x=>x.Name==key&&x.Ok)?.Rows??[];
+    private static JsonElement[] Rows(DiagnosticProvider[] data,string key)=>data.FirstOrDefault(x=>x.Name==key&&x.Ok)?.Rows??[];
     private static uint Num(JsonElement e,string name)=>e.TryGetProperty(name,out var v)&&v.ValueKind==JsonValueKind.Number&&v.TryGetUInt32(out var n)?n:0;
     private static string Text(JsonElement e,string name)=>e.TryGetProperty(name,out var v)?v.ToString():"No disponible";
-    private static void AddProviders(List<LimitFinding> list,Probe[] data)
+    private static void AddProviders(List<LimitFinding> list,DiagnosticProvider[] data)
     {
+        string Why(string key)=>data.FirstOrDefault(x=>x.Name==key)?.Error??"Sin datos del proveedor.";
         var cpu=Rows(data,"cpu");var cores=cpu.Sum(x=>(long)Num(x,"NumberOfCores"));var logical=cpu.Sum(x=>(long)Num(x,"NumberOfLogicalProcessors"));
         var active=NativeHardware.ActiveLogicalProcessors();
         list.Add(new("CPU · núcleos reconocidos",logical>0&&active>0?$"{active} activos / {logical} informados":"No comparable",logical>0&&active>0?(active<logical?Possible:Info):Unknown,
-            $"{cores} núcleos informados por WMI; no acredita núcleos físicamente deshabilitados en firmware.","boot"));
+            $"{active} procesadores lógicos activos. "+(logical>0?$"{cores} núcleos informados por WMI.":Why("cpu"))+" No acredita núcleos físicamente deshabilitados en firmware.","boot"));
         var ram=Rows(data,"ram");var comparable=ram.Where(x=>Num(x,"Speed")>0&&Num(x,"ConfiguredClockSpeed")>0).ToArray();
         var slower=comparable.Count(x=>Num(x,"ConfiguredClockSpeed")<Num(x,"Speed"));
         list.Add(new("RAM · velocidad",comparable.Length>0?string.Join(" · ",comparable.Select(x=>$"{Num(x,"ConfiguredClockSpeed")}/{Num(x,"Speed")}").Distinct())+" (WMI)":"No disponible",
-            comparable.Length==0?Unknown:slower>0?Possible:Info,"Velocidad configurada frente a nominal informada por módulo. No prueba que una frecuencia mayor sea compatible."));
+            comparable.Length==0?Unknown:slower>0?Possible:Info,comparable.Length==0?Why("ram"):"Velocidad configurada frente a nominal por módulo; no prueba compatibilidad de una frecuencia mayor."));
         var paging=Rows(data,"paging");var pagefiles=Rows(data,"pagefiles");bool? auto=paging.Length>0&&paging[0].TryGetProperty("AutomaticManagedPagefile",out var a)&&a.ValueKind is JsonValueKind.True or JsonValueKind.False?a.GetBoolean():null;
         list.Add(new("Memoria virtual",auto is null?"No disponible":auto.Value?"Administrada por Windows":"Configuración manual",
-            auto is null?Unknown:auto.Value?Info:Possible,$"Asignación observada: {pagefiles.Sum(x=>(long)Num(x,"AllocatedBaseSize"))} MB (si disponible). La configuración manual no es necesariamente incorrecta; no se cambia automáticamente.","paging"));
+            auto is null?Unknown:auto.Value?Info:Possible,(auto is null?Why("paging")+". ":"")+(pagefiles.Length>0?$"Asignación observada: {pagefiles.Sum(x=>(long)Num(x,"AllocatedBaseSize"))} MB. ":"Asignación no disponible. ")+"No se cambia automáticamente.","paging"));
         var disks=Rows(data,"storage");
-        list.Add(new("SSD · interfaz y rendimiento",disks.Length>0?string.Join(" · ",disks.Select(x=>Text(x,"FriendlyName")+" / "+Text(x,"BusType"))):"No disponible",disks.Length>0?Info:Unknown,"Interfaz reportada; no verifica ancho de enlace ni velocidad esperada. No se ejecuta benchmark de escritura.","storage"));
+        list.Add(new("SSD · interfaz y rendimiento",disks.Length>0?string.Join(" · ",disks.Select(x=>Text(x,"FriendlyName")+" / "+Text(x,"BusType"))):"No disponible",disks.Length>0?Info:Unknown,disks.Length==0?Why("storage"):"Interfaz reportada; no verifica ancho de enlace ni velocidad esperada.","storage"));
     }
 }

@@ -7,9 +7,9 @@ internal static class PerformanceReview
     internal static PerformanceReading[] History()=>LocalDatabase.Default.Read<PerformanceReading[]>("performance-review")??[];
     internal static async Task<PerformanceReading> Capture(CancellationToken token)
     {
+        using var disk=new DiskActivityProbe();
         var start=ProcessTimes();
         var clock=Stopwatch.StartNew();
-        using var disk=new DiskActivityProbe();
         var cpus=new List<double>();var memories=new List<double>();var disks=new List<double>();
         for(int i=0;i<3;i++)
         {
@@ -22,12 +22,14 @@ internal static class PerformanceReview
         var elapsed=clock.Elapsed.TotalSeconds;
         var cpuProcesses=end.Where(x=>start.TryGetValue(x.Key,out var old)&&x.Value.Seconds>=old.Seconds)
             .Select(x=>(x.Value.Name,Percent:100*(x.Value.Seconds-start[x.Key].Seconds)/Math.Max(0.001,elapsed)/Environment.ProcessorCount))
-            .OrderByDescending(x=>x.Percent).Take(8).Select(x=>$"{x.Name}: {Math.Clamp(x.Percent,0,100):N1}% CPU global aproximada").ToArray();
+            .GroupBy(x=>x.Name,StringComparer.OrdinalIgnoreCase).Select(g=>(Name:g.Key,Percent:g.Sum(x=>x.Percent),Count:g.Count()))
+            .OrderByDescending(x=>x.Percent).Take(8).Select(x=>$"{x.Name} ({x.Count}): {Math.Clamp(x.Percent,0,100):N1}% CPU global aproximada").ToArray();
         var findings=new List<string>();
         void Evaluate(List<double> values,double threshold,string label,string advice)
         {
             if(values.Count!=3)findings.Add(label+": medición incompleta.");
             else if(values.All(v=>v>=threshold))findings.Add(label+": carga alta en tres muestras. "+advice);
+            else if(values.Average()>=threshold)findings.Add(label+": promedio alto, pero no en todas las muestras. Repite en reposo. "+advice);
             else findings.Add(label+": sin carga alta sostenida durante esta captura breve.");
         }
         Evaluate(cpus,85,"CPU","Revisa procesos activos en el Administrador de tareas.");
@@ -39,7 +41,7 @@ internal static class PerformanceReview
             using(p){try{processes.Add((p.ProcessName,p.WorkingSet64));}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}}
         }
         token.ThrowIfCancellationRequested();
-        var reading=new PerformanceReading(DateTimeOffset.Now,Mean(cpus),Mean(memories),Mean(disks),findings.ToArray(),processes.OrderByDescending(p=>p.Bytes).Take(8).Select(p=>$"{p.Name}: {p.Bytes/1048576d:N0} MB residentes").ToArray(),cpuProcesses);
+        var reading=new PerformanceReading(DateTimeOffset.Now,Mean(cpus),Mean(memories),Mean(disks),findings.ToArray(),processes.GroupBy(p=>p.Name,StringComparer.OrdinalIgnoreCase).Select(g=>(Name:g.Key,Bytes:g.Sum(p=>p.Bytes),Count:g.Count())).OrderByDescending(p=>p.Bytes).Take(8).Select(p=>$"{p.Name} ({p.Count}): {p.Bytes/1048576d:N0} MB residentes (suma)").ToArray(),cpuProcesses);
         LocalDatabase.Default.Write("performance-review",History().Prepend(reading).Take(60).ToArray());
         return reading;
     }

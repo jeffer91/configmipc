@@ -20,6 +20,11 @@ Assert(HardwareLimits.Memory(16UL*1048576,8UL*1048576).State==HardwareLimits.Pos
 Assert(HardwareLimits.Memory(null,8UL*1048576).State==HardwareLimits.Unknown,"RAM sin datos no se presume libre de límites");
 Assert(HardwareLimits.Maximum("CPU",80,true).State==HardwareLimits.Configured&&HardwareLimits.Maximum("CPU",100,true).State==HardwareLimits.Clear,"Máximo configurado de CPU");
 Assert(!PowerLimitReview.CanApply(new PowerLimitReading(Guid.Empty,80,80,0,0))&&!PowerLimitReview.IsRestricted(null)&&!PowerLimitReview.IsRestricted(100),"No ofrecer cambios sin plan válido o límite");
+Assert(DiagnosticProviders.Parse("advertencia") is null&&DiagnosticProviders.Parse("CMPC:invalid") is null,"Salida ajena o inválida no invalida otros proveedores");
+var parsedProvider=DiagnosticProviders.Parse("CMPC:{\"Name\":\"test\",\"Ok\":true,\"Rows\":[],\"Error\":null}");
+Assert(parsedProvider is {Ok:true,Rows.Length:0},"Resultado individual JSON válido aunque no tenga filas");
+var partialProbe=await DiagnosticProviders.Batch(["quick","missing"],"Check 'quick' { [pscustomobject]@{Value=42} }; Start-Sleep -Seconds 15",CancellationToken.None,7);
+Assert(partialProbe[0].Ok&&partialProbe[0].Rows.Length==1&&!partialProbe[1].Ok,"Conservar resultados previos al vencer plazo del proveedor");
 Assert(ModuleCatalog.All.Select(x=>x.Id).SequenceEqual(Enumerable.Range(1,24)),"24 módulos consecutivos");
 Assert(AuditService.Classify(".MP4").Category=="Videos","Clasificación de video");
 Assert(!AuditService.Classify(".exe").Assessment.StartsWith("Revisar posible traslado"),"Ejecutable fuera del migrador");
