@@ -89,8 +89,8 @@ internal static class ComputerHealth
             foreach(var row in reliability.Rows)
             {
                 var read=Number(row,"ReadErrors");var write=Number(row,"WriteErrors");var wear=Number(row,"Wear");var temp=Number(row,"Temperature");var hours=Number(row,"Hours");
-                bool known=read.HasValue||write.HasValue||wear.HasValue||temp.HasValue||hours.HasValue;
-                tiles.Add(new("Fiabilidad · "+Str(row,"Name"),known?(wear.HasValue?$"Desgaste {wear:N0}%":"Lectura parcial"):"No disponible",read>0||write>0?Review:Unknown,$"Errores no corregidos de lectura/escritura: {read?.ToString("N0")??"—"}/{write?.ToString("N0")??"—"} · temperatura {temp?.ToString("N0")??"—"} °C · horas {hours?.ToString("N0")??"—"}. Datos del controlador, no SMART completo. "+(known?"":Str(row,"Error"))));
+                bool reliabilityKnown=read.HasValue||write.HasValue||wear.HasValue||temp.HasValue||hours.HasValue;
+                tiles.Add(new("Fiabilidad · "+Str(row,"Name"),reliabilityKnown?(wear.HasValue?$"Desgaste {wear:N0}%":"Lectura parcial"):"No disponible",read>0||write>0?Review:Unknown,$"Errores no corregidos de lectura/escritura: {read?.ToString("N0")??"—"}/{write?.ToString("N0")??"—"} · temperatura {temp?.ToString("N0")??"—"} °C · horas {hours?.ToString("N0")??"—"}. Datos del controlador, no SMART completo. "+(reliabilityKnown?"":Str(row,"Error"))));
             }
         var gpuMemory=providers.FirstOrDefault(x=>x.Name=="gpuMemory");
         if(gpuMemory is {Ok:true})
