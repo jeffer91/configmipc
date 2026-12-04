@@ -41,3 +41,16 @@ Las nuevas publicaciones incluyen ConfigMiPC-Setup.exe, ConfigMiPC.exe y los has
 - Reporte TXT en la cabecera, incluye diagnóstico almacenado, sesión actual/última, muestras recientes, historial y comparaciones. Sin inventario de archivos ni claves. GPU Intel/NVIDIA por motor más activo mediante contadores PDH y correspondencia LUID DXGI; NVIDIA además consulta el controlador cada 15 s cuando responde. Temperatura CPU y otros sensores dependen de diagnóstico puntual. No se prometen FPS ni límites físicos PL1/PL2. Validar físicamente; no se retiran protecciones térmicas, BIOS o voltajes.
 
 - Diagnóstico en pestañas con tablas de filas compactas y restricciones en vista separada. La prueba de navegación verifica la altura del resumen a 680 DIP de ancho; el monitor se prueba en una base aislada con inicio, pausa, reanudación, detención e historial.
+
+## RC14 — optimización inteligente de energía
+
+- **Inicio** muestra una línea de optimización (correctos / por corregir / sin datos) y el botón **Optimizar todo**.
+- **Rendimiento → Optimización inteligente**: ajustes comprobados (plan, modo de energía de Windows 11, máximo de CPU y Turbo con corriente), permisos por categoría, interruptor **Mantener automáticamente** (independiente del monitor), cambios recientes con **Restaurar** por ajuste y **Restaurar todo**.
+- Categorías separadas: *Energía con corriente* y *Quitar topes de CPU*. Sin permiso no se escribe nada.
+- Cada cambio: valor anterior guardado → escritura → relectura. Solo se marca «Verificado» si Windows devuelve el valor pedido; si no, se revierte.
+- Con batería, perfil Ahorro energético, juego/OBS o restauraciones Gaming/perfil pendientes, los cambios esperan. Nunca se tocan batería, BIOS, voltajes, ventiladores ni el estado mínimo de CPU.
+- Restaurar no sobrescribe un valor que el usuario cambió después. Si algo externo revierte un ajuste dos veces en 24 h, la automática lo pausa en vez de insistir.
+- Guardian (si está activo) mantiene los ajustes autorizados cada 10 minutos y al conectar el cargador.
+- El registro único de RC13 (`processor-limit-recovery`) se importa al diario nuevo; el reporte TXT incluye permisos, ajustes y diario.
+- Un ajuste verificado no demuestra por sí solo más rendimiento; usar **Mediciones comparables**.
+- Pendiente de validación física: modo de energía en el equipo real (API de Windows 11 24H2 o overlay de versiones anteriores), y P1 (GPU por aplicación, SSD/TRIM, paginación).
