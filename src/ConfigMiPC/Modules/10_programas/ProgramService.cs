@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
-using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
 
 internal sealed record ProgramEntry(string Name, string? Id, string Url, string Method, string Source = "winget", string Category = "Utilidades");

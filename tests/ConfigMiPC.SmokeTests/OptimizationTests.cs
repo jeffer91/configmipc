@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+
 using ConfigMiPC.Modules;
 
 // RC14: pruebas del motor de optimización con un adaptador de energía simulado.

@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+
 using Forms = System.Windows.Forms;
 namespace ConfigMiPC;
 

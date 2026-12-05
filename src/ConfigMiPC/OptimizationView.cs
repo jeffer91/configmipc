@@ -1,7 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using ConfigMiPC.Core;
+
 using ConfigMiPC.Modules;
 namespace ConfigMiPC;
 

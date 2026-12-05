@@ -1,10 +1,11 @@
 using System.IO;
-using ConfigMiPC.Core;
 using System.Net;
 using System.Net.Http;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+
+using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
 
 internal sealed record ReleaseCheck(string Tag, bool Different, string AssetName, long AssetBytes, string Digest, string Notes = "")

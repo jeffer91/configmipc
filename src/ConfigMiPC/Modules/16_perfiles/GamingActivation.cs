@@ -1,5 +1,4 @@
 using System.IO;
-using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
 
 internal static class GamingActivation

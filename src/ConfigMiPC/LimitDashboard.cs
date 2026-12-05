@@ -1,8 +1,9 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using ConfigMiPC.Modules;
+
 using ConfigMiPC.Core;
+using ConfigMiPC.Modules;
 namespace ConfigMiPC;
 
 public sealed partial class MainWindow

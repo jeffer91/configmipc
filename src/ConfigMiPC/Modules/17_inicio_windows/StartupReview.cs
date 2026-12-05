@@ -1,5 +1,6 @@
-using Microsoft.Win32;
 using ConfigMiPC.Core;
+
+using Microsoft.Win32;
 namespace ConfigMiPC.Modules;
 
 internal sealed record StartupEntry(string Name, string Command, RegistryValueKind Kind);

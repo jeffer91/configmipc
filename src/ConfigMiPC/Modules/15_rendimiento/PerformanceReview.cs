@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+
 using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
 

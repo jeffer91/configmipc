@@ -1,4 +1,3 @@
-using System.Diagnostics;
 namespace ConfigMiPC.Modules;
 
 internal static class UpdateActivityGate

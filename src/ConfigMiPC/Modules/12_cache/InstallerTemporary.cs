@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Security.AccessControl;
 using System.Security.Principal;
+
 using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
 // Scope to an authorized WinGet child only; never edit Windows or user-wide environment.

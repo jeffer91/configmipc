@@ -1,4 +1,3 @@
-using System.IO;
 namespace ConfigMiPC.Modules;
 
 internal static class ResidueReport

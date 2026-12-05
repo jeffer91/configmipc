@@ -1,4 +1,5 @@
 using System.Diagnostics;
+
 using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
 

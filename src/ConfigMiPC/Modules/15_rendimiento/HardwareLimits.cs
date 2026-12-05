@@ -2,8 +2,10 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Microsoft.Win32;
+
 using ConfigMiPC.Core;
+
+using Microsoft.Win32;
 namespace ConfigMiPC.Modules;
 
 internal sealed record LimitFinding(string Name, string Value, string State, string Detail, string Action = "");

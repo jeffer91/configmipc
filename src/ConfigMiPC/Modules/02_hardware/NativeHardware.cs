@@ -1,7 +1,9 @@
 using System.Runtime.InteropServices;
 using System.Text;
-using Microsoft.Win32;
+
 using ConfigMiPC.Core;
+
+using Microsoft.Win32;
 namespace ConfigMiPC.Modules;
 
 internal static class NativeHardware

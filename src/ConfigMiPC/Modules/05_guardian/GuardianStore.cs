@@ -1,9 +1,10 @@
 using System.Diagnostics;
 using System.IO;
-using System.Text.Json;
-using Microsoft.Win32;
 using System.Security.Principal;
+
 using ConfigMiPC.Core;
+
+using Microsoft.Win32;
 namespace ConfigMiPC.Modules;
 
 internal sealed record GuardianSettings(bool Enabled = false, bool Paused = false, bool Notifications = true, bool StartWithWindows = false, int AlertGB = 30, int MinimumFileMB = 100, bool DailyUpdates = false);
