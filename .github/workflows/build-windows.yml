@@ -14,6 +14,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Verificar identificadores externos RC14
+        shell: pwsh
+        run: ./tests/Verify-ExternalContracts.ps1
       - name: Compilar
         run: dotnet build src/ConfigMiPC/ConfigMiPC.csproj -c Release
       - name: Pruebas de humo aisladas

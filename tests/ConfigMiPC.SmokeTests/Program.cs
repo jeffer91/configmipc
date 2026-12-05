@@ -322,5 +322,26 @@ try
     Assert(MigrationNative.VolumeId(Path.GetPathRoot(copy)!).StartsWith(@"\\?\Volume{",StringComparison.OrdinalIgnoreCase),"Identidad GUID de volumen");
 }
 finally{Directory.Delete(folder,true);}
+// The original lock filenames are a cross-process compatibility contract.
+var contractLockFolder = Path.Combine(Path.GetTempPath(), "ConfigMiPC-lock-contract-" + Guid.NewGuid().ToString("N"));
+try
+{
+    using (var operation = OperationGate.TryEnter(contractLockFolder))
+    using (var foreground = OperationCoordinator.TryBeginUser(contractLockFolder))
+    {
+        Assert(operation is not null && File.Exists(Path.Combine(contractLockFolder, "operation.lock")),
+            "Contrato RC14: operation.lock real");
+        Assert(foreground is not null && File.Exists(Path.Combine(contractLockFolder, "foreground.lock")),
+            "Contrato RC14: foreground.lock real");
+    }
+    Assert(File.Exists(Path.Combine(contractLockFolder, "operation.lock")) &&
+        File.Exists(Path.Combine(contractLockFolder, "foreground.lock")),
+        "Contrato RC14: los archivos de bloqueo permanecen al liberar sus handles");
+}
+finally
+{
+    // Only remove the unique disposable test directory, never the live lock files.
+    if (Directory.Exists(contractLockFolder)) Directory.Delete(contractLockFolder, true);
+}
 PersistenceCompatibilityTests.Run(Assert);
 Console.WriteLine("Pruebas de humo completadas.");
