@@ -460,7 +460,8 @@ var coreAssembly = typeof(LocalDatabase).Assembly;
 Assert(coreAssembly.GetName().Name == "ConfigMiPC.Core" && coreAssembly != typeof(ConfigMiPC.MainWindow).Assembly,
     "Arquitectura: núcleo separado de la aplicación gráfica");
 Assert(new[] { typeof(OperationJournal), typeof(OperationGate), typeof(OperationCoordinator),
-    typeof(SafetyGate), typeof(WizardProgress), typeof(WindowsQuery) }.All(type => type.Assembly == coreAssembly),
+    typeof(SafetyGate), typeof(WizardProgress), typeof(WindowsQuery), typeof(HardwareService), typeof(NativeHardware),
+    typeof(SetupService), typeof(StorageHistory), typeof(StartupService), typeof(SecurityService) }.All(type => type.Assembly == coreAssembly),
     "Arquitectura: los siete servicios iniciales pertenecen a Core");
 var coreReferences = coreAssembly.GetReferencedAssemblies().Select(reference => reference.Name ?? "").ToArray();
 Assert(!coreReferences.Any(name => name is "ConfigMiPC" or "PresentationFramework" or "PresentationCore" or "WindowsBase" or "System.Windows.Forms"
