@@ -1,0 +1,216 @@
+{
+  "snapshots": {
+    "guardian-settings": {
+      "Enabled": true,
+      "Paused": false,
+      "Notifications": true,
+      "StartWithWindows": true,
+      "AlertGB": 35,
+      "MinimumFileMB": 120,
+      "DailyUpdates": true
+    },
+    "rules": {
+      "Level": 3,
+      "Rules": [
+        {
+          "Id": "11111111-1111-1111-1111-111111111111",
+          "Folder": "C:\\Ejemplo",
+          "Extension": ".zip",
+          "MinimumMB": 123,
+          "MinimumAgeDays": 5,
+          "Enabled": true,
+          "Action": "Recomendar traslado asistido"
+        }
+      ],
+      "Exceptions": [
+        {
+          "Id": "22222222-2222-2222-2222-222222222222",
+          "Path": "C:\\Ejemplo\\protegido.zip",
+          "Folder": false,
+          "Enabled": true
+        }
+      ]
+    },
+    "gaming-preferences": [
+      {
+        "Game": "PokeMMO",
+        "Energy": true,
+        "Priority": true,
+        "AutoRestore": true,
+        "CloseSuggestions": [
+          "OBS"
+        ],
+        "AdaptiveReview": true
+      }
+    ],
+    "optimization-policy": {
+      "Version": 1,
+      "Categories": [
+        "energia",
+        "topes-cpu"
+      ],
+      "Automatic": true,
+      "Accepted": "2026-12-05T10:00:00+00:00"
+    },
+    "optimization-journal": [
+      {
+        "Id": "11111111-1111-1111-1111-111111111111",
+        "CheckId": "cpu-max",
+        "Category": "topes-cpu",
+        "Title": "Máximo de CPU",
+        "Plan": "381b4222-f694-41f0-9685-ff5bb260df2e",
+        "Before": "80",
+        "After": "100",
+        "Date": "2026-12-05T10:00:00+00:00",
+        "Status": "Verificado",
+        "Origin": "Manual",
+        "Detail": "Prueba",
+        "BeforeLabel": "80 %",
+        "AfterLabel": "100 %"
+      }
+    ],
+    "optimization-state": {
+      "LastRun": "2026-12-05T10:00:00+00:00",
+      "LastResult": "Prueba",
+      "NextReview": "2026-12-05T10:10:00+00:00",
+      "Conflicts": {
+        "cpu-max": {
+          "Count": 2,
+          "First": "2026-12-05T10:00:00+00:00",
+          "PausedUntil": "2026-12-06T10:00:00+00:00"
+        }
+      },
+      "UserRestored": [
+        "cpu-turbo"
+      ]
+    },
+    "processor-limit-recovery": {
+      "Plan": "381b4222-f694-41f0-9685-ff5bb260df2e",
+      "Previous": 80,
+      "Applied": 100,
+      "Date": "2026-12-05T10:00:00+00:00",
+      "Kind": "max"
+    },
+    "operation-journal": [
+      {
+        "Id": "11111111-1111-1111-1111-111111111111",
+        "Label": "Prueba",
+        "Created": "2026-12-05T10:00:00+00:00",
+        "Updated": "2026-12-05T10:00:00+00:00",
+        "State": "Pendiente",
+        "Detail": "Prueba aislada"
+      }
+    ],
+    "wizard-selected": [
+      "winget:Git.Git"
+    ],
+    "wizard-progress": {
+      "Catalog": "ejemplo",
+      "Page": 2
+    },
+    "install-remaining": [
+      "winget:Git.Git"
+    ],
+    "upgrade-remaining": [
+      "winget:7zip.7zip"
+    ],
+    "dashboard-dark": true,
+    "guardian-usage-preferences": [
+      {
+        "Key": "app:ejemplo",
+        "Date": "2026-12-05T10:00:00+00:00"
+      }
+    ],
+    "optimization-feedback": [
+      {
+        "Category": "Gaming",
+        "Subject": "PokeMMO",
+        "Verdict": "Útil",
+        "Date": "2026-12-05T10:00:00+00:00"
+      }
+    ]
+  },
+  "target": {
+    "Root": "D:\\",
+    "Serial": "12345678",
+    "VolumeGuid": "\\\\?\\Volume{11111111-1111-1111-1111-111111111111}\\"
+  },
+  "history": {
+    "Date": "2026-12-05T10:00:00+00:00",
+    "Kind": "Prueba",
+    "Subject": "Ejemplo",
+    "State": "OK",
+    "Detail": "Registro sintético"
+  },
+  "archive": {
+    "Version": 1,
+    "Date": "2026-12-05T10:00:00+00:00",
+    "Target": {
+      "Root": "D:\\",
+      "Serial": "12345678",
+      "VolumeGuid": "\\\\?\\Volume{11111111-1111-1111-1111-111111111111}\\"
+    },
+    "Guardian": {
+      "Enabled": true,
+      "Paused": false,
+      "Notifications": true,
+      "StartWithWindows": true,
+      "AlertGB": 35,
+      "MinimumFileMB": 120,
+      "DailyUpdates": true
+    },
+    "Rules": {
+      "Level": 3,
+      "Rules": [
+        {
+          "Id": "11111111-1111-1111-1111-111111111111",
+          "Folder": "C:\\Ejemplo",
+          "Extension": ".zip",
+          "MinimumMB": 123,
+          "MinimumAgeDays": 5,
+          "Enabled": true,
+          "Action": "Recomendar traslado asistido"
+        }
+      ],
+      "Exceptions": [
+        {
+          "Id": "22222222-2222-2222-2222-222222222222",
+          "Path": "C:\\Ejemplo\\protegido.zip",
+          "Folder": false,
+          "Enabled": true
+        }
+      ]
+    },
+    "Games": [
+      {
+        "Game": "PokeMMO",
+        "Energy": true,
+        "Priority": true,
+        "AutoRestore": true,
+        "CloseSuggestions": [
+          "OBS"
+        ],
+        "AdaptiveReview": true
+      }
+    ],
+    "Usage": [
+      {
+        "Key": "app:ejemplo",
+        "Date": "2026-12-05T10:00:00+00:00"
+      }
+    ],
+    "Feedback": [
+      {
+        "Category": "Gaming",
+        "Subject": "PokeMMO",
+        "Verdict": "Útil",
+        "Date": "2026-12-05T10:00:00+00:00"
+      }
+    ],
+    "Selected": [
+      "winget:Git.Git"
+    ],
+    "Habits": [],
+    "Outcomes": []
+  }
+}

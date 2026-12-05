@@ -322,4 +322,5 @@ try
     Assert(MigrationNative.VolumeId(Path.GetPathRoot(copy)!).StartsWith(@"\\?\Volume{",StringComparison.OrdinalIgnoreCase),"Identidad GUID de volumen");
 }
 finally{Directory.Delete(folder,true);}
+PersistenceCompatibilityTests.Run(Assert);
 Console.WriteLine("Pruebas de humo completadas.");
