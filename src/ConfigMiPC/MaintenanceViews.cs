@@ -12,7 +12,8 @@ public sealed partial class MainWindow
         AddText("Respalda preferencias en la unidad secundaria antes de formatear. Importar no instala programas ni reactiva Guardian.");
         AddMutationButton("Exportar preferencias a unidad secundaria", () =>
         {
-            if (System.Windows.MessageBox.Show(this, "¿Guardar una copia local de tus preferencias y valoraciones?", "Respaldo", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (System.Windows.MessageBox.Show(this, "¿Guardar una copia local de tus preferencias y valoraciones?", "Respaldo",
+                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
             status.Text = PreferenceArchive.Export();
         });
@@ -38,10 +39,12 @@ public sealed partial class MainWindow
         var output = QueryBox();
         AddAsyncButton("Exportar configuración e inventario", async () =>
         {
-            var dlg = new Microsoft.Win32.SaveFileDialog { FileName = "ConfigMiPC-respaldo-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".json", Filter = "Respaldo JSON|*.json", OverwritePrompt = true };
+            var dlg = new Microsoft.Win32.SaveFileDialog { FileName = "ConfigMiPC-respaldo-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") +
+                ".json", Filter = "Respaldo JSON|*.json", OverwritePrompt = true };
             if (dlg.ShowDialog(this) != true)
                 return;
-            await RunDiagnostic("Exportando...", async token => { await Task.Run(() => BackupService.Export(dlg.FileName, token), token); output.Text = "Respaldo escrito y verificado: " + dlg.FileName; });
+            await RunDiagnostic("Exportando...", async token => { await Task.Run(() => BackupService.Export(dlg.FileName, token), token);
+                output.Text = "Respaldo escrito y verificado: " + dlg.FileName; });
         });
         BackupPayload? reviewed = null;
         AddAsyncButton("Inspeccionar respaldo", async () =>
@@ -80,9 +83,11 @@ public sealed partial class MainWindow
                 return;
             var files = open.FileNames;
             var dest = folder.SelectedPath;
-            if (System.Windows.MessageBox.Show(this, $"¿Copiar {files.Length} archivos a {dest}? No se sobrescriben archivos. Los originales se conservan.", "Confirmar respaldo", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (System.Windows.MessageBox.Show(this, $"¿Copiar {files.Length} archivos a {dest}? No se sobrescriben archivos. Los originales se conservan.",
+                "Confirmar respaldo", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
-            await RunDiagnostic("Respaldando selección...", async token => { output.Text = string.Join(Environment.NewLine, await Task.Run(() => BackupService.CopyMany(files, dest, token), token)); }, deferDuringGaming: true);
+            await RunDiagnostic("Respaldando selección...", async token => { output.Text = string.Join(Environment.NewLine, await Task.Run(() =>
+                BackupService.CopyMany(files, dest, token), token)); }, deferDuringGaming: true);
         });
         AddText("Las copias interrumpidas pueden dejar un archivo .configmipc-partial; no se publica como copia terminada ni se elimina automáticamente. No es una imagen del sistema ni un respaldo recursivo de carpetas.");
     }
@@ -93,7 +98,8 @@ public sealed partial class MainWindow
         var grid = MakeGrid(items, [("Fecha", "Date"), ("Tipo", "Kind"), ("Elemento", "Subject"), ("Estado", "State"), ("Detalle", "Detail")]);
         content.Children.Add(grid);
         var filter = RuleInput("Filtrar por tipo, elemento o estado");
-        AddButton("Aplicar filtro", () => grid.ItemsSource = items.Where(x => ($"{x.Kind} {x.Subject} {x.State} {x.Detail}").Contains(filter.Text, StringComparison.OrdinalIgnoreCase)).ToArray());
+        AddButton("Aplicar filtro", () => grid.ItemsSource = items.Where(x =>
+            ($"{x.Kind} {x.Subject} {x.State} {x.Detail}").Contains(filter.Text, StringComparison.OrdinalIgnoreCase)).ToArray());
         AddButton("Actualizar historial", Render);
     }
     private void SettingsRecoveryView()
@@ -138,12 +144,16 @@ public sealed partial class MainWindow
                 }
                 catch { ShowUpdateFailure(); throw; }
                 finally { checkingUpdate = false; }
-                output.Text = release is null ? "El commit actual de main aún no tiene un paquete publicado." : $"Versión publicada: {release.Tag}\n" + (release.Different ? "El commit publicado es distinto del instalado." : "El commit publicado coincide con el instalado.") + $"\nPaquete verificable: {release.AssetName}";
+                output.Text = release is null ? "El commit actual de main aún no tiene un paquete publicado." : $"Versión publicada: {release.Tag}\n" +
+(release.Different ? "El commit publicado es distinto del instalado." : "El commit publicado coincide con el instalado.") +
+                    $"\nPaquete verificable: {release.AssetName}";
             });
         });
         SettingsLink("Abrir publicaciones oficiales", "https://github.com/jeffer91/configmipc/releases");
-        AddAsyncButton("Actualizar y reiniciar", async () => { if (release is null || !release.Different) { status.Text = "Consulta primero una publicación distinta."; return; } await InstallUpdate(release); });
-        AddButton("Abrir publicación exacta de main", () => { if (release is null) { status.Text = "Consulta primero la publicación."; return; } WindowsQuery.Open(release.Page); });
+        AddAsyncButton("Actualizar y reiniciar", async () => { if (release is null ||
+            !release.Different) { status.Text = "Consulta primero una publicación distinta."; return; } await InstallUpdate(release); });
+        AddButton("Abrir publicación exacta de main", () => { if (release is null) { status.Text = "Consulta primero la publicación."; return;
+            } WindowsQuery.Open(release.Page); });
         AddAsyncButton("Verificar ZIP descargado", async () =>
         {
             if (release is null)
@@ -155,7 +165,8 @@ public sealed partial class MainWindow
             var open = new Microsoft.Win32.OpenFileDialog { Filter = "Paquete portable|*.zip" };
             if (open.ShowDialog(this) != true)
                 return;
-            await RunDiagnostic("Verificando SHA-256...", async token => { await Task.Run(() => UpdateService.Verify(open.FileName, checkedRelease, token), token); output.Text = "El tamaño y SHA-256 coinciden con GitHub. No se ha ejecutado el archivo."; });
+            await RunDiagnostic("Verificando SHA-256...", async token => { await Task.Run(() => UpdateService.Verify(open.FileName,
+                checkedRelease, token), token); output.Text = "El tamaño y SHA-256 coinciden con GitHub. No se ha ejecutado el archivo."; });
         });
         AddText("La coincidencia de hash no sustituye una firma digital del editor. La actualización portable comprueba el paquete, espera el cierre y prueba la interfaz antes de sustituir el ejecutable. Conserva una copia anterior. Desactiva Guardian antes de actualizar. Para instalaciones administradas por Git usa Iniciar.cmd.");
     }
@@ -168,7 +179,8 @@ public sealed partial class MainWindow
         {
             if (SafetyGate.RetirementEnabled)
                 SafetyGate.RetirementEnabled = false;
-            else if (System.Windows.MessageBox.Show(this, "Versión candidata. Habilita solo tras respaldar datos y para probar con archivos desechables. Los retiros siguen requiriendo autorización individual y son permanentes. ¿Continuar?", "Seguridad", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)
+            else if (System.Windows.MessageBox.Show(this,
+                "Versión candidata. Habilita solo tras respaldar datos y para probar con archivos desechables. Los retiros siguen requiriendo autorización individual y son permanentes. ¿Continuar?", "Seguridad", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)
                 SafetyGate.RetirementEnabled = true;
             Render();
         });

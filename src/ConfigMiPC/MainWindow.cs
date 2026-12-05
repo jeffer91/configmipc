@@ -19,7 +19,8 @@ public sealed partial class MainWindow : Window
     private bool OperationActive => diagnostic is not null || externalOperation;
     private readonly StackPanel content = new() { Margin = new Thickness(10, 6, 10, 6) };
     private readonly ListBox menu = new() { BorderThickness = new Thickness(0), Padding = new Thickness(8), DisplayMemberPath = "Label" };
-    private readonly TextBox status = new() { IsReadOnly = true, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Margin = new Thickness(12, 4, 12, 4), TextWrapping = TextWrapping.Wrap };
+    private readonly TextBox status = new() { IsReadOnly = true, Background = Brushes.Transparent, BorderThickness = new Thickness(0),
+        Margin = new Thickness(12, 4, 12, 4), TextWrapping = TextWrapping.Wrap };
     public MainWindow()
     {
         Title = "ConfigMiPC · Centro de control";
@@ -43,7 +44,9 @@ public sealed partial class MainWindow : Window
         export.Click += async (_, _) => await ExportTechnicalReport();
         DockPanel.SetDock(export, Dock.Right);
         header.Children.Add(export);
-        header.Children.Add(new TextBlock { Text = "ConfigMiPC  ·  Centro de control", Foreground = Brushes.White, FontSize = 17, FontWeight = FontWeights.SemiBold, Padding = new Thickness(12, 6, 4, 6), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+        header.Children.Add(new TextBlock { Text = "ConfigMiPC  ·  Centro de control", Foreground = Brushes.White, FontSize = 17,
+FontWeight = FontWeights.SemiBold, Padding = new Thickness(12, 6, 4, 6), VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis });
         DockPanel.SetDock(header, Dock.Top);
         root.Children.Add(header);
         ConfigureUpdates();
@@ -69,9 +72,11 @@ public sealed partial class MainWindow : Window
                 "Gaming" => "\uE7FC",
                 _ => "\uE713"
             };
-            navLabel.Children.Add(new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 13, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center });
+            navLabel.Children.Add(new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 13,
+                Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center });
             navLabel.Children.Add(new TextBlock { Text = area.Label, VerticalAlignment = VerticalAlignment.Center });
-            var nav = new Button { Content = navLabel, HorizontalContentAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 2, 0, 2), Padding = new Thickness(7, 5, 3, 5) };
+            var nav = new Button { Content = navLabel, HorizontalContentAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 2, 0, 2),
+                Padding = new Thickness(7, 5, 3, 5) };
             nav.Click += (_, _) => NavigateRoute(area.Routes[0]);
             areaButtons.Add(area.Label, nav);
             navigation.Children.Add(nav);
@@ -105,7 +110,9 @@ public sealed partial class MainWindow : Window
         workspaceHost.Children.Add(workspaceScroll);
         workspaceHost.Children.Add(previewScroll);
         root.Children.Add(workspaceHost);
-        Closing += async (_, e) => { if (diagnostic is not null || externalOperation) { e.Cancel = true; status.Text = "Hay una operación activa. Cancela la consulta o termina el instalador antes de cerrar."; return; } if (continuous.IsRunning) { e.Cancel = true; await continuous.StopAsync(); Close(); } };
+        Closing += async (_, e) => { if (diagnostic is not null || externalOperation) { e.Cancel = true;
+status.Text = "Hay una operación activa. Cancela la consulta o termina el instalador antes de cerrar."; return;
+            } if (continuous.IsRunning) { e.Cancel = true; await continuous.StopAsync(); Close(); } };
         Closed += (_, _) => { CancelDiagnostic(); dashboardTimer?.Stop(); };
         Content = root;
         menu.SelectedIndex = 0;
@@ -129,20 +136,27 @@ public sealed partial class MainWindow : Window
     }
     private void AddButton(string label, Action action)
     {
-        var button = new Button { Content = label, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(14, 8, 14, 8), Margin = new Thickness(0, 8, 0, 12) };
+        var button = new Button { Content = label, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(14, 8, 14, 8),
+            Margin = new Thickness(0, 8, 0, 12) };
         button.Click += (_, _) => { try { action(); } catch (Exception ex) { status.Text = "No completado: " + ex.Message; } };
         content.Children.Add(button);
     }
     private void AddAsyncButton(string label, Func<Task> action)
     {
-        var button = new Button { Content = label, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(14, 8, 14, 8), Margin = new Thickness(0, 8, 0, 12) };
-        button.Click += async (_, _) => { if (OperationActive) { status.Text = "Ya hay una operación activa; revisa la barra inferior."; return; } button.IsEnabled = false; try { await action(); } catch (Exception ex) { status.Text = "No completado: " + ex.Message; } finally { button.IsEnabled = true; } };
+        var button = new Button { Content = label, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(14, 8, 14, 8),
+            Margin = new Thickness(0, 8, 0, 12) };
+        button.Click += async (_, _) => { if (OperationActive) { status.Text = "Ya hay una operación activa; revisa la barra inferior."; return;
+} button.IsEnabled = false; try { await action(); } catch (Exception ex) { status.Text = "No completado: " + ex.Message;
+            } finally { button.IsEnabled = true; } };
         content.Children.Add(button);
     }
-    private void AddMutationButton(string label, Action action) => AddAsyncButton(label, () => RunDiagnostic(label, token => { token.ThrowIfCancellationRequested(); action(); return Task.CompletedTask; }));
+    private void AddMutationButton(string label, Action action) => AddAsyncButton(label, () => RunDiagnostic(label, token =>
+        { token.ThrowIfCancellationRequested(); action(); return Task.CompletedTask; }));
     private void VerifyUpdateHeader()
     {
-        if (updateNotice.Parent is not DockPanel header || Content is not DockPanel root || root.Children.Count == 0 || !ReferenceEquals(root.Children[0], header) || DockPanel.GetDock(header) != Dock.Top || DockPanel.GetDock(updateNotice) != Dock.Right || updateNotice.Visibility != Visibility.Visible || updateNotice.HorizontalAlignment != HorizontalAlignment.Right)
+        if (updateNotice.Parent is not DockPanel header || Content is not DockPanel root || root.Children.Count == 0 ||
+!ReferenceEquals(root.Children[0], header) || DockPanel.GetDock(header) != Dock.Top || DockPanel.GetDock(updateNotice) != Dock.Right ||
+            updateNotice.Visibility != Visibility.Visible || updateNotice.HorizontalAlignment != HorizontalAlignment.Right)
             throw new InvalidOperationException("El actualizador debe permanecer visible en la cabecera superior derecha.");
     }
     internal void VerifyNavigation()
@@ -220,7 +234,9 @@ public sealed partial class MainWindow : Window
         HighlightArea(area);
         if (area.Routes.Length < 2)
             return;
-        var selector = new ComboBox { ItemsSource = area.Routes, DisplayMemberPath = "Label", SelectedItem = area.Routes.FirstOrDefault(r => r.Module == module && r.Section == guardianSection), MinWidth = 220, MaxWidth = 380, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(12, 0, 0, 0) };
+        var selector = new ComboBox { ItemsSource = area.Routes, DisplayMemberPath = "Label", SelectedItem = area.Routes.FirstOrDefault(r =>
+r.Module == module && r.Section == guardianSection), MinWidth = 220, MaxWidth = 380, HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(12, 0, 0, 0) };
         System.Windows.Automation.AutomationProperties.SetName(selector, "Herramientas de " + area.Label);
         selector.SelectionChanged += (_, _) => { if (selector.SelectedItem is NavigationRoute route) NavigateRoute(route); };
         DockPanel.SetDock(selector, Dock.Right);
@@ -255,7 +271,8 @@ public sealed partial class MainWindow : Window
         content.Children.Clear();
         var route = NavigationLayout.AreaFor(module.Id, guardianSection).Routes.FirstOrDefault(r => r.Module == module.Id && r.Section == guardianSection);
         var heading = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 4) };
-        var label = new TextBox { Text = route?.Label ?? module.Title, IsReadOnly = true, FontSize = 18, FontWeight = FontWeights.SemiBold, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
+        var label = new TextBox { Text = route?.Label ?? module.Title, IsReadOnly = true, FontSize = 18, FontWeight = FontWeights.SemiBold,
+            Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
         AddWorkspaceNavigation(module.Id, heading);
         heading.Children.Add(label);
         content.Children.Add(heading);
@@ -402,15 +419,18 @@ public sealed partial class MainWindow : Window
 
     private void Storage()
     {
-        var grid = new DataGrid { ItemsSource = VolumeService.Read(), IsReadOnly = true, AutoGenerateColumns = false, CanUserAddRows = false, HeadersVisibility = DataGridHeadersVisibility.Column };
-        foreach (var (title, path) in new[] { ("Unidad", "Root"), ("Etiqueta", "Label"), ("Formato", "Format"), ("Capacidad (GB)", "TotalGB"), ("Libre (GB)", "FreeGB"), ("Sistema", "IsSystem") })
+        var grid = new DataGrid { ItemsSource = VolumeService.Read(), IsReadOnly = true, AutoGenerateColumns = false, CanUserAddRows = false,
+            HeadersVisibility = DataGridHeadersVisibility.Column };
+        foreach (var (title, path) in new[] { ("Unidad", "Root"), ("Etiqueta", "Label"), ("Formato", "Format"), ("Capacidad (GB)", "TotalGB"),
+            ("Libre (GB)", "FreeGB"), ("Sistema", "IsSystem") })
             grid.Columns.Add(new DataGridTextColumn { Header = title, Binding = new System.Windows.Data.Binding(path) });
         content.Children.Add(grid);
         AddText("Solo se muestran unidades locales fijas y disponibles.");
         AddText("Reserva objetivo del disco del sistema: 40 % libre. Unidad secundaria preferida para contenido compatible; Windows y dependencias conservan sus rutas.");
         var report = new TextBox { IsReadOnly = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent, TextWrapping = TextWrapping.Wrap };
         content.Children.Add(report);
-        var scopes = MakeGrid(Array.Empty<ConfigMiPC.Modules.StorageScopeResult>(), [("Categoría", "Category"), ("Ruta", "Path"), ("GiB lógicos observados", "GB"), ("Ocultos observados", "Hidden"), ("Omitidos", "Skipped"), ("Parcial", "Partial")]);
+        var scopes = MakeGrid(Array.Empty<ConfigMiPC.Modules.StorageScopeResult>(), [("Categoría", "Category"), ("Ruta", "Path"),
+            ("GiB lógicos observados", "GB"), ("Ocultos observados", "Hidden"), ("Omitidos", "Skipped"), ("Parcial", "Partial")]);
         scopes.MaxHeight = 320;
         content.Children.Add(scopes);
         void Show(ConfigMiPC.Modules.SystemStorageSnapshot? r)
@@ -418,7 +438,9 @@ public sealed partial class MainWindow : Window
             scopes.ItemsSource = r?.Rows ?? [];
             report.Text = r is null ? "Sin auditoría de ocupación." : $"Captura {r.Date:g} · {(r.Partial ? "Parcial" : "Alcance revisado")} · tamaños lógicos, no espacio recuperable. Ocultos no implican malware.";
         }
-        AddAsyncButton("Analizar ocupación de C (solo lectura)", async () => await RunDiagnostic("Revisando metadatos del disco del sistema...", async token => Show(await Task.Run(() => ConfigMiPC.Modules.SystemStorageReview.Capture(token, ConfigMiPC.Modules.GamingSession.KnownGameOrRecordingRunning), token)), deferDuringGaming: true));
+        AddAsyncButton("Analizar ocupación de C (solo lectura)", async () => await RunDiagnostic("Revisando metadatos del disco del sistema...",
+async token => Show(await Task.Run(() => ConfigMiPC.Modules.SystemStorageReview.Capture(token,
+            ConfigMiPC.Modules.GamingSession.KnownGameOrRecordingRunning), token)), deferDuringGaming: true));
         AddButton("Abrir almacenamiento de Windows", () => WindowsQuery.Open("ms-settings:storagesense"));
         AddButton("Abrir Seguridad de Windows", () => WindowsQuery.Open("windowsdefender:"));
         Show(ConfigMiPC.Modules.SystemStorageReview.Last());
@@ -426,25 +448,33 @@ public sealed partial class MainWindow : Window
         AddText("Selecciona una carpeta del sistema para medir sus elementos inmediatos, incluidos los ocultos. Repite la misma revisión para comparar tamaños lógicos. Los archivos activos pueden cambiar durante la lectura; no es un rastreador de escrituras.");
         var folders = new ComboBox { MinWidth = 260, MaxWidth = 550, HorizontalAlignment = HorizontalAlignment.Left };
         var systemRoot = Path.GetPathRoot(Environment.SystemDirectory)!;
-        var rootOptions = new[] { systemRoot, Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), Path.GetTempPath() }.Where(x => !string.IsNullOrWhiteSpace(x) && string.Equals(Path.GetPathRoot(x), systemRoot, StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var rootOptions = new[] { systemRoot, Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+Path.GetTempPath() }.Where(x => !string.IsNullOrWhiteSpace(x) && string.Equals(Path.GetPathRoot(x), systemRoot,
+            StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         folders.ItemsSource = rootOptions;
         folders.SelectedIndex = 0;
         content.Children.Add(folders);
-        var growthStatus = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, BorderThickness = new Thickness(0), Background = Brushes.Transparent };
+        var growthStatus = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, BorderThickness = new Thickness(0),
+            Background = Brushes.Transparent };
         content.Children.Add(growthStatus);
-        var growthGrid = MakeGrid(Array.Empty<ConfigMiPC.Modules.FolderGrowthRow>(), [("Ruta", "Path"), ("GiB lógicos", "GiB"), ("Ocultos", "Hidden"), ("Medición", "Completeness"), ("Cambio", "Change"), ("Indicio de asociación", "Association")]);
+        var growthGrid = MakeGrid(Array.Empty<ConfigMiPC.Modules.FolderGrowthRow>(), [("Ruta", "Path"), ("GiB lógicos", "GiB"), ("Ocultos",
+            "Hidden"), ("Medición", "Completeness"), ("Cambio", "Change"), ("Indicio de asociación", "Association")]);
         growthGrid.MaxHeight = 340;
         content.Children.Add(growthGrid);
         void ShowGrowth(ConfigMiPC.Modules.FolderGrowthSnapshot? capture)
         {
             var previous = capture is null ? null : ConfigMiPC.Modules.FolderGrowthReview.Previous(capture);
-            growthGrid.ItemsSource = capture is null ? Array.Empty<ConfigMiPC.Modules.FolderGrowthRow>() : ConfigMiPC.Modules.FolderGrowthReview.Rows(capture, previous);
+            growthGrid.ItemsSource = capture is null ? Array.Empty<ConfigMiPC.Modules.FolderGrowthRow>() : ConfigMiPC.Modules.FolderGrowthReview.Rows(capture,
+                previous);
             growthStatus.Text = capture is null ? "Sin medición para esta carpeta." : $"Captura: {capture.Date:g} · base: {previous?.Date.ToString("g") ?? "sin captura comparable"} · {(capture.Partial ? "Lista de elementos parcial" : "Lista de elementos revisada")}. Solo se comparan filas completas de listas completas. No es espacio físico recuperable.";
         }
         void LatestGrowth()
         {
             var selected = folders.SelectedItem as string;
-            ShowGrowth(ConfigMiPC.Modules.FolderGrowthReview.History().FirstOrDefault(x => string.Equals(x.Root, ConfigMiPC.Modules.ProgramLocations.LocalPath(selected), StringComparison.OrdinalIgnoreCase)));
+            ShowGrowth(ConfigMiPC.Modules.FolderGrowthReview.History().FirstOrDefault(x => string.Equals(x.Root,
+                ConfigMiPC.Modules.ProgramLocations.LocalPath(selected), StringComparison.OrdinalIgnoreCase)));
         }
         folders.SelectionChanged += (_, _) => LatestGrowth();
         LatestGrowth();
@@ -470,7 +500,9 @@ public sealed partial class MainWindow : Window
         {
             if (folders.SelectedItem is not string selected)
                 return;
-            await RunDiagnostic("Midiendo carpetas por metadatos...", async token => ShowGrowth(await Task.Run(() => ConfigMiPC.Modules.FolderGrowthReview.Capture(selected, token, ConfigMiPC.Modules.GamingSession.KnownGameOrRecordingRunning), token)), deferDuringGaming: true);
+            await RunDiagnostic("Midiendo carpetas por metadatos...", async token => ShowGrowth(await Task.Run(() =>
+ConfigMiPC.Modules.FolderGrowthReview.Capture(selected, token, ConfigMiPC.Modules.GamingSession.KnownGameOrRecordingRunning), token)),
+                deferDuringGaming: true);
         });
         var anomalyPanel = new Expander { Header = "Cambios y carpetas desconocidas", Margin = new Thickness(0, 6, 0, 6) };
         content.Children.Add(anomalyPanel);
@@ -488,7 +520,8 @@ public sealed partial class MainWindow : Window
                 StorageAnomalyWorkspace();
             }
             catch (Exception ex) { renderError = ex.Message; AddText("No se pudo consultar: " + ex.Message); }
-            finally { while (content.Children.Count > start) { var child = content.Children[start]; content.Children.RemoveAt(start); anomalyContent.Children.Add(child); } }
+            finally { while (content.Children.Count > start) { var child = content.Children[start]; content.Children.RemoveAt(start);
+                anomalyContent.Children.Add(child); } }
         };
         if (openStorageAnomalies)
         {
@@ -511,12 +544,14 @@ public sealed partial class MainWindow : Window
         if (saved is not null && current is null)
             AddText("La unidad guardada ya no está disponible o cambió de identidad. Selecciona una unidad nuevamente.");
         AddText("Selecciona una unidad local NTFS distinta de Windows, con al menos 10 GB libres.");
-        var picker = new ComboBox { ItemsSource = candidates, DisplayMemberPath = "Display", SelectedItem = current, Margin = new Thickness(0, 0, 0, 12), MaxWidth = 530, HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 300 };
+        var picker = new ComboBox { ItemsSource = candidates, DisplayMemberPath = "Display", SelectedItem = current, Margin = new Thickness(0, 0,
+            0, 12), MaxWidth = 530, HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 300 };
         content.Children.Add(picker);
         if (candidates.Length == 0)
             AddText("No hay destinos compatibles disponibles. No se realizará ninguna acción.");
         if (candidates.Length == 0)
-            AddButton("Abrir Administración de discos (configurar unidad secundaria)", () => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("diskmgmt.msc") { UseShellExecute = true }));
+            AddButton("Abrir Administración de discos (configurar unidad secundaria)", () =>
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("diskmgmt.msc") { UseShellExecute = true }));
         AddMutationButton("Guardar unidad preferida", () =>
         {
             if (picker.SelectedItem is not VolumeInfo selected || selected.Serial is null)
