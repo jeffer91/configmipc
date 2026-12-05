@@ -17,6 +17,13 @@ jobs:
       - name: Verificar identificadores externos RC14
         shell: pwsh
         run: ./tests/Verify-ExternalContracts.ps1
+      - name: Validar sintaxis del medidor RC14 en PowerShell 5.1
+        shell: powershell
+        run: |
+          $tokens = $null
+          $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $pwd 'tools/Medir-ConfigMiPC-RC14.ps1'), [ref]$tokens, [ref]$errors)
+          if ($errors.Count -gt 0) { $errors | Out-String | Write-Error; exit 1 }
       - name: Compilar
         run: dotnet build src/ConfigMiPC/ConfigMiPC.csproj -c Release
       - name: Pruebas de humo aisladas

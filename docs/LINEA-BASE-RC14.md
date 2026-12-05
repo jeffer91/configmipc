@@ -77,3 +77,22 @@ git push origin refs/tags/base-rc14
 Si la etiqueta ya existe, no usar `-f`: verificar `git rev-parse base-rc14` y comparar con el SHA original antes de continuar. No se crea ninguna rama ni Release. Si no se dispone del permiso, conservar la etiqueta publicada existente y registrar el alias como pendiente.
 
 B1.0 aún no se declara cerrado: falta confirmar el alias de recuperación y registrar la línea base física.
+
+## Herramienta de medición física
+
+La CI 122 fue aprobada: build y record-baseline correctos, distribute omitido. La etiqueta publicada original fue verificada; el alias base-rc14 sigue pendiente.
+
+Desde PowerShell 5.1, con el repositorio local actualizado, descarga el ejecutable original y el archivo SHA256-exe.txt de la [publicación RC14](https://github.com/jeffer91/configmipc/releases/tag/build-b375d3a1b59b91fdd50741be642d3a8f021f2d71). Conserva la ruta de ambos. No uses el candidato de main, aunque también indique RC14.
+
+```powershell
+$exe = 'D:\Ruta\ConfigMiPC.exe'
+$manifest = 'D:\Ruta\SHA256-exe.txt'
+$line = (Get-Content -LiteralPath $manifest -Raw).Trim()
+if ($line -notmatch '^([a-fA-F0-9]{64})\s+ConfigMiPC\.exe$') { throw 'Manifiesto incorrecto' }
+$expected = $Matches[1]
+.\tools\Medir-ConfigMiPC-RC14.ps1 -Exe $exe -ExpectedSha256 $expected
+```
+
+Sustituye las rutas de ejemplo. El hash esperado debe venir de la publicación original, no calcularse a partir del mismo ejecutable que se desea verificar. El script verifica versión, hash y commit si el metadato de versión incluye un SHA completo. No consulta GitHub por sí mismo. Guarda un informe JSON nuevo en el escritorio (180 segundos de Guardian por defecto). El operador desactiva y habilita Guardian manualmente en la aplicación, y restaura su preferencia inicial al terminar o cancelar. No ejecuta cambios de energía, registro, archivos personales, ni fuerza el cierre de procesos.
+
+La medición de arranque detecta la ventana principal mediante sondeo de 50 ms; no mide el tiempo hasta completar todas las operaciones posteriores. Las condiciones de reposo y corriente son declaradas por el operador. La RAM es working set en MiB, promedio y pico muestreado; la CPU se normaliza por procesadores lógicos. La CI solo analiza sintaxis del script: aún no se ha probado de forma interactiva en el PC físico. No registrar resultados ficticios.
