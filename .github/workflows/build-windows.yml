@@ -121,7 +121,9 @@ jobs:
 
   distribute:
     needs: build
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    # B1.0: pausa explícita hasta cerrar B2 y validar físicamente el candidato.
+    # Al reactivar, retirar únicamente 'false &&' y establecer PUBLICAR = si.
+    if: false && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.PUBLICAR == 'si'
     runs-on: windows-latest
     permissions:
       contents: write
