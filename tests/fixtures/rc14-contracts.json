@@ -687,7 +687,7 @@
   },
   "archive": {
     "Version": 1,
-    "Date": "2026-12-05T10:00:00+00:00",
+    "Date": "2020-12-05T10:00:00+00:00",
     "Target": {
       "Root": "D:\\",
       "Serial": "12345678",
@@ -731,7 +731,7 @@
         "Priority": true,
         "AutoRestore": true,
         "CloseSuggestions": [
-          "OBS"
+          "Code"
         ],
         "AdaptiveReview": true
       }
@@ -770,6 +770,114 @@
         "After": "2020-12-05T10:10:00+00:00",
         "Change": -10,
         "Verdict": "Carga menor observada"
+      }
+    ]
+  },
+  "legacy": {
+    "profile.json": {
+      "Name": "Trabajo",
+      "BeforePlan": "381b4222-f694-41f0-9685-ff5bb260df2e",
+      "AppliedPlan": "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"
+    },
+    "folder-verification.json": {
+      "Date": "2020-12-05T10:00:00+00:00",
+      "Volume": "\\\\?\\Volume{11111111-1111-1111-1111-111111111111}\\",
+      "Results": [
+        {
+          "Folder": "Descargas",
+          "Path": "D:\\Descargas",
+          "State": "Verificado",
+          "Verified": true
+        },
+        {
+          "Folder": "Escritorio",
+          "Path": "D:\\Escritorio",
+          "State": "Verificado",
+          "Verified": true
+        },
+        {
+          "Folder": "Documentos",
+          "Path": "D:\\Documentos",
+          "State": "Verificado",
+          "Verified": true
+        },
+        {
+          "Folder": "Imágenes",
+          "Path": "D:\\Imagenes",
+          "State": "Verificado",
+          "Verified": true
+        },
+        {
+          "Folder": "Música",
+          "Path": "D:\\Musica",
+          "State": "Verificado",
+          "Verified": true
+        },
+        {
+          "Folder": "Videos",
+          "Path": "D:\\Videos",
+          "State": "Verificado",
+          "Verified": true
+        }
+      ]
+    },
+    "install.json": {
+      "commit": "b375d3a1b59b91fdd50741be642d3a8f021f2d71",
+      "exeSha256": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "packageSha256": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+    }
+  },
+  "backupPayload": {
+    "Schema": 1,
+    "Date": "2020-12-05T10:00:00+00:00",
+    "Target": {
+      "Root": "D:\\",
+      "Serial": "12345678",
+      "VolumeGuid": "\\\\?\\Volume{11111111-1111-1111-1111-111111111111}\\"
+    },
+    "Rules": {
+      "Level": 3,
+      "Rules": [
+        {
+          "Id": "11111111-1111-1111-1111-111111111111",
+          "Folder": "C:\\Ejemplo",
+          "Extension": ".zip",
+          "MinimumMB": 123,
+          "MinimumAgeDays": 5,
+          "Enabled": true,
+          "Action": "Recomendar traslado asistido"
+        }
+      ],
+      "Exceptions": [
+        {
+          "Id": "22222222-2222-2222-2222-222222222222",
+          "Path": "C:\\Ejemplo\\protegido.zip",
+          "Folder": false,
+          "Enabled": true
+        }
+      ]
+    },
+    "Guardian": {
+      "Enabled": true,
+      "Paused": false,
+      "Notifications": true,
+      "StartWithWindows": true,
+      "AlertGB": 35,
+      "MinimumFileMB": 120,
+      "DailyUpdates": true
+    },
+    "Profile": {
+      "Name": "Trabajo",
+      "BeforePlan": "381b4222-f694-41f0-9685-ff5bb260df2e",
+      "AppliedPlan": "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"
+    },
+    "Inventory": [
+      {
+        "Key": "app:ejemplo",
+        "Name": "Ejemplo",
+        "Version": "1.2",
+        "Location": "D:\\Programas\\Ejemplo",
+        "ExecutableHint": "ejemplo.exe"
       }
     ]
   }

@@ -100,6 +100,64 @@ internal static class PersistenceCompatibilityTests
             Equal(target, JsonSerializer.Deserialize<TargetPreference>(target), "target.json");
             var archive = root.GetProperty("archive").GetRawText();
             Equal(archive, JsonSerializer.Deserialize<PreferenceArchiveData>(archive), "respaldo de preferencias");
+            // Read a pre-VolumeGuid target and a pre-recovery profile without writing
+            // the real LocalApplicationData directory.
+            Equal("""{"Root":"D:\\\\","Serial":"12345678","VolumeGuid":null}""",
+                JsonSerializer.Deserialize<TargetPreference>("""{"Root":"D:\\\\","Serial":"12345678"}"""),
+                "target.json anterior a VolumeGuid");
+            var legacy = root.GetProperty("legacy");
+            var profile = legacy.GetProperty("profile.json").GetRawText();
+            Equal(profile, JsonSerializer.Deserialize<UsageProfile>(profile), "profile.json");
+            Equal("""{"Name":"Trabajo","BeforePlan":null,"AppliedPlan":null}""",
+                JsonSerializer.Deserialize<UsageProfile>("""{"Name":"Trabajo"}"""), "profile.json anterior");
+            var verification = legacy.GetProperty("folder-verification.json");
+            var routes = verification.GetProperty("Results").Deserialize<DownloadService.RouteResult[]>()!;
+            Equal(verification.GetProperty("Results").GetRawText(), routes, "folder-verification.json resultados");
+            assert(routes.Length == 6 && routes.All(r => r.Verified) &&
+                routes.Select(r => r.Folder).SequenceEqual(DownloadService.Routes.Select(r => r.Label)),
+                "Contrato RC14: seis carpetas personales");
+            // These readers enforce protected-directory policies. Use a unique
+            // directory beside the test binary rather than the user's hidden AppData.
+            var archiveFolder = Path.Combine(AppContext.BaseDirectory, "archive-contract-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(archiveFolder);
+            try
+            {
+                var archivePath = Path.Combine(archiveFolder, "preferences.json");
+                File.WriteAllText(archivePath, archive);
+                Equal(archive, PreferenceArchive.Read(archivePath), "lector real de respaldo de preferencias");
+                var backupRaw = root.GetProperty("backupPayload").GetRawText();
+                var bytes = System.Text.Encoding.UTF8.GetBytes(backupRaw);
+                var envelope = new BackupEnvelope(Convert.ToBase64String(bytes),
+                    Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)));
+                var backupPath = Path.Combine(archiveFolder, "backup.json");
+                File.WriteAllText(backupPath, JsonSerializer.Serialize(envelope));
+                Equal(backupRaw, BackupService.Read(backupPath), "lector real de respaldo con SHA-256");
+                File.WriteAllText(backupPath, JsonSerializer.Serialize(envelope with { Sha256 = new string('0',64) }));
+                bool rejected = false;
+                try { _ = BackupService.Read(backupPath); }
+                catch (IOException) { rejected = true; }
+                assert(rejected, "Contrato RC14: respaldo alterado rechazado");
+            }
+            finally { Directory.Delete(archiveFolder, true); }
+            using (var connection = new Microsoft.Data.Sqlite.SqliteConnection(
+                new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = dbPath, Pooling = false }.ToString()))
+            {
+                connection.Open();
+                string[] Columns(string table)
+                {
+                    using var command = connection.CreateCommand();
+                    command.CommandText = "PRAGMA table_info(" + table + ")";
+                    using var reader = command.ExecuteReader();
+                    var columns = new List<string>();
+                    while (reader.Read())
+                        columns.Add(reader.GetString(1) + ":" + reader.GetString(2) + ":" + reader.GetInt64(3) + ":" + reader.GetInt64(5));
+                    return columns.ToArray();
+                }
+                assert(Columns("snapshots").SequenceEqual(new[] { "name:TEXT:0:1", "payload:TEXT:1:0", "changed:TEXT:1:0" }),
+                    "Contrato RC14: esquema SQLite snapshots");
+                assert(Columns("events").SequenceEqual(new[] { "id:INTEGER:0:1", "date:TEXT:1:0", "payload:TEXT:1:0" }),
+                    "Contrato RC14: esquema SQLite events");
+            }
             var history = root.GetProperty("history").GetRawText();
             var item = JsonSerializer.Deserialize<HistoryItem>(history)!;
             db.Append(item.Date, item);
