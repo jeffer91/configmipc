@@ -486,5 +486,8 @@ Assert(nativeBattery >= 0f && nativeBattery <= 1f, "Energía nativa: consulta re
 Assert(new[] { typeof(HardwareService), typeof(NativeHardware), typeof(StorageHistory),
     typeof(SecurityService), typeof(StartupService), typeof(DriverService) }.All(type => type.Assembly == coreAssembly),
     "Arquitectura: seis servicios de diagnóstico y almacenamiento pertenecen a Core");
+Assert(new[] { typeof(GuardianHabits), typeof(GuardianTelemetry), typeof(OptimizationFeedback),
+    typeof(StartupImpact), typeof(DiskActivityProbe), typeof(GpuEngineProbe) }.All(type => type.Assembly == coreAssembly),
+    "Arquitectura: hábitos, telemetría, valoraciones y medición nativa pertenecen a Core");
 PersistenceCompatibilityTests.Run(Assert);
 Console.WriteLine("Pruebas de humo completadas.");

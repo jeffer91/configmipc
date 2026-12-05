@@ -61,3 +61,22 @@ Tras verificar las referencias de cada archivo, este lote traslada:
 Se preservan los seis blobs Git originales y los namespaces. NativeHardware depende de HardwareService y VolumeService (ya en Core); StorageHistory depende de LocalDatabase y VolumeService; las tres consultas del sistema utilizan WindowsQuery. HardwareService solo utiliza bibliotecas estándar. SetupService permanece en la aplicación hasta resolver LocalHistory y sus dependencias de historial, migración, Gaming y recuperación. Se añade una comprobación de identidad de ensamblado de los seis servicios. No se modifica la lógica ni se publica una versión.
 
 La separación de GuardianEngine/GuardianTray y la migración de los restantes servicios requieren revisar sus dependencias como conjunto, no crear referencias inversas a la interfaz.
+
+## Quinto lote — seis servicios de Guardian y diagnóstico
+
+CI 151 aprobada. Se trasladan los seis blobs originales, sin cambiar nombres ni contenido:
+- Guardian: GuardianHabits, GuardianTelemetry.
+- Data: OptimizationFeedback.
+- Platform: StartupImpact, DiskActivityProbe, GpuEngineProbe.
+
+GuardianHabits y GuardianTelemetry solo utilizan bibliotecas estándar. OptimizationFeedback depende de LocalDatabase y StartupImpact de WindowsQuery, ambos ya en Core. Los dos probes usan PDH/DXGI mediante P/Invoke y no dependen de clases del frontend. Se añade una comprobación de ensamblado para los seis tipos. No se cambian las mediciones, umbrales, política de valores ausentes ni persistencia.
+
+### Preparación de la migración restante
+
+LocalHistory.Add escribe mediante LocalDatabase, pero LocalHistory.Read agrega datos de MigrationService, CleanupService, GuardianStore, UninstallReview, PerformanceReview, StartupReview, ResidueRecovery, ResidueRetirement, GamingClosureJournal, OptimizationOutcome y OptimizationFeedback. Por eso SetupService no debe migrarse aisladamente mientras LocalHistory siga en la aplicación. El siguiente trabajo debe identificar el conjunto cerrado de dependencias o separar el escritor de la agregación de historial sin modificar los registros.
+
+GuardianHost mantiene el mutex de instancia, el estado, los watchers, el indicador running/disposed, las notificaciones y un Forms.Timer. EntryPoint establece WindowsFormsSynchronizationContext antes de arrancarlo. La separación debe conservar el mismo hilo propietario del mutex y la serialización de ciclos, el primer ciclo inmediato, los intervalos 10/15/30 segundos, la cancelación y el guardado al cerrar. No se debe sustituir directamente por un temporizador que ejecute ciclos concurrentes en el ThreadPool. Se mantiene la bandeja en el frontend y se extraerá la lógica con interfaces de notificación/temporización, sin dependencias gráficas en Core.
+
+UpdateService obtiene actualmente AssemblyInformationalVersionAttribute mediante Assembly.GetExecutingAssembly(). Al trasladarlo se debe preservar la identidad de versión/commit del ejecutable, no la de la biblioteca. PortableUpdater y GuardianStore usan Environment.ProcessPath; se conservan sus contratos externos.
+
+No se considera cerrada B1.2 hasta migrar los servicios restantes, separar el motor y validar --guardian y la distribución autocontenida. La publicación continúa pausada.
