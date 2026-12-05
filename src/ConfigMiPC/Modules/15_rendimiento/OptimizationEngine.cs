@@ -57,18 +57,22 @@ internal sealed record OptimizationContext(bool? OnAc, bool GameOrRecording, boo
     internal static OptimizationContext Neutral { get; } = new(true, false, false, null);
 }
 
-internal sealed record OptimizationCheck(string Id, string Category, string Title, string Current, string Target, string State, string Reason, Guid Plan, string? Before = null, string? After = null);
+internal sealed record OptimizationCheck(string Id, string Category, string Title, string Current, string Target, string State, string Reason,
+    Guid Plan, string? Before = null, string? After = null);
 
-internal sealed record OptimizationChange(Guid Id, string CheckId, string Category, string Title, Guid Plan, string Before, string After, DateTimeOffset Date, string Status, string Origin, string Detail, string BeforeLabel, string AfterLabel);
+internal sealed record OptimizationChange(Guid Id, string CheckId, string Category, string Title, Guid Plan, string Before, string After,
+    DateTimeOffset Date, string Status, string Origin, string Detail, string BeforeLabel, string AfterLabel);
 
 internal sealed record ConflictInfo(int Count, DateTimeOffset First, DateTimeOffset? PausedUntil);
 
-internal sealed record OptimizationState(DateTimeOffset? LastRun, string LastResult, DateTimeOffset? NextReview, Dictionary<string, ConflictInfo> Conflicts, string[]? UserRestored = null)
+internal sealed record OptimizationState(DateTimeOffset? LastRun, string LastResult, DateTimeOffset? NextReview, Dictionary<string,
+    ConflictInfo> Conflicts, string[]? UserRestored = null)
 {
     internal static OptimizationState Empty => new(null, "Sin ejecuciones", null, new(), []);
 }
 
-internal sealed record OptimizationSummary(int Correct, int Fix, int NoData, int Waiting, int ActiveChanges, bool Automatic, bool Consent, string LastResult, DateTimeOffset? LastRun, DateTimeOffset? NextReview)
+internal sealed record OptimizationSummary(int Correct, int Fix, int NoData, int Waiting, int ActiveChanges, bool Automatic, bool Consent,
+    string LastResult, DateTimeOffset? LastRun, DateTimeOffset? NextReview)
 {
     internal string Text => $"{Correct} correctos · {Fix} por corregir · {NoData} sin datos" + (Waiting > 0 ? $" · {Waiting} en espera" : "");
 }
@@ -107,7 +111,8 @@ internal sealed class OptimizationEngine
     }
 
     // ───────────── Persistencia ─────────────
-    internal OptimizationPolicy Policy() => store.Read<OptimizationPolicy>(PolicyKey) is { } p && p.Version == OptimizationPolicy.CurrentVersion ? p : OptimizationPolicy.None;
+    internal OptimizationPolicy Policy() => store.Read<OptimizationPolicy>(PolicyKey) is { } p &&
+        p.Version == OptimizationPolicy.CurrentVersion ? p : OptimizationPolicy.None;
     internal void SavePolicy(string[] categories, bool automatic)
     {
         var valid = categories.Where(c => OptimizationCategories.All.Any(x => x.Id == c)).Distinct().ToArray();
@@ -143,7 +148,8 @@ internal sealed class OptimizationEngine
             };
         return s;
     }
-    private void SaveJournal(IEnumerable<OptimizationChange> items) => store.Write(JournalKey, items.OrderByDescending(x => x.Date).Take(JournalLimit).ToArray());
+    private void SaveJournal(IEnumerable<OptimizationChange> items) => store.Write(JournalKey, items.OrderByDescending(x =>
+        x.Date).Take(JournalLimit).ToArray());
     private void Upsert(OptimizationChange change)
     {
         var list = Journal().Where(x => x.Id != change.Id).Prepend(change);
@@ -168,8 +174,10 @@ internal sealed class OptimizationEngine
             var id = boost ? CpuBoostCheck : CpuMaxCheck;
             if (!Journal().Any(x => x.Origin == "RC13" && x.CheckId == id && x.Date == legacy.Date))
             {
-                var change = new OptimizationChange(Guid.NewGuid(), id, OptimizationCategories.CpuLimits, boost ? "Turbo de CPU con corriente" : "Máximo de CPU con corriente", legacy.Plan,
-                    legacy.Previous.ToString(), legacy.Applied.ToString(), legacy.Date, ChangeStatus.Verified, "RC13", "Importado del registro de recuperación de RC13.",
+                var change = new OptimizationChange(Guid.NewGuid(), id, OptimizationCategories.CpuLimits,
+                    boost ? "Turbo de CPU con corriente" : "Máximo de CPU con corriente", legacy.Plan,
+                    legacy.Previous.ToString(), legacy.Applied.ToString(), legacy.Date, ChangeStatus.Verified, "RC13",
+                        "Importado del registro de recuperación de RC13.",
                     boost ? PowerIds.BoostName(legacy.Previous) : legacy.Previous + " %", boost ? PowerIds.BoostName(legacy.Applied) : legacy.Applied + " %");
                 Upsert(change);
             }
@@ -189,51 +197,73 @@ internal sealed class OptimizationEngine
         var raw = new List<OptimizationCheck>();
         if (plan is not Guid p)
         {
-            raw.Add(new(PlanCheck, OptimizationCategories.Energy, "Plan de energía", "—", "—", CheckState.NoData, "Windows no informó el plan activo.", Guid.Empty));
-            raw.Add(new(ModeCheck, OptimizationCategories.Energy, "Modo de energía", "—", "—", CheckState.NoData, "Sin plan activo no se puede evaluar.", Guid.Empty));
-            raw.Add(new(CpuMaxCheck, OptimizationCategories.CpuLimits, "Máximo de CPU con corriente", "—", "—", CheckState.NoData, "Sin plan activo.", Guid.Empty));
-            raw.Add(new(CpuBoostCheck, OptimizationCategories.CpuLimits, "Turbo de CPU con corriente", "—", "—", CheckState.NoData, "Sin plan activo.", Guid.Empty));
+            raw.Add(new(PlanCheck, OptimizationCategories.Energy, "Plan de energía", "—", "—", CheckState.NoData,
+                "Windows no informó el plan activo.", Guid.Empty));
+            raw.Add(new(ModeCheck, OptimizationCategories.Energy, "Modo de energía", "—", "—", CheckState.NoData,
+                "Sin plan activo no se puede evaluar.", Guid.Empty));
+            raw.Add(new(CpuMaxCheck, OptimizationCategories.CpuLimits, "Máximo de CPU con corriente", "—", "—", CheckState.NoData,
+                "Sin plan activo.", Guid.Empty));
+            raw.Add(new(CpuBoostCheck, OptimizationCategories.CpuLimits, "Turbo de CPU con corriente", "—", "—", CheckState.NoData,
+                "Sin plan activo.", Guid.Empty));
         }
         else
         {
             // Plan base
             if (p == PowerIds.PowerSaver)
                 raw.Add(power.PlanExists(PowerIds.Balanced)
-                    ? new(PlanCheck, OptimizationCategories.Energy, "Plan de energía", PowerIds.PlanName(p), PowerIds.PlanName(PowerIds.Balanced), CheckState.Fix, "El plan Economizador limita el rendimiento con corriente.", p, p.ToString(), PowerIds.Balanced.ToString())
-                    : new(PlanCheck, OptimizationCategories.Energy, "Plan de energía", PowerIds.PlanName(p), "—", CheckState.Unsupported, "El plan Equilibrado no está disponible en este equipo.", p));
+                    ? new(PlanCheck, OptimizationCategories.Energy, "Plan de energía", PowerIds.PlanName(p),
+PowerIds.PlanName(PowerIds.Balanced), CheckState.Fix, "El plan Economizador limita el rendimiento con corriente.", p, p.ToString(),
+                        PowerIds.Balanced.ToString())
+                    : new(PlanCheck, OptimizationCategories.Energy, "Plan de energía", PowerIds.PlanName(p), "—", CheckState.Unsupported,
+                        "El plan Equilibrado no está disponible en este equipo.", p));
             else if (p == PowerIds.Balanced || PowerIds.IsPerformancePlan(p))
-                raw.Add(new(PlanCheck, OptimizationCategories.Energy, "Plan de energía", PowerIds.PlanName(p), PowerIds.PlanName(p), CheckState.Correct, p == PowerIds.Balanced ? "Plan recomendado por Windows; el modo de energía decide el rendimiento." : "El plan ya prioriza rendimiento.", p));
+                raw.Add(new(PlanCheck, OptimizationCategories.Energy, "Plan de energía", PowerIds.PlanName(p), PowerIds.PlanName(p),
+CheckState.Correct, p == PowerIds.Balanced ? "Plan recomendado por Windows; el modo de energía decide el rendimiento." : "El plan ya prioriza rendimiento.",
+                    p));
             else
-                raw.Add(new(PlanCheck, OptimizationCategories.Energy, "Plan de energía", PowerIds.PlanName(p), PowerIds.PlanName(p), CheckState.Info, "Plan del fabricante o personalizado; ConfigMiPC no lo reemplaza.", p));
+                raw.Add(new(PlanCheck, OptimizationCategories.Energy, "Plan de energía", PowerIds.PlanName(p), PowerIds.PlanName(p),
+                    CheckState.Info, "Plan del fabricante o personalizado; ConfigMiPC no lo reemplaza.", p));
 
             // Modo de energía (overlay de Windows 11)
             if (PowerIds.IsPerformancePlan(p))
-                raw.Add(new(ModeCheck, OptimizationCategories.Energy, "Modo de energía", "Lo controla el plan", "—", CheckState.Correct, "Con un plan de alto rendimiento Windows no usa el selector de modo.", p));
+                raw.Add(new(ModeCheck, OptimizationCategories.Energy, "Modo de energía", "Lo controla el plan", "—", CheckState.Correct,
+                    "Con un plan de alto rendimiento Windows no usa el selector de modo.", p));
             else if (p == PowerIds.PowerSaver)
-                raw.Add(new(ModeCheck, OptimizationCategories.Energy, "Modo de energía", "Lo controla el plan", "Mejor rendimiento", CheckState.Deferred, "Se evalúa después de volver al plan Equilibrado.", p));
+                raw.Add(new(ModeCheck, OptimizationCategories.Energy, "Modo de energía", "Lo controla el plan", "Mejor rendimiento",
+                    CheckState.Deferred, "Se evalúa después de volver al plan Equilibrado.", p));
             else if (power.PowerMode() is not Guid mode)
-                raw.Add(new(ModeCheck, OptimizationCategories.Energy, "Modo de energía", "No disponible", "—", CheckState.Unsupported, "Windows no expone el modo de energía en este equipo.", p));
+                raw.Add(new(ModeCheck, OptimizationCategories.Energy, "Modo de energía", "No disponible", "—", CheckState.Unsupported,
+                    "Windows no expone el modo de energía en este equipo.", p));
             else if (mode == PowerIds.ModeBestPerformance)
-                raw.Add(new(ModeCheck, OptimizationCategories.Energy, "Modo de energía", PowerIds.ModeName(mode), PowerIds.ModeName(mode), CheckState.Correct, "Ya está en el modo de mayor rendimiento con corriente.", p));
+                raw.Add(new(ModeCheck, OptimizationCategories.Energy, "Modo de energía", PowerIds.ModeName(mode), PowerIds.ModeName(mode),
+                    CheckState.Correct, "Ya está en el modo de mayor rendimiento con corriente.", p));
             else
-                raw.Add(new(ModeCheck, OptimizationCategories.Energy, "Modo de energía", PowerIds.ModeName(mode), "Mejor rendimiento", CheckState.Fix, "Con corriente, «Mejor rendimiento» deja que el procesador suba de frecuencia antes.", p, mode.ToString(), PowerIds.ModeBestPerformance.ToString()));
+                raw.Add(new(ModeCheck, OptimizationCategories.Energy, "Modo de energía", PowerIds.ModeName(mode), "Mejor rendimiento",
+CheckState.Fix, "Con corriente, «Mejor rendimiento» deja que el procesador suba de frecuencia antes.", p, mode.ToString(),
+                    PowerIds.ModeBestPerformance.ToString()));
 
             // Máximo del procesador con corriente
             var max = power.ReadAc(p, PowerIds.ProcessorSubgroup, PowerIds.ProcessorMaximum);
             raw.Add(max switch
             {
-                null or 0 or > 100 => new(CpuMaxCheck, OptimizationCategories.CpuLimits, "Máximo de CPU con corriente", max is null ? "—" : max + " %", "100 %", CheckState.NoData, "Windows no devolvió un valor válido.", p),
-                100 => new(CpuMaxCheck, OptimizationCategories.CpuLimits, "Máximo de CPU con corriente", "100 %", "100 %", CheckState.Correct, "Sin tope configurado.", p),
-                _ => new(CpuMaxCheck, OptimizationCategories.CpuLimits, "Máximo de CPU con corriente", max + " %", "100 %", CheckState.Fix, max == 99 ? "Un 99 % suele usarse para apagar el Turbo; corrígelo solo si no lo pusiste por temperatura." : "El plan limita el procesador por debajo de su capacidad.", p, max.Value.ToString(), "100")
+                null or 0 or > 100 => new(CpuMaxCheck, OptimizationCategories.CpuLimits, "Máximo de CPU con corriente", max is null ? "—" : max +
+                    " %", "100 %", CheckState.NoData, "Windows no devolvió un valor válido.", p),
+                100 => new(CpuMaxCheck, OptimizationCategories.CpuLimits, "Máximo de CPU con corriente", "100 %", "100 %", CheckState.Correct,
+                    "Sin tope configurado.", p),
+                _ => new(CpuMaxCheck, OptimizationCategories.CpuLimits, "Máximo de CPU con corriente", max + " %", "100 %", CheckState.Fix,
+                    max == 99 ? "Un 99 % suele usarse para apagar el Turbo; corrígelo solo si no lo pusiste por temperatura." : "El plan limita el procesador por debajo de su capacidad.", p, max.Value.ToString(), "100")
             });
 
             // Modo Turbo con corriente
             var boost = power.ReadAc(p, PowerIds.ProcessorSubgroup, PowerIds.ProcessorBoost);
             raw.Add(boost switch
             {
-                null => new(CpuBoostCheck, OptimizationCategories.CpuLimits, "Turbo de CPU con corriente", "Oculto", "—", CheckState.NoData, "El ajuste está oculto o el procesador no lo expone.", p),
-                0 => new(CpuBoostCheck, OptimizationCategories.CpuLimits, "Turbo de CPU con corriente", PowerIds.BoostName(0), PowerIds.BoostName(1), CheckState.Fix, "El Turbo está deshabilitado en el plan activo.", p, "0", "1"),
-                _ => new(CpuBoostCheck, OptimizationCategories.CpuLimits, "Turbo de CPU con corriente", PowerIds.BoostName(boost.Value), PowerIds.BoostName(boost.Value), CheckState.Correct, "Turbo permitido; el fabricante conserva sus límites térmicos.", p)
+                null => new(CpuBoostCheck, OptimizationCategories.CpuLimits, "Turbo de CPU con corriente", "Oculto", "—", CheckState.NoData,
+                    "El ajuste está oculto o el procesador no lo expone.", p),
+                0 => new(CpuBoostCheck, OptimizationCategories.CpuLimits, "Turbo de CPU con corriente", PowerIds.BoostName(0),
+                    PowerIds.BoostName(1), CheckState.Fix, "El Turbo está deshabilitado en el plan activo.", p, "0", "1"),
+                _ => new(CpuBoostCheck, OptimizationCategories.CpuLimits, "Turbo de CPU con corriente", PowerIds.BoostName(boost.Value),
+                    PowerIds.BoostName(boost.Value), CheckState.Correct, "Turbo permitido; el fabricante conserva sus límites térmicos.", p)
             });
         }
         return raw.Select(c => Gate(c, policy, ctx, state, now)).ToArray();
@@ -334,7 +364,9 @@ internal sealed class OptimizationEngine
             int ok = applied.Count(x => x.Status == ChangeStatus.Verified);
             int failed = applied.Count - ok;
             string message = applied.Count == 0
-                ? (after.Any(c => c.State == CheckState.Fix) ? "No se aplicó ningún cambio." : after.Any(c => c.State == CheckState.NeedsPermission) ? "Sin cambios: hay ajustes que necesitan tu permiso." : after.Any(c => c.State is CheckState.Deferred or CheckState.Conflict) ? "Sin cambios ahora: hay ajustes en espera." : "Todo correcto; no hacía falta cambiar nada.")
+                ? (after.Any(c => c.State == CheckState.Fix) ? "No se aplicó ningún cambio." : after.Any(c =>
+c.State == CheckState.NeedsPermission) ? "Sin cambios: hay ajustes que necesitan tu permiso." : after.Any(c =>
+                    c.State is CheckState.Deferred or CheckState.Conflict) ? "Sin cambios ahora: hay ajustes en espera." : "Todo correcto; no hacía falta cambiar nada.")
                 : $"{ok} ajuste(s) aplicados y verificados" + (failed > 0 ? $" · {failed} sin confirmar" : "") + ".";
             var state = State();
             store.Write(StateKey, state with
@@ -393,9 +425,11 @@ internal sealed class OptimizationEngine
     {
         // Revalidar justo antes de escribir.
         var fresh = Plan().FirstOrDefault(c => c.Id == check.Id);
-        if (fresh is null || fresh.State != CheckState.Fix || fresh.Before != check.Before || fresh.Plan != check.Plan || check.Before is null || check.After is null)
+        if (fresh is null || fresh.State != CheckState.Fix || fresh.Before != check.Before || fresh.Plan != check.Plan || check.Before is null ||
+            check.After is null)
             throw new IOException("El estado cambió durante la revisión; vuelve a intentarlo.");
-        var change = new OptimizationChange(Guid.NewGuid(), check.Id, check.Category, check.Title, check.Plan, check.Before, check.After, clock(), ChangeStatus.Backed, origin, "Valor anterior guardado.", check.Current, check.Target);
+        var change = new OptimizationChange(Guid.NewGuid(), check.Id, check.Category, check.Title, check.Plan, check.Before, check.After,
+            clock(), ChangeStatus.Backed, origin, "Valor anterior guardado.", check.Current, check.Target);
         Upsert(change); // sin respaldo confirmado no se escribe nada
         uint rc;
         try
