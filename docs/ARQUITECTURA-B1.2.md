@@ -172,3 +172,13 @@ UpdateService y PortableUpdater pasan a Core/Updates; el primero consulta Assemb
 CI añade la prueba real del ejecutable publicado con --guardian --verify-guardian, únicamente con un fixture pausado y sin inicio automático, dentro del runner desechable, con restauración de su carpeta de datos. Se exige un heartbeat de la sesión y ausencia de ensamblados WPF cargados; se mantienen pruebas single-file y del instalador. El modo auxiliar se niega a arrancar si Guardian no está habilitado y pausado. Los tests comprueban además cola, hilo propietario, intervalo y descarte tras Dispose.
 
 B1.2 se podrá cerrar cuando se confirme CI verde con estas comprobaciones. B1.0 mantiene sus mediciones físicas y alias de recuperación pendientes. B1.1: CI 154 registra 359 líneas largas (máximo 476) y 50 archivos con modificaciones de formato propuestas en Core; una auditoría verde no equivale a su cierre. No se modifica la publicación pausada.
+
+## Cierre B1.2 y primer lote B1.3
+
+CI 155 aprobada: compilación independiente, contrato de arquitectura, prueba de Guardian pausado sin WPF, single-file, instalación/desinstalación y pruebas de humo. B1.2 queda cerrado técnicamente.
+
+B1.3 añade seis fachadas tipadas (Inicio, Programas, Archivos, Rendimiento, Gaming y Ajustes) en namespaces de área. Las vistas existentes ya consumen al menos un método de cada fachada. Las firmas preservan los métodos y los datos existentes, las operaciones de larga duración conservan Task.Run cuando ya existía, y se exponen cancelación/progreso donde el servicio original los admite. Las fachadas no retornan controles.
+
+OperationRunner extrae de RunDiagnostic la reserva de primer plano, espera del lease, registro de la operación, cancelación y mensajes de resultado. MainWindow conserva presentación, progreso y navegación. El runner mantiene Current/IsActive y el token de la operación; conserva timeout de 45 s, comprobación Gaming al adquirir turno, y liberación de leases incluso si falla el diario. Los tests usan una carpeta y SQLite desechables.
+
+Pendiente de B1.3: completar inventario de métodos de las seis áreas, ajustar namespaces de servicios por carpeta en commits separados y revisar la coordinación de operaciones externas (instalador/actualizador). Las siguientes migraciones de lógica de vistas pertenecen a B1.4. B1.1 y B1.0 mantienen sus criterios pendientes; no se publican releases.

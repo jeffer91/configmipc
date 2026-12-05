@@ -126,7 +126,7 @@ public sealed partial class MainWindow
         AddText(
             "Hasta 1.000 eventos recientes de Guardian, migración, limpieza, configuración y respaldos. " +
             "Los registros de recuperación no se eliminan al rotar los eventos.");
-        var items = LocalHistory.Read();
+        var items = AjustesFacade.History();
         var grid = MakeGrid(items, [("Fecha", "Date"), ("Tipo", "Kind"), ("Elemento", "Subject"), ("Estado", "State"), ("Detalle", "Detail")]);
         content.Children.Add(grid);
         var filter = RuleInput("Filtrar por tipo, elemento o estado");

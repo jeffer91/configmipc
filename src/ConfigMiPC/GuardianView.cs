@@ -268,7 +268,7 @@ Box: new CheckBox { Content = $"{a.Name} · {a.MemoryMB} MB · PID {a.Id}" + (Su
         content.Children.Add(gamingReviewOutput);
         AddAsyncButton("Evaluar carga y recomendar ajustes", async () => await RunDiagnostic("Midiendo carga Gaming durante un segundo...", async token =>
         {
-            gamingReviewOutput.Text = await GamingReview.Capture(token);
+            gamingReviewOutput.Text = await GamingFacade.Capture(token);
         }));
         AddText(
             "Captura manual ligera. No aplica ajustes ni mide FPS. " +
@@ -306,7 +306,7 @@ Box: new CheckBox { Content = $"{a.Name} · {a.MemoryMB} MB · PID {a.Id}" + (Su
         content.Children.Add(performanceOutput);
         AddAsyncButton("Analizar rendimiento y guardar captura", async () => await RunDiagnostic("Midiendo CPU, RAM y disco...", async token =>
         {
-            var reading = await Task.Run(() => PerformanceReview.Capture(token), token);
+            var reading = await RendimientoFacade.Capture(token);
             var previous = PerformanceReview.History().Skip(1).FirstOrDefault();
             performanceOutput.Text = string.Join(Environment.NewLine,
                 reading.Findings

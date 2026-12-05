@@ -19,7 +19,7 @@ public sealed partial class MainWindow
             var target = PreferredPaths.Target();
             root = target.Root;
             volume = MigrationNative.VolumeId(root);
-            grid.ItemsSource = SetupService.Preview();
+            grid.ItemsSource = InicioFacade.Preview();
         });
         var shortcuts = new CheckBox { Content = "Crear accesos gratuitos a Word, Excel, ChatGPT, Claude y WhatsApp", IsChecked = true, Margin = new Thickness(0, 8, 0, 8) };
         content.Children.Add(shortcuts);
@@ -35,7 +35,7 @@ public sealed partial class MainWindow
             var web = shortcuts.IsChecked == true;
             if (System.Windows.MessageBox.Show(this, $"¿Crear las carpetas propuestas en {r} y los accesos seleccionados? No se moverán ni sobrescribirán archivos.", "Configurar todo", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
-            await RunDiagnostic("Preparando estructura...", async token => { grid.ItemsSource = await Task.Run(() => SetupService.Create(r, v, web, token), token); });
+            await RunDiagnostic("Preparando estructura...", async token => { grid.ItemsSource = await InicioFacade.Prepare(r, v, web, token); });
         });
         AddButton("Cancelar", () => diagnostic?.Cancel());
         foreach (var step in new[] { (11, "3. Configurar carpetas personales y descargas"), (10, "4. Revisar ubicación de programas"), (12, "5. Configurar caché compatible"), (5, "6. Activar Guardian"), (20, "7. Crear respaldo"), (19, "8. Revisar seguridad") })

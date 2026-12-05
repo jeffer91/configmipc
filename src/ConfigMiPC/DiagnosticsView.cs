@@ -9,7 +9,8 @@ namespace ConfigMiPC;
 
 public sealed partial class MainWindow
 {
-    private CancellationTokenSource? diagnostic;
+    private readonly OperationRunner operationRunner = new();
+    private CancellationTokenSource? diagnostic => operationRunner.Current;
     private void CancelDiagnostic()
     {
         diagnostic?.Cancel();
@@ -26,51 +27,18 @@ public sealed partial class MainWindow
             status.Text = "Aplazado mientras hay un juego conocido u OBS activo.";
             return;
         }
-        using var source = new CancellationTokenSource();
-        diagnostic = source;
+        using var source = operationRunner.Begin();
         content.IsEnabled = false;
         status.Text = label;
         StartProgress("Esperando turno · " + label);
-        IDisposable? reservation = null, lease = null;
-        OperationRecord? record = null;
-        string outcome = "Revisión necesaria";
         try
         {
-            reservation = OperationCoordinator.TryBeginUser();
-            if (reservation is null)
-                throw new IOException("Otra solicitud del usuario está activa.");
-            record = OperationJournal.Begin(label);
-            lease = await OperationCoordinator.AcquireUser(source.Token, TimeSpan.FromSeconds(45));
-            source.Token.ThrowIfCancellationRequested();
-            if (deferDuringGaming && GamingSession.KnownGameOrRecordingRunning())
-            {
-                status.Text = "Aplazado mientras hay un juego conocido u OBS activo.";
-                outcome = "Aplazada";
-                return;
-            }
-            OperationJournal.Set(record.Id, "En ejecución", "Turno adquirido; resultado aún no confirmado.");
-            ReportProgress(0, 0, label);
-            await operation(source.Token);
-            outcome = source.IsCancellationRequested ? "Cancelación solicitada" : "Finalizada; revisar resultado";
-            if (source.IsCancellationRequested)
-                status.Text = "Cancelación solicitada. Revisa los resultados y los registros antes de reintentar.";
-            else if (status.Text == label)
-                status.Text = "Operación finalizada. Revisa el resultado.";
+            await operationRunner.RunAsync(label, operation, source.Token, deferDuringGaming,
+                () => ReportProgress(0, 0, label), () => status.Text, value => status.Text = value);
         }
-        catch (OperationCanceledException) { outcome = "Interrumpida";
-            status.Text = "Operación cancelada; comprueba si quedaron cambios o resultados parciales."; }
-        catch (TimeoutException ex) { outcome = "Aplazada"; status.Text = ex.Message; }
-        catch (Exception ex) { outcome = "Revisión necesaria"; status.Text = "Operación no completada: " + ex.Message; }
         finally
         {
-            try
-            {
-                if (record is not null)
-                    OperationJournal.Set(record.Id, outcome, status.Text);
-            }
-            catch (Exception ex) { status.Text += " · Registro no confirmado: " + ex.Message; }
-            finally { lease?.Dispose(); reservation?.Dispose(); }
-            diagnostic = null;
+            operationRunner.End(source);
             content.IsEnabled = true;
             FinishProgress();
             Dispatcher.BeginInvoke(new Action(ApplyDeferredNavigation), System.Windows.Threading.DispatcherPriority.Background);
@@ -93,7 +61,7 @@ public sealed partial class MainWindow
                     ReportProgress(p.Completed, p.Total, p.Stage);
                 }
             });
-            output.Text = await Task.Run(() => NativeHardware.Read(token, progress), token);
+            output.Text = await RendimientoFacade.Hardware(token, progress);
             hardwareReviewed = true;
             LocalDatabase.Default.Write("hardware-review", new HardwareReview(DateTimeOffset.Now, Environment.MachineName,
                 Environment.OSVersion.Version.Build));
@@ -108,7 +76,7 @@ public sealed partial class MainWindow
                     ReportProgress(p.Completed, p.Total, p.Stage);
                 }
             });
-            output.Text = await HardwareService.ReadAsync(token, progress);
+            output.Text = await RendimientoFacade.DetailedHardware(token, progress);
         }));
         AddButton("Abrir información del sistema de Windows", () => WindowsQuery.Open("ms-settings:about"));
         AddButton("Abrir activación de Windows", () => WindowsQuery.Open("ms-settings:activation"));
@@ -152,7 +120,7 @@ public sealed partial class MainWindow
         {
             resultPanel.Children.Clear();
             var progress = new Progress<string>(msg => { if (!token.IsCancellationRequested) status.Text = msg; });
-            var result = await Task.Run(() => AuditService.Scan(token, progress, 90, () => GamingSession.KnownGameOrRecordingRunning()), token);
+            var result = await ArchivosFacade.Audit(token, progress, 90, GamingSession.KnownGameOrRecordingRunning);
             token.ThrowIfCancellationRequested();
             ShowAudit(resultPanel, result);
         }, deferDuringGaming: true));

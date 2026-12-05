@@ -63,7 +63,7 @@ public sealed partial class MainWindow
                 (remembered ? Environment.NewLine + "Ubicación revisada y aceptada por el usuario." : "");
         };
         AddAsyncButton("Analizar ubicación de programas", async () => await RunDiagnostic("Consultando inventario de Windows...", async token =>
-            Show(await Task.Run(() => ProgramLocations.Capture(token), token)), deferDuringGaming: true));
+            Show(await ProgramasFacade.CaptureLocations(token)), deferDuringGaming: true));
         AddAsyncButton("Medir carpeta declarada del programa seleccionado", async () =>
         {
             if (grid.SelectedItem is not ProgramLocationRow row)

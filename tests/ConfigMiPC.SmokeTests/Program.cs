@@ -512,6 +512,12 @@ Assert(new[] { typeof(GuardianStore), typeof(SystemStorageReview), typeof(Progra
 Assert(new[] { typeof(GuardianEngine), typeof(GuardianCycleTimer), typeof(IGuardianTray),
     typeof(UpdateService), typeof(PortableUpdater) }.All(type => type.Assembly == coreAssembly),
     "Arquitectura: motor Guardian y actualizador pertenecen a Core");
+var facadeTypes = new[] { typeof(ConfigMiPC.Core.Features.Inicio.InicioFacade),
+    typeof(ConfigMiPC.Core.Features.Programas.ProgramasFacade), typeof(ConfigMiPC.Core.Features.Archivos.ArchivosFacade),
+    typeof(ConfigMiPC.Core.Features.Rendimiento.RendimientoFacade), typeof(ConfigMiPC.Core.Features.Gaming.GamingFacade),
+    typeof(ConfigMiPC.Core.Features.Ajustes.AjustesFacade), typeof(OperationRunner) };
+Assert(facadeTypes.All(type => type.Assembly == coreAssembly), "Arquitectura: seis fachadas y OperationRunner en Core");
+OperationRunnerTests.Run(Assert).GetAwaiter().GetResult();
 GuardianTimerTests.Run(Assert);
 PersistenceCompatibilityTests.Run(Assert);
 Console.WriteLine("Pruebas de humo completadas.");
