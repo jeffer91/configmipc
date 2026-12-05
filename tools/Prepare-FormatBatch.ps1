@@ -25,6 +25,17 @@ function Format-Project([string]$ProjectPath) {
             throw 'El formateador no modifico correctamente el archivo de control'
         }
         Write-Host "FORMAT_PROBE_OK $ProjectPath"
+        # Positive code-style probe: an unused using must be removed without
+        # changing executable statements or identifiers.
+        $styleProbeText = 'using System.Collections;' + [Environment]::NewLine + 'namespace ConfigMiPC.FormatProbe; internal static class Probe { internal static int Sum(int a, int b) => a + b; }'
+        [IO.File]::WriteAllText((Join-Path $root $probe), $styleProbeText)
+        & dotnet format style $ProjectPath --no-restore --diagnostics IDE0005 --severity warn --verbosity normal
+        if ($LASTEXITCODE -ne 0) { throw 'Formato de estilo fallido' }
+        $styleAfter = [IO.File]::ReadAllText((Join-Path $root $probe))
+        if ($styleAfter -match 'using System.Collections;') { throw 'El formateador no retiro el using de control' }
+        Write-Host "STYLE_PROBE_OK $ProjectPath"
+        & dotnet format style $ProjectPath --no-restore --diagnostics IDE0005 --severity warn --verify-no-changes --verbosity minimal
+        if ($LASTEXITCODE -ne 0) { throw 'El estilo no es estable' }
         # Roslyn may need another pass after moving braces or multiline blocks.
         # The last check must pass; never suppress nonconvergent formatting.
         $stable = $false

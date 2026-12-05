@@ -54,3 +54,9 @@ CI 126: los tres trabajos compilaron y pasaron 315 comprobaciones de humo cada u
 ## Convergencia del formato
 
 CI 127: build y referencia original aprobados; el archivo positivo de control fue formateado correctamente. La primera pasada del SDK deja cambios adicionales de indentación en siete archivos detectados por --verify-no-changes: HardwareService, ComputerHealth, ContinuousMonitor, PerformanceReview, OperationPreview, ProgramInstallerView y TechnicalReport. Se permite repetir el formateo hasta cuatro veces adicionales cuando la verificación devuelve el código 2 (cambios pendientes), con hasta cinco comprobaciones. Cualquier otro error o falta de convergencia detiene el lote. Los tres trabajos conservan la prueba positiva, aislamiento de archivos, compilación, pruebas y exportación verificable. Ningún archivo C# del candidato de CI 127 se ha incorporado a main.
+
+## Segunda pasada de B1.1: estilo y auditoría de líneas
+
+La siguiente CI añade tres comprobaciones/preparaciones: orden alfabético de directivas using con System primero y grupo separado; eliminación de using no utilizados mediante IDE0005 (sin cambios de comportamiento); e inventario de líneas C# superiores a 160 caracteres. El auditor comienza en modo informativo: publica un JSON con ruta, número de línea y longitud. No se activa el bloqueo hasta corregir manualmente todos los casos. Los lotes de formato prueban el comportamiento del formateador de estilo con un using temporal sin uso y verifican que el resultado quede estable. El código de control se elimina al terminar.
+
+CI 129 aprobada: 138 archivos C# formateados con whitespace; compilación, pruebas, navegación, instalación y desinstalación correctas. Pendiente de esta segunda pasada: aplicar orden de usings y retirar imports no utilizados; dividir manualmente las líneas largas; activar el verificador global de formato. B1.1 no está cerrada todavía.

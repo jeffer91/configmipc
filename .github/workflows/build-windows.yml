@@ -155,6 +155,23 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # B1.1: report long C# lines before enabling the blocking threshold.
+  long-line-audit:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Auditar líneas C# mayores de 160 caracteres
+        shell: pwsh
+        run: ./tools/Check-LongLines.ps1 -MaxLength 160 -OutputPath "$env:RUNNER_TEMP/long-lines.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: long-line-audit
+          path: ${{ runner.temp }}/long-lines.json
+          if-no-files-found: error
+          retention-days: 7
+
   # B1.0: verify recovery references with read-only permissions.
   record-baseline:
     needs: build
