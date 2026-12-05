@@ -4,17 +4,17 @@ using System.Security.Principal;
 
 using ConfigMiPC.Core;
 
-using Forms = System.Windows.Forms;
 namespace ConfigMiPC.Modules;
 
-internal sealed class GuardianHost : IDisposable
+internal sealed class GuardianEngine : IDisposable
 {
     private readonly Action<int> shutdown;
     private readonly CancellationTokenSource stop = new();
     private readonly List<FileSystemWatcher> watchers = [];
     private Mutex? mutex;
-    private GuardianTray? tray;
-    private Forms.Timer? timer;
+    private readonly IGuardianTray tray;
+    private readonly SynchronizationContext context;
+    private GuardianCycleTimer? timer;
     private GuardianState state = new();
     private DateTimeOffset nextSpace = DateTimeOffset.MinValue;
     private DateTimeOffset nextDisk = DateTimeOffset.MinValue, nextApps = DateTimeOffset.MinValue, nextAudit = DateTimeOffset.MinValue,
@@ -39,7 +39,12 @@ internal sealed class GuardianHost : IDisposable
     private DateTimeOffset nextOptimization = DateTimeOffset.MinValue;
     private bool? lastAc;
     private Dictionary<string, AuditItem> pending = new(StringComparer.OrdinalIgnoreCase);
-    internal GuardianHost(Action<int> shutdown) => this.shutdown = shutdown;
+    internal GuardianEngine(Action<int> shutdown, IGuardianTray tray, SynchronizationContext context)
+    {
+        this.shutdown = shutdown;
+        this.tray = tray;
+        this.context = context;
+    }
     internal void Start()
     {
         try
@@ -65,7 +70,6 @@ internal sealed class GuardianHost : IDisposable
             state.GuardianModes = [];
             lastAuditedRoots = state.LastAuditRoots;
             fileEvents.Restore(state.PendingEvents, DateTimeOffset.UtcNow);
-            tray = new GuardianTray();
             tray.Start(() => GuardianStore.Launch(false), () =>
             {
                 using var lease = OperationGate.Enter();
@@ -80,15 +84,14 @@ internal sealed class GuardianHost : IDisposable
                 GuardianStore.Disable();
                 shutdown(0);
             });
-            timer = new Forms.Timer { Interval = 10000 };
-            timer.Tick += async (_, _) => await Tick();
+            timer = new GuardianCycleTimer(context, Tick, 10000);
             timer.Start();
             _ = Tick();
         }
         catch (Exception ex) { try { state.Error = ex.Message; state.Status = "No iniciado"; state.Heartbeat = DateTimeOffset.MinValue;
             if (ownsMutex) GuardianStore.SaveState(state); } catch { } shutdown(1); }
     }
-    private void Notify(string title, string body) => tray?.Notify(title, body);
+    private void Notify(string title, string body) => tray.Notify(title, body);
     private void Add(string kind, string message, string? path = null, string? destination = null, long bytes = 0, DateTime? modifiedUtc = null)
     {
         var now = DateTimeOffset.Now;
@@ -600,11 +603,10 @@ a.Kind == "Almacenamiento" || a.Kind == "Gaming" && a.Message.Contains("pendient
             return;
         disposed = true;
         stop.Cancel();
-        timer?.Stop();
         timer?.Dispose();
         ClearWatchers();
         diskProbe?.Dispose();
-        tray?.Dispose();
+        tray.Dispose();
         if (ownsMutex)
         {
             try

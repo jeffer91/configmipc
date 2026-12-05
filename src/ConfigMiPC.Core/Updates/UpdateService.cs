@@ -18,7 +18,7 @@ internal static class UpdateService
     internal static bool ValidDigest(string digest) => Regex.IsMatch(digest, @"\Asha256:[a-fA-F0-9]{64}\z");
     private static string? InstalledCommit()
     {
-        var info = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "";
+        var info = Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "";
         return ExecutableIdentity.CommitFromInformationalVersion(info);
     }
     internal static async Task<ReleaseCheck?> Check(CancellationToken token)

@@ -22,7 +22,7 @@ internal static class EntryPoint
             }
             catch { }
             if (!args.Contains("--guardian", StringComparer.Ordinal) && !args.Contains("--verify-ui", StringComparer.Ordinal) && !args.Contains("--verify-uninstall", StringComparer.Ordinal))
-                System.Windows.MessageBox.Show("No se pudo abrir ConfigMiPC. Revisa %LOCALAPPDATA%\\ConfigMiPC\\startup-error.log.\n" + ex.Message, "ConfigMiPC");
+                ShowStartupError("No se pudo abrir ConfigMiPC. Revisa %LOCALAPPDATA%\\ConfigMiPC\\startup-error.log.\n" + ex.Message);
             return 1;
         }
     }
@@ -36,17 +36,20 @@ internal static class EntryPoint
         if (Mutex.TryOpenExisting(@"Local\ConfigMiPC.Setup", out var setup))
         {
             setup.Dispose();
-            System.Windows.MessageBox.Show("Cierra el instalador antes de abrir ConfigMiPC.", "ConfigMiPC");
+            ShowStartupError("Cierra el instalador antes de abrir ConfigMiPC.");
             return 1;
         }
         if (args.Contains("--guardian", StringComparer.Ordinal))
         {
             if (!string.Equals(System.IO.Path.GetFileName(Environment.ProcessPath), "ConfigMiPC.exe", StringComparison.OrdinalIgnoreCase))
                 return 1;
-            return RunGuardian();
+            return RunGuardian(args.Contains("--verify-guardian", StringComparer.Ordinal));
         }
         return RunUi();
     }
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void ShowStartupError(string text) => System.Windows.MessageBox.Show(text, "ConfigMiPC");
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int VerifyUninstall()
     {
@@ -63,18 +66,45 @@ internal static class EntryPoint
         return app.Run();
     }
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int RunGuardian()
+    private static int RunGuardian(bool verify)
     {
         Forms.Application.SetUnhandledExceptionMode(Forms.UnhandledExceptionMode.ThrowException);
         using var context = new Forms.ApplicationContext();
+        if (verify && Modules.GuardianStore.Settings() is not { Enabled: true, Paused: true })
+            return 1;
         int exitCode = 0;
         bool stopping = false;
-        using var host = new Modules.GuardianHost(code => { exitCode = code; stopping = true; context.ExitThread(); });
-        // Establish a UI-thread synchronization context for async continuations without WPF.
-        SynchronizationContext.SetSynchronizationContext(new Forms.WindowsFormsSynchronizationContext());
-        host.Start();
+        void Shutdown(int code)
+        {
+            exitCode = code;
+            stopping = true;
+            context.ExitThread();
+        }
+        // Only the lightweight WinForms message loop is used by Guardian.
+        var synchronization = new Forms.WindowsFormsSynchronizationContext();
+        SynchronizationContext.SetSynchronizationContext(synchronization);
+        using var engine = new Modules.GuardianEngine(Shutdown, new Modules.GuardianTray(), synchronization);
+        using var verification = verify ? new Forms.Timer { Interval = 250 } : null;
+        var started = DateTimeOffset.Now;
+        engine.Start();
+        if (verification is not null && !stopping)
+        {
+            verification.Tick += (_, _) =>
+            {
+                var state = Modules.GuardianStore.State();
+                if (state.Heartbeat >= started && state.GuardianSamples > 0 && state.Status == "Pausado")
+                    Shutdown(0);
+                else if (DateTimeOffset.Now - started > TimeSpan.FromSeconds(45))
+                    Shutdown(1);
+            };
+            verification.Start();
+        }
         if (!stopping)
             Forms.Application.Run(context);
+        if (verify && (exitCode != 0 || !stopping || Modules.GuardianStore.State().Heartbeat < started ||
+            AppDomain.CurrentDomain.GetAssemblies().Any(a =>
+                a.GetName().Name is "PresentationFramework" or "PresentationCore" or "WindowsBase")))
+            return 1;
         return exitCode;
     }
 }

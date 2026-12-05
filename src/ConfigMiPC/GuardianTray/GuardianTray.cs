@@ -1,12 +1,12 @@
 using Forms = System.Windows.Forms;
 namespace ConfigMiPC.Modules;
 
-// UI-only adapter. GuardianHost still owns the lifecycle and cycle scheduling.
-internal sealed class GuardianTray : IDisposable
+// UI-only adapter. GuardianEngine owns the lifecycle and cycle scheduling.
+internal sealed class GuardianTray : IGuardianTray
 {
     private Forms.NotifyIcon? icon;
 
-    internal void Start(Action open, Action togglePause, Action disable)
+    public void Start(Action open, Action togglePause, Action disable)
     {
         icon = new Forms.NotifyIcon { Icon = System.Drawing.SystemIcons.Shield, Text = "ConfigMiPC Guardian", Visible = true };
         var menu = new Forms.ContextMenuStrip();
@@ -26,7 +26,7 @@ internal sealed class GuardianTray : IDisposable
         catch (Exception ex) { Notify("Guardian", ex.Message); }
     }
 
-    internal void Notify(string title, string body)
+    public void Notify(string title, string body)
     {
         try
         {

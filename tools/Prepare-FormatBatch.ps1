@@ -84,7 +84,8 @@ switch ($Group) {
         $allowed = @($ui + $testFiles)
     }
 }
-if ($allowed.Count -eq 0) { throw "No hay archivos en $Group" }
+if ($allowed.Count -eq 0 -and $Group -ne 'modules') { throw "No hay archivos en $Group" }
+# Modules is intentionally empty after B1.2; keep its manifest until B1.1 closes.
 Format-Project $project
 if ($Group -eq 'core') { Format-Project $core }
 if ($Group -eq 'ui-tests') { Format-Project $tests }

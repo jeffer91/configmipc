@@ -35,6 +35,27 @@ jobs:
       - name: Incorporar lanzador portable
         shell: pwsh
         run: Copy-Item Abrir-ConfigMiPC.cmd,PRIMER-USO.md artifacts/
+      - name: Verificar Guardian autocontenido sin WPF
+        shell: pwsh
+        run: |
+          $folder = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'ConfigMiPC'
+          $saved = $folder + '-ci-guardian-' + [guid]::NewGuid().ToString('N')
+          $hadData = Test-Path -LiteralPath $folder
+          if ($hadData) { Move-Item -LiteralPath $folder -Destination $saved -ErrorAction Stop }
+          $p = $null
+          try {
+            New-Item -ItemType Directory -Path $folder -ErrorAction Stop | Out-Null
+            '{"Enabled":true,"Paused":true,"Notifications":false,"StartWithWindows":false}' |
+              Set-Content -LiteralPath (Join-Path $folder 'guardian-settings.json') -Encoding utf8
+            $p = Start-Process -FilePath (Join-Path $pwd 'artifacts/ConfigMiPC.exe') -ArgumentList @('--guardian','--verify-guardian') -PassThru
+            if (!$p.WaitForExit(75000)) { $p.Kill(); throw 'Guardian no terminó la comprobación' }
+            if ($p.ExitCode -ne 0) { throw "Guardian no inició en pausa sin WPF: $($p.ExitCode)" }
+            Write-Host 'PASS: Guardian real, ciclo y heartbeat en pausa sin ensamblados WPF'
+          } finally {
+            if ($p -and !$p.HasExited) { $p.Kill(); $p.WaitForExit() }
+            if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction Stop }
+            if ($hadData) { Move-Item -LiteralPath $saved -Destination $folder -ErrorAction Stop }
+          }
       - name: Probar navegación del ejecutable autocontenido
         shell: pwsh
         run: |

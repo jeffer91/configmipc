@@ -139,11 +139,11 @@ var policy = new RuleSettings(3, [rule], []);
 Assert(RuleStore.Match(item, policy) == rule, "Regla coincide con extensión, tamaño y edad");
 Assert(RuleStore.Match(item, policy with { Exceptions = [new PersonalException(Guid.NewGuid(), rule.Folder, true, true)] }) is null, "Excepción prevalece");
 Reject(SafetyGate.RequireRetirement, "Retiro bloqueado al iniciar");
-Assert(GuardianHost.SpaceLevel(9.9, 30) == "CRÍTICO" && GuardianHost.SpaceLevel(10, 30) == "ALERTA" && GuardianHost.SpaceLevel(20,
-    30) == "PRECAUCIÓN" && GuardianHost.SpaceLevel(30, 30) == "NORMAL" && GuardianHost.SpaceLevel(40, 30) == "ÓPTIMO", "Umbrales exactos");
-Assert(GuardianHost.SpaceLevel(45, 50) == "PRECAUCIÓN" && GuardianHost.SpaceLevel(50, 50) == "ÓPTIMO", "Umbral personalizado coherente");
-Assert(GuardianHost.AdaptiveSpaceLevel(40L * 1073741824, 100L * 1073741824) == "ÓPTIMO" && GuardianHost.AdaptiveSpaceLevel(25L * 1073741824,
-100L * 1073741824) == "PRECAUCIÓN" && GuardianHost.AdaptiveSpaceLevel(9L * 1073741824, 100L * 1073741824) == "CRÍTICO",
+Assert(GuardianEngine.SpaceLevel(9.9, 30) == "CRÍTICO" && GuardianEngine.SpaceLevel(10, 30) == "ALERTA" && GuardianEngine.SpaceLevel(20,
+    30) == "PRECAUCIÓN" && GuardianEngine.SpaceLevel(30, 30) == "NORMAL" && GuardianEngine.SpaceLevel(40, 30) == "ÓPTIMO", "Umbrales exactos");
+Assert(GuardianEngine.SpaceLevel(45, 50) == "PRECAUCIÓN" && GuardianEngine.SpaceLevel(50, 50) == "ÓPTIMO", "Umbral personalizado coherente");
+Assert(GuardianEngine.AdaptiveSpaceLevel(40L * 1073741824, 100L * 1073741824) == "ÓPTIMO" && GuardianEngine.AdaptiveSpaceLevel(25L * 1073741824,
+100L * 1073741824) == "PRECAUCIÓN" && GuardianEngine.AdaptiveSpaceLevel(9L * 1073741824, 100L * 1073741824) == "CRÍTICO",
     "Reserva del sistema adaptativa 40%");
 var locationFixture = new GuardianApp("fixture", "Ejemplo", "1", @"C:\Apps\Ejemplo");
 Assert(ProgramLocations.Describe(locationFixture, @"C:\", @"D:\").Status == "Revisar C", "Unidad del sistema no es destino de programas");
@@ -509,5 +509,9 @@ Assert(ExecutableIdentity.CommitFromInformationalVersion(null) is null
 Assert(new[] { typeof(GuardianStore), typeof(SystemStorageReview), typeof(ProgramService),
     typeof(OptimizationRuntime), typeof(GamingSession), typeof(LocalHistory) }.All(type => type.Assembly == coreAssembly),
     "Arquitectura: seis grupos funcionales del backend pertenecen a Core");
+Assert(new[] { typeof(GuardianEngine), typeof(GuardianCycleTimer), typeof(IGuardianTray),
+    typeof(UpdateService), typeof(PortableUpdater) }.All(type => type.Assembly == coreAssembly),
+    "Arquitectura: motor Guardian y actualizador pertenecen a Core");
+GuardianTimerTests.Run(Assert);
 PersistenceCompatibilityTests.Run(Assert);
 Console.WriteLine("Pruebas de humo completadas.");
