@@ -36,3 +36,9 @@ dotnet format whitespace src/ConfigMiPC/ConfigMiPC.csproj --no-restore --include
 ```
 
 Este documento fija la política; los comandos aún no se han ejecutado ni se afirma que el código existente cumpla las reglas.
+
+## Lotes paralelos (2026-12-05)
+
+Para reducir ciclos, la CI prepara tres lotes simultáneos: Core, Modules e interfaz/pruebas. Cada uno ejecuta el formateador oficial de espacios de .NET, verifica que el formato sea estable y compila/ejecuta las pruebas sobre su checkout temporal. El resultado contiene solo archivos C# modificados y un manifiesto con el commit de origen, blob anterior y SHA-256. No hay pushes automáticos: los cambios se revisan y se incorporan en main tras aprobar la CI.
+
+La preparación de un lote no equivale a aplicarlo al repositorio. Al incorporar los archivos se comprobarán la identidad del blob original, los contenidos y los cambios exclusivamente de formato. Las líneas extensas y el orden de usings se revisarán posteriormente; no se aplica el formateador de estilo sin limitar sus reglas.

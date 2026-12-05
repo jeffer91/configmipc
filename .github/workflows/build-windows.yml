@@ -129,6 +129,32 @@ jobs:
           path: artifacts/
           if-no-files-found: error
 
+  # B1.1: prepare three independent, read-only formatting batches in parallel.
+  # No repository writes, no releases, and no automatic commits.
+  format-preview:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [core, modules, ui-tests]
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Preparar lote de formato
+        shell: pwsh
+        run: ./tools/Prepare-FormatBatch.ps1 -Group ${{ matrix.group }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: format-${{ matrix.group }}
+          path: ${{ runner.temp }}/format-${{ matrix.group }}
+          if-no-files-found: error
+          retention-days: 7
+
   # B1.0: verify recovery references with read-only permissions.
   record-baseline:
     needs: build
