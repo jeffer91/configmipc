@@ -33,22 +33,29 @@ internal static class AuditService
     {
         var guid = Guid.Parse(id);
         var hr = SHGetKnownFolderPath(ref guid, 0, IntPtr.Zero, out var p);
-        try { return hr == 0 ? Marshal.PtrToStringUni(p) : null; }
+        try
+        {
+            return hr == 0 ? Marshal.PtrToStringUni(p) : null;
+        }
         finally { if (p != IntPtr.Zero) Marshal.FreeCoTaskMem(p); }
     }
     internal static bool AllowedPath(string path, string profile)
     {
         var relative = Path.GetRelativePath(profile, path);
-        if (relative == "." || relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) || Path.IsPathRooted(relative)) return false;
+        if (relative == "." || relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) || Path.IsPathRooted(relative))
+            return false;
         var current = profile;
         try
         {
-            if ((File.GetAttributes(current) & ExcludedAttributes) != 0) return false;
+            if ((File.GetAttributes(current) & ExcludedAttributes) != 0)
+                return false;
             foreach (var part in relative.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
             {
-                if (Blocked.Contains(part) || part.StartsWith("OneDrive", StringComparison.OrdinalIgnoreCase) || part.StartsWith("Dropbox", StringComparison.OrdinalIgnoreCase) || part.StartsWith("Google Drive", StringComparison.OrdinalIgnoreCase)) return false;
+                if (Blocked.Contains(part) || part.StartsWith("OneDrive", StringComparison.OrdinalIgnoreCase) || part.StartsWith("Dropbox", StringComparison.OrdinalIgnoreCase) || part.StartsWith("Google Drive", StringComparison.OrdinalIgnoreCase))
+                    return false;
                 current = Path.Combine(current, part);
-                if ((File.GetAttributes(current) & ExcludedAttributes) != 0) return false;
+                if ((File.GetAttributes(current) & ExcludedAttributes) != 0)
+                    return false;
             }
             return true;
         }
@@ -66,61 +73,105 @@ internal static class AuditService
             // Also check the conventional legacy location after redirection.
             foreach (var raw in new[] { actual, Path.Combine(profile, name) }.Distinct(StringComparer.OrdinalIgnoreCase))
             {
-                if (string.IsNullOrWhiteSpace(raw)) continue;
+                if (string.IsNullOrWhiteSpace(raw))
+                    continue;
                 var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(raw));
-                if (!string.Equals(Path.GetPathRoot(path), system, StringComparison.OrdinalIgnoreCase)) continue;
-                if (!Directory.Exists(path)) continue;
-                if (!AllowedPath(path, profile)) { notice?.Invoke("Raíz omitida: " + path); continue; }
+                if (!string.Equals(Path.GetPathRoot(path), system, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (!Directory.Exists(path))
+                    continue;
+                if (!AllowedPath(path, profile))
+                {
+                    notice?.Invoke("Raíz omitida: " + path);
+                    continue;
+                }
                 roots.Add(path);
             }
         }
         return roots.OrderBy(x => x.Length).Where(r => !roots.Any(other => other.Length < r.Length && r.StartsWith(other + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))).ToArray();
     }
-    internal static AuditResult Scan(CancellationToken token, IProgress<string>? progress = null, int maxSeconds = 90, Func<bool>? shouldYield=null)
+    internal static AuditResult Scan(CancellationToken token, IProgress<string>? progress = null, int maxSeconds = 90, Func<bool>? shouldYield = null)
     {
         var watch = Stopwatch.StartNew();
-        long nextCheck=0;
-        void CheckActivity(){if(shouldYield is not null&&watch.ElapsedMilliseconds>=nextCheck){nextCheck=watch.ElapsedMilliseconds+500;if(shouldYield())throw new OperationCanceledException("Revisión aplazada por actividad prioritaria.");}}
+        long nextCheck = 0;
+        void CheckActivity()
+        {
+            if (shouldYield is not null && watch.ElapsedMilliseconds >= nextCheck)
+            {
+                nextCheck = watch.ElapsedMilliseconds + 500;
+                if (shouldYield())
+                    throw new OperationCanceledException("Revisión aplazada por actividad prioritaria.");
+            }
+        }
         var profile = Path.GetFullPath(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         var notices = new List<string>();
-        void Note(string s) { if (notices.Count < 100) notices.Add(s); }
+        void Note(string s)
+        {
+            if (notices.Count < 100)
+                notices.Add(s);
+        }
         var minimal = WatchRoots(token, Note);
         var pending = new Stack<string>(minimal);
-        var counts = new Dictionary<string,(int Count,long Bytes)>(StringComparer.Ordinal);
-        var largest = new PriorityQueue<AuditItem,long>();
-        int entries = 0, files = 0, skipped = 0; long bytes = 0; bool limited = false;
+        var counts = new Dictionary<string, (int Count, long Bytes)>(StringComparer.Ordinal);
+        var largest = new PriorityQueue<AuditItem, long>();
+        int entries = 0, files = 0, skipped = 0;
+        long bytes = 0;
+        bool limited = false;
         while (pending.Count > 0 && !limited)
         {
-            token.ThrowIfCancellationRequested();CheckActivity();
+            token.ThrowIfCancellationRequested();
+            CheckActivity();
             var folder = pending.Pop();
-            if (!AllowedPath(folder,profile)) { skipped++; Note("Carpeta omitida: "+folder); continue; }
+            if (!AllowedPath(folder, profile))
+            {
+                skipped++;
+                Note("Carpeta omitida: " + folder);
+                continue;
+            }
             try
             {
                 foreach (var path in Directory.EnumerateFileSystemEntries(folder))
                 {
-                    token.ThrowIfCancellationRequested();CheckActivity();
-                    if (entries >= MaxEntries || watch.Elapsed > TimeSpan.FromSeconds(Math.Clamp(maxSeconds,1,90))) { limited = true; break; }
+                    token.ThrowIfCancellationRequested();
+                    CheckActivity();
+                    if (entries >= MaxEntries || watch.Elapsed > TimeSpan.FromSeconds(Math.Clamp(maxSeconds, 1, 90)))
+                    {
+                        limited = true;
+                        break;
+                    }
                     entries++;
-                    if (entries % 1000 == 0) progress?.Report($"Analizados {entries:N0} elementos; {files:N0} archivos medidos.");
+                    if (entries % 1000 == 0)
+                        progress?.Report($"Analizados {entries:N0} elementos; {files:N0} archivos medidos.");
                     try
                     {
                         var attr = File.GetAttributes(path);
-                        if ((attr & ExcludedAttributes) != 0) { skipped++; continue; }
+                        if ((attr & ExcludedAttributes) != 0)
+                        {
+                            skipped++;
+                            continue;
+                        }
                         if ((attr & FileAttributes.Directory) != 0)
                         {
-                            if (Blocked.Contains(Path.GetFileName(path))) { skipped++; continue; }
-                            pending.Push(path); continue;
+                            if (Blocked.Contains(Path.GetFileName(path)))
+                            {
+                                skipped++;
+                                continue;
+                            }
+                            pending.Push(path);
+                            continue;
                         }
                         var info = new FileInfo(path);
                         var size = info.Length;
                         var (category, assessment) = Classify(info.Extension);
-                        files++; bytes += size;
+                        files++;
+                        bytes += size;
                         var previous = counts.GetValueOrDefault(category);
                         counts[category] = (previous.Count + 1, previous.Bytes + size);
-                        if (largest.Count < MaxLargest || (largest.TryPeek(out _,out var low) && size > low))
+                        if (largest.Count < MaxLargest || (largest.TryPeek(out _, out var low) && size > low))
                         {
-                            largest.Enqueue(new AuditItem(path,size,category,assessment,info.LastWriteTime),size);
-                            if (largest.Count > MaxLargest) largest.Dequeue();
+                            largest.Enqueue(new AuditItem(path, size, category, assessment, info.LastWriteTime), size);
+                            if (largest.Count > MaxLargest)
+                                largest.Dequeue();
                         }
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { skipped++; Note("No accesible: " + path); }
@@ -129,20 +180,22 @@ internal static class AuditService
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { skipped++; Note("No accesible: " + folder); }
         }
         token.ThrowIfCancellationRequested();
-        if (minimal.Length == 0) Note("No se encontraron carpetas personales elegibles en la unidad del sistema.");
-        if (limited) Note("Análisis parcial: límite de elementos o tiempo de revisión.");
-        return new AuditResult(DateTimeOffset.Now,minimal,entries,files,bytes,skipped,limited,
-            counts.Select(c=>new CategoryTotal(c.Key,c.Value.Count,c.Value.Bytes)).OrderByDescending(c=>c.Bytes).ToArray(),
-            largest.UnorderedItems.Select(x=>x.Element).OrderByDescending(x=>x.Bytes).ToArray(),notices.ToArray());
+        if (minimal.Length == 0)
+            Note("No se encontraron carpetas personales elegibles en la unidad del sistema.");
+        if (limited)
+            Note("Análisis parcial: límite de elementos o tiempo de revisión.");
+        return new AuditResult(DateTimeOffset.Now, minimal, entries, files, bytes, skipped, limited,
+            counts.Select(c => new CategoryTotal(c.Key, c.Value.Count, c.Value.Bytes)).OrderByDescending(c => c.Bytes).ToArray(),
+            largest.UnorderedItems.Select(x => x.Element).OrderByDescending(x => x.Bytes).ToArray(), notices.ToArray());
     }
-    internal static (string Category,string Assessment) Classify(string extension) => extension.ToLowerInvariant() switch
+    internal static (string Category, string Assessment) Classify(string extension) => extension.ToLowerInvariant() switch
     {
-        ".mp4" or ".mkv" or ".mov" or ".avi" or ".webm" => ("Videos","Revisar posible traslado; no verificado"),
-        ".jpg" or ".jpeg" or ".png" or ".gif" or ".webp" or ".heic" => ("Imágenes","Revisar posible traslado; no verificado"),
-        ".mp3" or ".wav" or ".flac" or ".m4a" => ("Audio","Revisar posible traslado; no verificado"),
-        ".pdf" or ".docx" or ".xlsx" or ".pptx" or ".txt" or ".odt" => ("Documentos","Revisar posible traslado; no verificado"),
-        ".zip" or ".7z" or ".rar" or ".iso" or ".msi" or ".exe" => ("Comprimidos e instaladores","Investigar uso y procedencia"),
-        ".crdownload" or ".part" or ".tmp" or ".download" => ("Temporales o incompletos","No trasladar; puede estar en uso"),
-        _ => ("Otros o desconocidos","Investigar dependencias; no trasladar automáticamente")
+        ".mp4" or ".mkv" or ".mov" or ".avi" or ".webm" => ("Videos", "Revisar posible traslado; no verificado"),
+        ".jpg" or ".jpeg" or ".png" or ".gif" or ".webp" or ".heic" => ("Imágenes", "Revisar posible traslado; no verificado"),
+        ".mp3" or ".wav" or ".flac" or ".m4a" => ("Audio", "Revisar posible traslado; no verificado"),
+        ".pdf" or ".docx" or ".xlsx" or ".pptx" or ".txt" or ".odt" => ("Documentos", "Revisar posible traslado; no verificado"),
+        ".zip" or ".7z" or ".rar" or ".iso" or ".msi" or ".exe" => ("Comprimidos e instaladores", "Investigar uso y procedencia"),
+        ".crdownload" or ".part" or ".tmp" or ".download" => ("Temporales o incompletos", "No trasladar; puede estar en uso"),
+        _ => ("Otros o desconocidos", "Investigar dependencias; no trasladar automáticamente")
     };
 }

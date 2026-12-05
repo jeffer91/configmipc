@@ -1,8 +1,12 @@
 using ConfigMiPC.Modules;
 namespace ConfigMiPC.Core;
+
 internal static class ModuleCatalog
 {
-    internal static IReadOnlyList<ModuleDefinition> All { get; } = new ModuleDefinition[]
+    internal static IReadOnlyList<ModuleDefinition> All
+    {
+        get;
+    } = new ModuleDefinition[]
     {
         Module01.Definition,
         Module02.Definition,

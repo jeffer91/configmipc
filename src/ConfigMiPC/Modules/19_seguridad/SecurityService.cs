@@ -1,8 +1,9 @@
 using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
+
 internal static class SecurityService
 {
-    internal static Task<string> Read(CancellationToken token)=>WindowsQuery.ReadPowerShell("""
+    internal static Task<string> Read(CancellationToken token) => WindowsQuery.ReadPowerShell("""
 function Section($name,[scriptblock]$query) {
  Write-Output ""; Write-Output "=== $name ==="
  try { $r=@(& $query); if($r.Count -eq 0){'No disponible'}else{$r | Format-List | Out-String -Width 180} }
@@ -17,5 +18,5 @@ Section 'Activación Windows' { Get-CimInstance SoftwareLicensingProduct -Filter
 'LicenseStatus=1 corresponde a una entrada con licencia. No se muestran claves ni protectores.'
 'Un servicio de actualización detenido puede ser normal por inicio bajo demanda; no equivale a actualizaciones desactivadas.'
 'Defender puede operar en modo pasivo si otro antivirus está instalado. Consulta Seguridad de Windows.'
-""",token);
+""", token);
 }

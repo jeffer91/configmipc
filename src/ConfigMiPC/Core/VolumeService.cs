@@ -25,7 +25,8 @@ internal static class VolumeService
         {
             try
             {
-                if (drive.DriveType != DriveType.Fixed || !drive.IsReady) continue;
+                if (drive.DriveType != DriveType.Fixed || !drive.IsReady)
+                    continue;
                 string? serial = GetVolumeInformation(drive.RootDirectory.FullName, null, 0, out var number, out _, out _, null, 0) ? number.ToString("X8") : null;
                 result.Add(new VolumeInfo(drive.Name, drive.VolumeLabel, drive.DriveFormat, serial, drive.TotalSize, drive.AvailableFreeSpace,
                     string.Equals(drive.Name, system, StringComparison.OrdinalIgnoreCase)));

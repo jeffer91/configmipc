@@ -4,10 +4,11 @@ using System.Text;
 using System.Text.RegularExpressions;
 using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
-internal sealed record ProgramEntry(string Name,string? Id,string Url,string Method,string Source="winget",string Category="Utilidades");
+
+internal sealed record ProgramEntry(string Name, string? Id, string Url, string Method, string Source = "winget", string Category = "Utilidades");
 internal static class ProgramService
 {
-    internal static readonly ProgramEntry[] Catalog=[
+    internal static readonly ProgramEntry[] Catalog = [
         new("EA Sports FC 26",null,"https://www.ea.com/games/ea-sports-fc/fc-26","Instalación guiada; verificar plataforma y licencia","manual","Juegos"),
         new("EA App","ElectronicArts.EADesktop","https://www.ea.com/ea-app","WinGet; biblioteca de juegos guiada"),
         new("Word web gratuito",null,"https://word.cloud.microsoft/","Web"),
@@ -66,96 +67,128 @@ internal static class ProgramService
     ];
     private static string Winget()
     {
-        var path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Microsoft","WindowsApps","winget.exe");
-        if(!File.Exists(path))throw new IOException("WinGet no disponible. Instala o actualiza App Installer de Microsoft Store.");
+        var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps", "winget.exe");
+        if (!File.Exists(path))
+            throw new IOException("WinGet no disponible. Instala o actualiza App Installer de Microsoft Store.");
         return path;
     }
     internal static string ValidateId(string id)
     {
-        if(!Regex.IsMatch(id,@"\A[A-Za-z0-9][A-Za-z0-9._-]{0,199}\z"))throw new ArgumentException("ID de paquete no válido.");
+        if (!Regex.IsMatch(id, @"\A[A-Za-z0-9][A-Za-z0-9._-]{0,199}\z"))
+            throw new ArgumentException("ID de paquete no válido.");
         return id;
     }
-    private static ProcessStartInfo Info(IEnumerable<string> args,bool interactive)
+    private static ProcessStartInfo Info(IEnumerable<string> args, bool interactive)
     {
-        var p=new ProcessStartInfo(Winget()){UseShellExecute=false,CreateNoWindow=!interactive,RedirectStandardOutput=!interactive,RedirectStandardError=!interactive};
-        if(!interactive){p.StandardOutputEncoding=Encoding.UTF8;p.StandardErrorEncoding=Encoding.UTF8;}
-        foreach(var a in args)p.ArgumentList.Add(a);return p;
+        var p = new ProcessStartInfo(Winget()) { UseShellExecute = false, CreateNoWindow = !interactive, RedirectStandardOutput = !interactive, RedirectStandardError = !interactive };
+        if (!interactive)
+        {
+            p.StandardOutputEncoding = Encoding.UTF8;
+            p.StandardErrorEncoding = Encoding.UTF8;
+        }
+        foreach (var a in args)
+            p.ArgumentList.Add(a);
+        return p;
     }
-    internal static async Task<string> Query(string query,bool exact,CancellationToken token)
+    internal static async Task<string> Query(string query, bool exact, CancellationToken token)
     {
-        if(string.IsNullOrWhiteSpace(query)||query.Length>200||query.StartsWith("-"))throw new ArgumentException("Introduce una búsqueda válida.");
-        string[] args=exact?["show","--id",ValidateId(query),"--exact","--source","winget","--disable-interactivity"]:["search","--query",query,"--source","winget","--disable-interactivity"];
-        return await ReadCommand(args,token);
+        if (string.IsNullOrWhiteSpace(query) || query.Length > 200 || query.StartsWith("-"))
+            throw new ArgumentException("Introduce una búsqueda válida.");
+        string[] args = exact ? ["show", "--id", ValidateId(query), "--exact", "--source", "winget", "--disable-interactivity"] : ["search", "--query", query, "--source", "winget", "--disable-interactivity"];
+        return await ReadCommand(args, token);
     }
-    internal static Task<string> ListInstalled(bool upgrades,CancellationToken token)=>ReadCommand(upgrades?["list","--upgrade-available","--source","winget","--disable-interactivity"]:["list","--source","winget","--disable-interactivity"],token);
-    internal static Task<string> ListExact(string id,CancellationToken token)=>ReadCommand(["list","--id",ValidateId(id),"--exact","--source","winget","--disable-interactivity"],token);
-    internal static async Task<string> ReadCommand(string[] args,CancellationToken token)
+    internal static Task<string> ListInstalled(bool upgrades, CancellationToken token) => ReadCommand(upgrades ? ["list", "--upgrade-available", "--source", "winget", "--disable-interactivity"] : ["list", "--source", "winget", "--disable-interactivity"], token);
+    internal static Task<string> ListExact(string id, CancellationToken token) => ReadCommand(["list", "--id", ValidateId(id), "--exact", "--source", "winget", "--disable-interactivity"], token);
+    internal static async Task<string> ReadCommand(string[] args, CancellationToken token)
     {
-        using var timeout=CancellationTokenSource.CreateLinkedTokenSource(token);timeout.CancelAfter(TimeSpan.FromSeconds(90));
-        using var p=Process.Start(Info(args,false))??throw new IOException("No se pudo iniciar WinGet.");
-        var stdout=p.StandardOutput.ReadToEndAsync();var stderr=p.StandardError.ReadToEndAsync();
-        try{await p.WaitForExitAsync(timeout.Token);}
-        catch(OperationCanceledException)
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(90));
+        using var p = Process.Start(Info(args, false)) ?? throw new IOException("No se pudo iniciar WinGet.");
+        var stdout = p.StandardOutput.ReadToEndAsync();
+        var stderr = p.StandardError.ReadToEndAsync();
+        try
+        {
+            await p.WaitForExitAsync(timeout.Token);
+        }
+        catch (OperationCanceledException)
         {
             // Read-only WinGet command, never an installer. Await termination before releasing the caller's lease.
-            try{if(!p.HasExited)p.Kill(entireProcessTree:true);await p.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));}
-            catch(Exception ex){throw new IOException("No se confirmó la salida de la consulta WinGet; revisa procesos activos.",ex);}
-            if(!token.IsCancellationRequested)throw new TimeoutException("WinGet superó 90 segundos.");
+            try
+            {
+                if (!p.HasExited)
+                    p.Kill(entireProcessTree: true);
+                await p.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            }
+            catch (Exception ex) { throw new IOException("No se confirmó la salida de la consulta WinGet; revisa procesos activos.", ex); }
+            if (!token.IsCancellationRequested)
+                throw new TimeoutException("WinGet superó 90 segundos.");
             throw;
         }
-        return $"Código: {p.ExitCode}\n"+await stdout.WaitAsync(timeout.Token)+"\n"+await stderr.WaitAsync(timeout.Token);
+        return $"Código: {p.ExitCode}\n" + await stdout.WaitAsync(timeout.Token) + "\n" + await stderr.WaitAsync(timeout.Token);
     }
-    internal enum Presence{Installed,Missing,Unknown}
-    internal static Presence InterpretList(string output,string id)
+    internal enum Presence
+    {
+        Installed, Missing, Unknown
+    }
+    internal static Presence InterpretList(string output, string id)
     {
         ValidateId(id);
-        if(output.StartsWith("Código: -1978335212\n",StringComparison.Ordinal))return Presence.Missing;
-        if(output.StartsWith("Código: 0\n",StringComparison.Ordinal)&&Regex.IsMatch(output,@"(?im)^.+\s"+Regex.Escape(id)+@"\s+\S+"))return Presence.Installed;
+        if (output.StartsWith("Código: -1978335212\n", StringComparison.Ordinal))
+            return Presence.Missing;
+        if (output.StartsWith("Código: 0\n", StringComparison.Ordinal) && Regex.IsMatch(output, @"(?im)^.+\s" + Regex.Escape(id) + @"\s+\S+"))
+            return Presence.Installed;
         return Presence.Unknown;
     }
-    internal static async Task<Presence> Detect(string id,CancellationToken token)=>InterpretList(await ListExact(id,token),id);
+    internal static async Task<Presence> Detect(string id, CancellationToken token) => InterpretList(await ListExact(id, token), id);
     internal static string? ProposedFolder(string id)
     {
         ValidateId(id);
         return null; // Native installer defaults on the system drive; never force D:.
     }
     private static int installing;
-    internal static async Task<string> Install(string id,string? expectedFolder)
+    internal static async Task<string> Install(string id, string? expectedFolder)
     {
         ValidateId(id);
-        if(Interlocked.Exchange(ref installing,1)!=0)throw new IOException("Ya hay una instalación en curso.");
-        try{
-            var folder=ProposedFolder(id);
-            if(!string.Equals(folder,expectedFolder,StringComparison.OrdinalIgnoreCase))throw new IOException("El destino preferido cambió.");
-            using var p=Process.Start(Info(["install","--id",id,"--exact","--source","winget","--interactive"],true))??throw new IOException("No se pudo iniciar WinGet.");
-            await p.WaitForExitAsync();
-            if(p.ExitCode!=0)throw new IOException("WinGet terminó con código "+p.ExitCode+". Revisa el instalador; no se confirma la instalación.");
-            var check=await ListExact(id,CancellationToken.None);
-            var matches=Array.Empty<string>();
-            return $"WinGet terminó con código {p.ExitCode}. "+(matches.Length==0?"Ruta real no confirmada; revisa inventario e instalador.":"Ruta declarada coincidente: "+string.Join(", ",matches)+". No verifica todos los componentes.")+"\nComprobación posterior:\n"+check;
-        }finally{Interlocked.Exchange(ref installing,0);}
-    }
-    internal static string[] MaintenanceArguments(string operation,string id)
-    {
-        ValidateId(id);
-        if(operation is not ("upgrade" or "repair" or "uninstall"))throw new ArgumentException("Operación no admitida.");
-        return [operation,"--id",id,"--exact","--source","winget","--interactive"];
-    }
-    internal static async Task<string> Maintain(string operation,string id)
-    {
-        var args=MaintenanceArguments(operation,id);
-        if(Interlocked.Exchange(ref installing,1)!=0)throw new IOException("Ya hay una operación de programas en curso.");
+        if (Interlocked.Exchange(ref installing, 1) != 0)
+            throw new IOException("Ya hay una instalación en curso.");
         try
         {
-            LocalHistory.Add("Programas",id,operation+" autorizado");
-            using var process=Process.Start(Info(args,true))??throw new IOException("No se pudo iniciar WinGet.");
+            var folder = ProposedFolder(id);
+            if (!string.Equals(folder, expectedFolder, StringComparison.OrdinalIgnoreCase))
+                throw new IOException("El destino preferido cambió.");
+            using var p = Process.Start(Info(["install", "--id", id, "--exact", "--source", "winget", "--interactive"], true)) ?? throw new IOException("No se pudo iniciar WinGet.");
+            await p.WaitForExitAsync();
+            if (p.ExitCode != 0)
+                throw new IOException("WinGet terminó con código " + p.ExitCode + ". Revisa el instalador; no se confirma la instalación.");
+            var check = await ListExact(id, CancellationToken.None);
+            var matches = Array.Empty<string>();
+            return $"WinGet terminó con código {p.ExitCode}. " + (matches.Length == 0 ? "Ruta real no confirmada; revisa inventario e instalador." : "Ruta declarada coincidente: " + string.Join(", ", matches) + ". No verifica todos los componentes.") + "\nComprobación posterior:\n" + check;
+        }
+        finally { Interlocked.Exchange(ref installing, 0); }
+    }
+    internal static string[] MaintenanceArguments(string operation, string id)
+    {
+        ValidateId(id);
+        if (operation is not ("upgrade" or "repair" or "uninstall"))
+            throw new ArgumentException("Operación no admitida.");
+        return [operation, "--id", id, "--exact", "--source", "winget", "--interactive"];
+    }
+    internal static async Task<string> Maintain(string operation, string id)
+    {
+        var args = MaintenanceArguments(operation, id);
+        if (Interlocked.Exchange(ref installing, 1) != 0)
+            throw new IOException("Ya hay una operación de programas en curso.");
+        try
+        {
+            LocalHistory.Add("Programas", id, operation + " autorizado");
+            using var process = Process.Start(Info(args, true)) ?? throw new IOException("No se pudo iniciar WinGet.");
             await process.WaitForExitAsync();
-            var code=process.ExitCode;
-            LocalHistory.Add("Programas",id,operation+" terminó con código "+code);
-            var check=await ListExact(id,CancellationToken.None);
+            var code = process.ExitCode;
+            LocalHistory.Add("Programas", id, operation + " terminó con código " + code);
+            var check = await ListExact(id, CancellationToken.None);
             return $"Operación: {operation}. Código WinGet: {code}.\nComprobación posterior:\n{check}";
         }
-        finally{Interlocked.Exchange(ref installing,0);}
+        finally { Interlocked.Exchange(ref installing, 0); }
     }
-    internal static void OpenOfficial(ProgramEntry entry)=>Process.Start(new ProcessStartInfo(entry.Url){UseShellExecute=true});
+    internal static void OpenOfficial(ProgramEntry entry) => Process.Start(new ProcessStartInfo(entry.Url) { UseShellExecute = true });
 }

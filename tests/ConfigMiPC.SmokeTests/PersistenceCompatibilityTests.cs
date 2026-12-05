@@ -8,7 +8,7 @@ using ConfigMiPC.Modules;
 // models during normal tests: the fixture is the independent contract.
 internal static class PersistenceCompatibilityTests
 {
-    internal static void Run(Action<bool,string> assert)
+    internal static void Run(Action<bool, string> assert)
     {
         var fixturePath = Path.Combine(AppContext.BaseDirectory, "fixtures", "rc14-contracts.json");
         using var fixture = JsonDocument.Parse(File.ReadAllText(fixturePath));
@@ -23,7 +23,8 @@ internal static class PersistenceCompatibilityTests
             var keys = new HashSet<string>(StringComparer.Ordinal);
             void Check<T>(string key, string? legacyName = null)
             {
-                if (!keys.Add(key)) throw new InvalidOperationException("Contrato duplicado: " + key);
+                if (!keys.Add(key))
+                    throw new InvalidOperationException("Contrato duplicado: " + key);
                 var raw = snapshots.GetProperty(key).GetRawText();
                 if (legacyName is not null)
                 {
@@ -33,7 +34,8 @@ internal static class PersistenceCompatibilityTests
                     Equal(raw, imported, key + " importación JSON anterior");
                     assert(File.ReadAllText(legacy) == raw, key + " conserva archivo anterior");
                 }
-                else db.WriteBatch(new Dictionary<string,string> { [key] = raw });
+                else
+                    db.WriteBatch(new Dictionary<string, string> { [key] = raw });
                 var read = new LocalDatabase(dbPath).Read<T>(key);
                 Equal(raw, read, key + " lectura RC14");
                 db.Write(key, read);
@@ -76,7 +78,7 @@ internal static class PersistenceCompatibilityTests
                 .Distinct().SelectMany(a => a.GetTypes()).Single(t => t.Name == "HardwareReview");
             keys.Add("hardware-review");
             var hardwareRaw = snapshots.GetProperty("hardware-review").GetRawText();
-            db.WriteBatch(new Dictionary<string,string> { ["hardware-review"] = hardwareRaw });
+            db.WriteBatch(new Dictionary<string, string> { ["hardware-review"] = hardwareRaw });
             var hardware = JsonSerializer.Deserialize(db.Read<JsonElement>("hardware-review").GetRawText(), hardwareType);
             Equal(hardwareRaw, hardware, "hardware-review lectura RC14");
             db.Write("hardware-review", hardware);
@@ -85,7 +87,7 @@ internal static class PersistenceCompatibilityTests
             Check<OutcomeRow[]>("optimization-outcomes");
             Check<PerformanceReading[]>("performance-review");
             Check<ProgramLocationSnapshot>("program-location-snapshot");
-            Check<Dictionary<string,string>>("program-results");
+            Check<Dictionary<string, string>>("program-results");
             Check<ResidueBaseline[]>("residue-baselines");
             Check<ResidueCopy[]>("residue-recovery");
             Check<ResidueRetirementEvent[]>("residue-retirement");
@@ -132,9 +134,15 @@ internal static class PersistenceCompatibilityTests
                 var backupPath = Path.Combine(archiveFolder, "backup.json");
                 File.WriteAllText(backupPath, JsonSerializer.Serialize(envelope));
                 Equal(backupRaw, BackupService.Read(backupPath), "lector real de respaldo con SHA-256");
-                File.WriteAllText(backupPath, JsonSerializer.Serialize(envelope with { Sha256 = new string('0',64) }));
+                File.WriteAllText(backupPath, JsonSerializer.Serialize(envelope with
+                {
+                    Sha256 = new string('0', 64)
+                }));
                 bool rejected = false;
-                try { _ = BackupService.Read(backupPath); }
+                try
+                {
+                    _ = BackupService.Read(backupPath);
+                }
                 catch (IOException) { rejected = true; }
                 assert(rejected, "Contrato RC14: respaldo alterado rechazado");
             }

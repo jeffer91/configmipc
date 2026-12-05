@@ -9,453 +9,620 @@ namespace ConfigMiPC.Modules;
 internal sealed class GuardianHost : IDisposable
 {
     private readonly Action<int> shutdown;
-    private readonly CancellationTokenSource stop=new();
-    private readonly List<FileSystemWatcher> watchers=[];
+    private readonly CancellationTokenSource stop = new();
+    private readonly List<FileSystemWatcher> watchers = [];
     private Mutex? mutex;
     private Forms.NotifyIcon? tray;
     private Forms.Timer? timer;
-    private GuardianState state=new();
-    private DateTimeOffset nextSpace=DateTimeOffset.MinValue;
-    private DateTimeOffset nextDisk=DateTimeOffset.MinValue,nextApps=DateTimeOffset.MinValue,nextAudit=DateTimeOffset.MinValue,nextWatch=DateTimeOffset.MinValue;
-    private int dirty=1,highCpuSamples;
+    private GuardianState state = new();
+    private DateTimeOffset nextSpace = DateTimeOffset.MinValue;
+    private DateTimeOffset nextDisk = DateTimeOffset.MinValue, nextApps = DateTimeOffset.MinValue, nextAudit = DateTimeOffset.MinValue, nextWatch = DateTimeOffset.MinValue;
+    private int dirty = 1, highCpuSamples;
     private TimeSpan? previousCpu;
-    private readonly Stopwatch sessionClock=Stopwatch.StartNew();
+    private readonly Stopwatch sessionClock = Stopwatch.StartNew();
     private TimeSpan previousSampleElapsed;
     private string? intervalMode;
     private DateTimeOffset lastModeObservation;
     private bool mixedMode;
-    private readonly GuardianEvents fileEvents=new();
+    private readonly GuardianEvents fileEvents = new();
     private DiskActivityProbe? diskProbe;
-    private DateTimeOffset nextUsage=DateTimeOffset.MinValue;
-    private DateTimeOffset nextEventReview=DateTimeOffset.MinValue;
-    private DateTimeOffset nextMaintenance=DateTimeOffset.MinValue,nextCheckpoint=DateTimeOffset.MinValue;
+    private DateTimeOffset nextUsage = DateTimeOffset.MinValue;
+    private DateTimeOffset nextEventReview = DateTimeOffset.MinValue;
+    private DateTimeOffset nextMaintenance = DateTimeOffset.MinValue, nextCheckpoint = DateTimeOffset.MinValue;
     private string[]? lastAuditedRoots;
-    private bool running,disposed,ownsMutex;
+    private bool running, disposed, ownsMutex;
     private GameIdentity? lastGame;
     private OptimizationRating[]? cycleFeedback;
-    private DateTimeOffset nextGamingRecovery=DateTimeOffset.MinValue,nextGamingReview=DateTimeOffset.MinValue;
-    private DateTimeOffset nextOptimization=DateTimeOffset.MinValue;
+    private DateTimeOffset nextGamingRecovery = DateTimeOffset.MinValue, nextGamingReview = DateTimeOffset.MinValue;
+    private DateTimeOffset nextOptimization = DateTimeOffset.MinValue;
     private bool? lastAc;
-    private Dictionary<string,AuditItem> pending=new(StringComparer.OrdinalIgnoreCase);
-    internal GuardianHost(Action<int> shutdown) => this.shutdown=shutdown;
+    private Dictionary<string, AuditItem> pending = new(StringComparer.OrdinalIgnoreCase);
+    internal GuardianHost(Action<int> shutdown) => this.shutdown = shutdown;
     internal void Start()
     {
         try
         {
-            var sid=WindowsIdentity.GetCurrent().User?.Value ?? throw new InvalidOperationException("Cuenta no identificada.");
-            mutex=new Mutex(false,@"Local\ConfigMiPC.Guardian."+sid);
-            try { ownsMutex=mutex.WaitOne(0); } catch(AbandonedMutexException){ ownsMutex=true; }
-            if(!ownsMutex || !GuardianStore.Settings().Enabled){shutdown(0);return;}
-            state=GuardianStore.State();
-            state.GuardianSessionStarted=DateTimeOffset.Now;state.GuardianSessionCpuPercent=null;state.GuardianCpuPercent=null;state.GuardianSamples=0;state.GuardianPeakSampledBytes=0;state.GuardianModes=[];
-            lastAuditedRoots=state.LastAuditRoots;
-            fileEvents.Restore(state.PendingEvents,DateTimeOffset.UtcNow);
-            tray=new Forms.NotifyIcon { Icon=System.Drawing.SystemIcons.Shield, Text="ConfigMiPC Guardian", Visible=true };
-            var menu=new Forms.ContextMenuStrip();
-            menu.Items.Add("Abrir ConfigMiPC",null,(_,_)=>Safe(()=>GuardianStore.Launch(false)));
-            menu.Items.Add("Pausar / reanudar",null,(_,_)=>Safe(()=>{
-                using var lease=OperationGate.Enter();var s=GuardianStore.Settings();GuardianStore.SaveSettings(s with { Paused=!s.Paused });
+            var sid = WindowsIdentity.GetCurrent().User?.Value ?? throw new InvalidOperationException("Cuenta no identificada.");
+            mutex = new Mutex(false, @"Local\ConfigMiPC.Guardian." + sid);
+            try
+            {
+                ownsMutex = mutex.WaitOne(0);
+            }
+            catch (AbandonedMutexException) { ownsMutex = true; }
+            if (!ownsMutex || !GuardianStore.Settings().Enabled)
+            {
+                shutdown(0);
+                return;
+            }
+            state = GuardianStore.State();
+            state.GuardianSessionStarted = DateTimeOffset.Now;
+            state.GuardianSessionCpuPercent = null;
+            state.GuardianCpuPercent = null;
+            state.GuardianSamples = 0;
+            state.GuardianPeakSampledBytes = 0;
+            state.GuardianModes = [];
+            lastAuditedRoots = state.LastAuditRoots;
+            fileEvents.Restore(state.PendingEvents, DateTimeOffset.UtcNow);
+            tray = new Forms.NotifyIcon { Icon = System.Drawing.SystemIcons.Shield, Text = "ConfigMiPC Guardian", Visible = true };
+            var menu = new Forms.ContextMenuStrip();
+            menu.Items.Add("Abrir ConfigMiPC", null, (_, _) => Safe(() => GuardianStore.Launch(false)));
+            menu.Items.Add("Pausar / reanudar", null, (_, _) => Safe(() =>
+            {
+                using var lease = OperationGate.Enter();
+                var s = GuardianStore.Settings();
+                GuardianStore.SaveSettings(s with
+                {
+                    Paused = !s.Paused
+                });
             }));
-            menu.Items.Add("Desactivar Guardian",null,(_,_)=>Safe(()=>{
-                using var lease=OperationGate.Enter();GuardianStore.Disable();shutdown(0);
+            menu.Items.Add("Desactivar Guardian", null, (_, _) => Safe(() =>
+            {
+                using var lease = OperationGate.Enter();
+                GuardianStore.Disable();
+                shutdown(0);
             }));
-            tray.ContextMenuStrip=menu;
-            tray.DoubleClick+=(_,_)=>Safe(()=>GuardianStore.Launch(false));
-            timer=new Forms.Timer { Interval=10000 };
-            timer.Tick+=async (_,_)=>await Tick();
+            tray.ContextMenuStrip = menu;
+            tray.DoubleClick += (_, _) => Safe(() => GuardianStore.Launch(false));
+            timer = new Forms.Timer { Interval = 10000 };
+            timer.Tick += async (_, _) => await Tick();
             timer.Start();
-            _=Tick();
+            _ = Tick();
         }
-        catch(Exception ex){try{state.Error=ex.Message;state.Status="No iniciado";state.Heartbeat=DateTimeOffset.MinValue;if(ownsMutex)GuardianStore.SaveState(state);}catch{}shutdown(1);}
+        catch (Exception ex) { try { state.Error = ex.Message; state.Status = "No iniciado"; state.Heartbeat = DateTimeOffset.MinValue; if (ownsMutex) GuardianStore.SaveState(state); } catch { } shutdown(1); }
     }
-    private void Safe(Action action){try{action();}catch(Exception ex){Notify("Guardian",ex.Message);}}
-    private void Notify(string title,string body)
+    private void Safe(Action action)
     {
-        try{tray?.ShowBalloonTip(5000,title,body,Forms.ToolTipIcon.Info);}catch{}
+        try
+        {
+            action();
+        }
+        catch (Exception ex) { Notify("Guardian", ex.Message); }
     }
-    private void Add(string kind,string message,string? path=null,string? destination=null,long bytes=0,DateTime? modifiedUtc=null)
+    private void Notify(string title, string body)
     {
-        var now=DateTimeOffset.Now;
-        var alert=new GuardianAlert(now,kind,message,path,destination,bytes,modifiedUtc);
-        if(RecommendationPolicy.Optional(alert)&&RecommendationPolicy.Dismissed(alert,cycleFeedback??=OptimizationFeedback.Read()))return;
-        if(state.Alerts.Any(a=>a.Date>now.AddHours(-24)&&a.Kind==kind&&RecommendationPolicy.Equivalent(a,alert)))return;
-        state.NotificationPending=true;
-        state.Alerts=state.Alerts.Prepend(alert).Where(a=>a.Date>now.AddDays(-30)).Take(200).ToArray();
+        try
+        {
+            tray?.ShowBalloonTip(5000, title, body, Forms.ToolTipIcon.Info);
+        }
+        catch { }
+    }
+    private void Add(string kind, string message, string? path = null, string? destination = null, long bytes = 0, DateTime? modifiedUtc = null)
+    {
+        var now = DateTimeOffset.Now;
+        var alert = new GuardianAlert(now, kind, message, path, destination, bytes, modifiedUtc);
+        if (RecommendationPolicy.Optional(alert) && RecommendationPolicy.Dismissed(alert, cycleFeedback ??= OptimizationFeedback.Read()))
+            return;
+        if (state.Alerts.Any(a => a.Date > now.AddHours(-24) && a.Kind == kind && RecommendationPolicy.Equivalent(a, alert)))
+            return;
+        state.NotificationPending = true;
+        state.Alerts = state.Alerts.Prepend(alert).Where(a => a.Date > now.AddDays(-30)).Take(200).ToArray();
     }
     private async Task Tick()
     {
-        if(running||disposed)return;
-        IDisposable? lease=null;
-        try{lease=OperationCoordinator.TryBeginBackground();}catch(Exception){return;}
-        if(lease is null)return;
-        using var operation=lease;
-        running=true;
-        string mode="Mixto/no confirmado";
+        if (running || disposed)
+            return;
+        IDisposable? lease = null;
         try
         {
-            var s=GuardianStore.Settings();
-            if(!s.Enabled){shutdown(0);return;}
-            var now=DateTimeOffset.Now;
-            cycleFeedback=null;
-            var previous=state.Alerts.FirstOrDefault();
-            var ruleSettings=RuleStore.Load();
-            if(now>=nextMaintenance){state.Alerts=state.Alerts.Where(a=>a.Date>now.AddDays(-30)).Take(200).ToArray();nextMaintenance=now.AddHours(1);}
-            state.Error="";
-            state.Status=s.Paused?"Pausado":"Activo";
-            if(now>=nextGamingRecovery)
+            lease = OperationCoordinator.TryBeginBackground();
+        }
+        catch (Exception) { return; }
+        if (lease is null)
+            return;
+        using var operation = lease;
+        running = true;
+        string mode = "Mixto/no confirmado";
+        try
+        {
+            var s = GuardianStore.Settings();
+            if (!s.Enabled)
             {
-                nextGamingRecovery=now.AddMinutes(1);
+                shutdown(0);
+                return;
+            }
+            var now = DateTimeOffset.Now;
+            cycleFeedback = null;
+            var previous = state.Alerts.FirstOrDefault();
+            var ruleSettings = RuleStore.Load();
+            if (now >= nextMaintenance)
+            {
+                state.Alerts = state.Alerts.Where(a => a.Date > now.AddDays(-30)).Take(200).ToArray();
+                nextMaintenance = now.AddHours(1);
+            }
+            state.Error = "";
+            state.Status = s.Paused ? "Pausado" : "Activo";
+            if (now >= nextGamingRecovery)
+            {
+                nextGamingRecovery = now.AddMinutes(1);
                 try
                 {
-                    if(await GamingTuning.RestoreEnded(stop.Token))Add("Gaming","Ajustes de sesión finalizada revisados y restaurados cuando correspondía.");
+                    if (await GamingTuning.RestoreEnded(stop.Token))
+                        Add("Gaming", "Ajustes de sesión finalizada revisados y restaurados cuando correspondía.");
                 }
-                catch(Exception ex) when(ex is not OperationCanceledException){Add("Gaming","Restauración pendiente: "+ex.Message);}
+                catch (Exception ex) when (ex is not OperationCanceledException) { Add("Gaming", "Restauración pendiente: " + ex.Message); }
             }
-            if(!s.Paused)
+            if (!s.Paused)
             {
                 // RC14: mantener los ajustes autorizados. Lectura ligera de energía; el motor aplaza con batería, juego u OBS.
-                var ac=WindowsPowerPlatform.Instance.OnAcPower();
-                if(ac==true&&lastAc==false)nextOptimization=DateTimeOffset.MinValue;
-                lastAc=ac;
-                if(now>=nextOptimization&&!OperationCoordinator.UserWaiting())
+                var ac = WindowsPowerPlatform.Instance.OnAcPower();
+                if (ac == true && lastAc == false)
+                    nextOptimization = DateTimeOffset.MinValue;
+                lastAc = ac;
+                if (now >= nextOptimization && !OperationCoordinator.UserWaiting())
                 {
-                    nextOptimization=now+OptimizationRuntime.GuardianInterval;
+                    nextOptimization = now + OptimizationRuntime.GuardianInterval;
                     try
                     {
-                        var run=OptimizationRuntime.Default.Maintain(stop.Token,OptimizationRuntime.GuardianInterval);
-                        if(run is {Changes.Length:>0})
+                        var run = OptimizationRuntime.Default.Maintain(stop.Token, OptimizationRuntime.GuardianInterval);
+                        if (run is { Changes.Length: > 0 })
                         {
-                            Add("Optimización",run.Message);
-                            if(s.Notifications)Notify("ConfigMiPC · Optimización",run.Message);
+                            Add("Optimización", run.Message);
+                            if (s.Notifications)
+                                Notify("ConfigMiPC · Optimización", run.Message);
                         }
                     }
-                    catch(Exception ex) when(ex is not OperationCanceledException){state.Error="Optimización automática no completada: "+ex.Message;}
+                    catch (Exception ex) when (ex is not OperationCanceledException) { state.Error = "Optimización automática no completada: " + ex.Message; }
                 }
             }
-            if(s.Paused){mode="Multimedia/pausa";timer!.Interval=30000;diskProbe?.Dispose();diskProbe=null;ClearWatchers();fileEvents.Clear();nextWatch=DateTimeOffset.MinValue;Interlocked.Exchange(ref dirty,1);return;}
-            var game=GamingSession.Detect().FirstOrDefault();
-            bool recording=Recording();
-            var busy=game is not null||recording||GamingSession.KnownGameRunning();
-            if(game!=lastGame)
+            if (s.Paused)
             {
-                if(game is not null){if(s.Notifications&&!recording)Notify("ConfigMiPC Gaming","Juego detectado: "+game.Name+". Abre ConfigMiPC para autorizar la sesión.");}
-                else if(lastGame is not null&&GamingSession.Probe(lastGame)==GamingSession.IdentityStatus.Ended)Add("Gaming","Juego original finalizado. Guardian retomará las revisiones cuando la carga lo permita.");
-                lastGame=game;
+                mode = "Multimedia/pausa";
+                timer!.Interval = 30000;
+                diskProbe?.Dispose();
+                diskProbe = null;
+                ClearWatchers();
+                fileEvents.Clear();
+                nextWatch = DateTimeOffset.MinValue;
+                Interlocked.Exchange(ref dirty, 1);
+                return;
             }
-            var profile=ProfileService.Load();
-            var quiet=busy || profile.Name is "Gaming" or "Multimedia";
-            timer!.Interval=quiet?30000:15000;
-            if(!OperationCoordinator.UserWaiting()&&now>=nextSpace){nextSpace=now.AddMinutes(quiet?2:1);MeasureDisks(s,now);}
-            if(quiet&&watchers.Count>0)
+            var game = GamingSession.Detect().FirstOrDefault();
+            bool recording = Recording();
+            var busy = game is not null || recording || GamingSession.KnownGameRunning();
+            if (game != lastGame)
             {
-                ClearWatchers();nextWatch=DateTimeOffset.MinValue;
-                Add("Vigilancia","Vigilancia de archivos suspendida durante juego o grabación; los cambios de ese intervalo pueden requerir revisión posterior.");
-            }
-            if(quiet&&diskProbe is not null){diskProbe.Dispose();diskProbe=null;}
-            if(game is not null&&now>=nextGamingReview&&!recording&&!OperationCoordinator.UserWaiting())
-            {
-                nextGamingReview=now.AddMinutes(2);
-                if(GamingSession.Current() is {AdaptiveReview:true} authorized&&authorized.Game==game)
+                if (game is not null)
                 {
-                    try{
-                        await GamingReview.Capture(stop.Token,true);
-                        var readings=GamingReview.History();var latest=readings.FirstOrDefault();
-                        if(latest is not null&&latest.Game==game){var advice=GamingReview.PersistentPressure(readings,latest);if(advice.StartsWith("Presión repetida",StringComparison.Ordinal))Add("Gaming rendimiento",advice);}
-                    }catch(Exception ex) when(ex is not OperationCanceledException){state.Error="Captura Gaming no confirmada: "+ex.Message;}
+                    if (s.Notifications && !recording)
+                        Notify("ConfigMiPC Gaming", "Juego detectado: " + game.Name + ". Abre ConfigMiPC para autorizar la sesión.");
+                }
+                else if (lastGame is not null && GamingSession.Probe(lastGame) == GamingSession.IdentityStatus.Ended)
+                    Add("Gaming", "Juego original finalizado. Guardian retomará las revisiones cuando la carga lo permita.");
+                lastGame = game;
+            }
+            var profile = ProfileService.Load();
+            var quiet = busy || profile.Name is "Gaming" or "Multimedia";
+            timer!.Interval = quiet ? 30000 : 15000;
+            if (!OperationCoordinator.UserWaiting() && now >= nextSpace)
+            {
+                nextSpace = now.AddMinutes(quiet ? 2 : 1);
+                MeasureDisks(s, now);
+            }
+            if (quiet && watchers.Count > 0)
+            {
+                ClearWatchers();
+                nextWatch = DateTimeOffset.MinValue;
+                Add("Vigilancia", "Vigilancia de archivos suspendida durante juego o grabación; los cambios de ese intervalo pueden requerir revisión posterior.");
+            }
+            if (quiet && diskProbe is not null)
+            {
+                diskProbe.Dispose();
+                diskProbe = null;
+            }
+            if (game is not null && now >= nextGamingReview && !recording && !OperationCoordinator.UserWaiting())
+            {
+                nextGamingReview = now.AddMinutes(2);
+                if (GamingSession.Current() is { AdaptiveReview: true } authorized && authorized.Game == game)
+                {
+                    try
+                    {
+                        await GamingReview.Capture(stop.Token, true);
+                        var readings = GamingReview.History();
+                        var latest = readings.FirstOrDefault();
+                        if (latest is not null && latest.Game == game)
+                        {
+                            var advice = GamingReview.PersistentPressure(readings, latest);
+                            if (advice.StartsWith("Presión repetida", StringComparison.Ordinal))
+                                Add("Gaming rendimiento", advice);
+                        }
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException) { state.Error = "Captura Gaming no confirmada: " + ex.Message; }
                 }
             }
-            if(!quiet && !OperationCoordinator.UserWaiting() && now>=nextUsage)
+            if (!quiet && !OperationCoordinator.UserWaiting() && now >= nextUsage)
             {
-                nextUsage=now.AddSeconds(30);
-                var key=GuardianUsage.Observe(state.Apps);
-                if(key is not null)state.Usage=state.Usage.Where(x=>x.Key!=key).Prepend(new UsageObservation(key,now)).Take(5000).ToArray();
+                nextUsage = now.AddSeconds(30);
+                var key = GuardianUsage.Observe(state.Apps);
+                if (key is not null)
+                    state.Usage = state.Usage.Where(x => x.Key != key).Prepend(new UsageObservation(key, now)).Take(5000).ToArray();
             }
-            if(!quiet)diskProbe??=new DiskActivityProbe();
-            var disk=quiet?null:diskProbe?.Sample();
-            state.DiskBusyPercent=disk;
-            var cpu=quiet?null:await PerformanceService.Cpu(stop.Token,250);
-            var memory=quiet?null:PerformanceService.MemoryLoad();
-            mode=game is not null&&!recording?"Gaming":quiet?"Multimedia/pausa":cpu is <10&&memory is <80&&disk is <10?"Reposo":cpu.HasValue&&memory.HasValue&&disk.HasValue?"Trabajo normal":"Mixto/no confirmado";
-            state.Habits=GuardianHabits.Observe(state.Habits,now,quiet,cpu,memory,disk);
-            highCpuSamples=cpu is >=85 ? Math.Min(3,highCpuSamples+1) : 0;
-            if(busy || profile.Name is "Gaming" or "Multimedia" || PerformanceService.LowBattery() || highCpuSamples>=1 || memory is >=85 || disk is >=80)
+            if (!quiet)
+                diskProbe ??= new DiskActivityProbe();
+            var disk = quiet ? null : diskProbe?.Sample();
+            state.DiskBusyPercent = disk;
+            var cpu = quiet ? null : await PerformanceService.Cpu(stop.Token, 250);
+            var memory = quiet ? null : PerformanceService.MemoryLoad();
+            mode = game is not null && !recording ? "Gaming" : quiet ? "Multimedia/pausa" : cpu is < 10 && memory is < 80 && disk is < 10 ? "Reposo" : cpu.HasValue && memory.HasValue && disk.HasValue ? "Trabajo normal" : "Mixto/no confirmado";
+            state.Habits = GuardianHabits.Observe(state.Habits, now, quiet, cpu, memory, disk);
+            highCpuSamples = cpu is >= 85 ? Math.Min(3, highCpuSamples + 1) : 0;
+            if (busy || profile.Name is "Gaming" or "Multimedia" || PerformanceService.LowBattery() || highCpuSamples >= 1 || memory is >= 85 || disk is >= 80)
             {
-                state.Status="Activo · análisis intensivo pospuesto por perfil, juego, grabación, batería o carga alta";
+                state.Status = "Activo · análisis intensivo pospuesto por perfil, juego, grabación, batería o carga alta";
             }
             else
             {
-                if(!YieldToUserOrGame() && now>=nextDisk)
+                if (!YieldToUserOrGame() && now >= nextDisk)
                 {
-                    nextDisk=now.AddMinutes(5);
+                    nextDisk = now.AddMinutes(5);
                     ReviewRoutes();
                     Maintenance(now);
                 }
-                if(!YieldToUserOrGame() && now>=nextWatch)
+                if (!YieldToUserOrGame() && now >= nextWatch)
                 {
-                    nextWatch=now.AddMinutes(5);
-                    var roots=AuditService.WatchRoots(stop.Token);
-                    if(!roots.SequenceEqual(state.Roots,StringComparer.OrdinalIgnoreCase) || watchers.Count==0)
+                    nextWatch = now.AddMinutes(5);
+                    var roots = AuditService.WatchRoots(stop.Token);
+                    if (!roots.SequenceEqual(state.Roots, StringComparer.OrdinalIgnoreCase) || watchers.Count == 0)
                     {
                         RebuildWatchers(roots);
-                        state.Roots=roots;Interlocked.Exchange(ref dirty,1);
-                        Add("Rutas","Ubicaciones personales vigiladas actualizadas.");
+                        state.Roots = roots;
+                        Interlocked.Exchange(ref dirty, 1);
+                        Add("Rutas", "Ubicaciones personales vigiladas actualizadas.");
                     }
                 }
-                if(!YieldToUserOrGame() && now>=nextEventReview)
+                if (!YieldToUserOrGame() && now >= nextEventReview)
                 {
-                    nextEventReview=now.AddSeconds(30);
-                    if(fileEvents.TakeOverflow()){Interlocked.Exchange(ref dirty,1);Add("Vigilancia","Cola de cambios llena; se realizará reconciliación limitada.");}
-                    foreach(var burst in fileEvents.TakeBursts(DateTimeOffset.UtcNow))
-                        Add("Acumulación posible",$"Se observaron {burst.Value} rutas nuevas distintas en una carpeta en cinco minutos. Revisar origen; no implica malware.",burst.Key);
-                    var policy=ruleSettings;
-                    var changes=await Task.Run(()=>fileEvents.Review(state.Roots,policy,s.MinimumFileMB,DateTimeOffset.UtcNow,stop.Token),stop.Token);
-                    foreach(var item in changes) Recommend(item,policy,"Archivo nuevo o modificado detectado por evento");
-                }
-                if(!YieldToUserOrGame() && now>=nextApps)
-                {
-                    nextApps=now.AddMinutes(30);
-                    var found=await Task.Run(()=>GuardianInventory.Read(stop.Token),stop.Token);
-                    if(state.Apps is not null)
+                    nextEventReview = now.AddSeconds(30);
+                    if (fileEvents.TakeOverflow())
                     {
-                        var old=state.Apps.ToDictionary(a=>a.Key,StringComparer.OrdinalIgnoreCase);
-                        string? target=null;try{target=PreferredPaths.Target().Root;}catch{}
-                        foreach(var a in found.Where(a=>!old.TryGetValue(a.Key,out var b)||b.Version!=a.Version||b.Location!=a.Location||b.ExecutableHint!=a.ExecutableHint).Take(30))
+                        Interlocked.Exchange(ref dirty, 1);
+                        Add("Vigilancia", "Cola de cambios llena; se realizará reconciliación limitada.");
+                    }
+                    foreach (var burst in fileEvents.TakeBursts(DateTimeOffset.UtcNow))
+                        Add("Acumulación posible", $"Se observaron {burst.Value} rutas nuevas distintas en una carpeta en cinco minutos. Revisar origen; no implica malware.", burst.Key);
+                    var policy = ruleSettings;
+                    var changes = await Task.Run(() => fileEvents.Review(state.Roots, policy, s.MinimumFileMB, DateTimeOffset.UtcNow, stop.Token), stop.Token);
+                    foreach (var item in changes)
+                        Recommend(item, policy, "Archivo nuevo o modificado detectado por evento");
+                }
+                if (!YieldToUserOrGame() && now >= nextApps)
+                {
+                    nextApps = now.AddMinutes(30);
+                    var found = await Task.Run(() => GuardianInventory.Read(stop.Token), stop.Token);
+                    if (state.Apps is not null)
+                    {
+                        var old = state.Apps.ToDictionary(a => a.Key, StringComparer.OrdinalIgnoreCase);
+                        string? target = null;
+                        try
                         {
-                            var row=ProgramLocations.Describe(a,Path.GetPathRoot(Environment.SystemDirectory)!,target);
-                            if((cycleFeedback??=OptimizationFeedback.Read()).Any(x=>x.Category=="Ubicación de programa"&&x.Subject==ProgramLocations.PreferenceKey(row)&&x.Verdict=="Útil"))continue;
-                            Add("Programas",$"Instalación o cambio registrado: {a.Name} {a.Version}. {row.Status}: {row.Location}. {row.Advice}",row.Location);
+                            target = PreferredPaths.Target().Root;
+                        }
+                        catch { }
+                        foreach (var a in found.Where(a => !old.TryGetValue(a.Key, out var b) || b.Version != a.Version || b.Location != a.Location || b.ExecutableHint != a.ExecutableHint).Take(30))
+                        {
+                            var row = ProgramLocations.Describe(a, Path.GetPathRoot(Environment.SystemDirectory)!, target);
+                            if ((cycleFeedback ??= OptimizationFeedback.Read()).Any(x => x.Category == "Ubicación de programa" && x.Subject == ProgramLocations.PreferenceKey(row) && x.Verdict == "Útil"))
+                                continue;
+                            Add("Programas", $"Instalación o cambio registrado: {a.Name} {a.Version}. {row.Status}: {row.Location}. {row.Advice}", row.Location);
                         }
                     }
-                    if(state.Apps is not null)
+                    if (state.Apps is not null)
                     {
-                        var currentKeys=found.Select(a=>a.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                        foreach(var removed in state.Apps.Where(a=>!currentKeys.Contains(a.Key)).Take(30))
-                            Add("Desinstalación posible",$"Ya no se encuentra {removed.Name} en el inventario. ¿Quieres revisar posibles residuos? No se eliminará nada automáticamente.",removed.Location);
+                        var currentKeys = found.Select(a => a.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                        foreach (var removed in state.Apps.Where(a => !currentKeys.Contains(a.Key)).Take(30))
+                            Add("Desinstalación posible", $"Ya no se encuentra {removed.Name} en el inventario. ¿Quieres revisar posibles residuos? No se eliminará nada automáticamente.", removed.Location);
                     }
-                    state.Apps=found;state.LastInventory=DateTimeOffset.Now;
-                    var installed=found.Select(x=>x.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                    state.Usage=state.Usage.Where(x=>installed.Contains(x.Key)).ToArray();
+                    state.Apps = found;
+                    state.LastInventory = DateTimeOffset.Now;
+                    var installed = found.Select(x => x.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    state.Usage = state.Usage.Where(x => installed.Contains(x.Key)).ToArray();
                 }
-                if(!YieldToUserOrGame() && s.DailyUpdates && cpu is < 50 && memory is < 80 && disk is < 50 &&
-                    (state.LastUpdateAttempt is null||state.LastUpdateAttempt.Value.LocalDateTime.Date<now.LocalDateTime.Date))
+                if (!YieldToUserOrGame() && s.DailyUpdates && cpu is < 50 && memory is < 80 && disk is < 50 &&
+                    (state.LastUpdateAttempt is null || state.LastUpdateAttempt.Value.LocalDateTime.Date < now.LocalDateTime.Date))
                 {
-                    state.LastUpdateAttempt=now;
-                    state.UpdateReviewStatus="Consulta iniciada; resultado pendiente";
+                    state.LastUpdateAttempt = now;
+                    state.UpdateReviewStatus = "Consulta iniciada; resultado pendiente";
                     GuardianStore.SaveState(state);
-                    using var budget=CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
+                    using var budget = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
                     budget.CancelAfter(TimeSpan.FromSeconds(20));
                     try
                     {
-                        var query=PackageCenter.List("winget",true,budget.Token);
-                        while(!query.IsCompleted)
+                        var query = PackageCenter.List("winget", true, budget.Token);
+                        while (!query.IsCompleted)
                         {
-                            await Task.WhenAny(query,Task.Delay(1000));
-                            if(!query.IsCompleted&&(stop.IsCancellationRequested||YieldToUserOrGame()))budget.Cancel();
+                            await Task.WhenAny(query, Task.Delay(1000));
+                            if (!query.IsCompleted && (stop.IsCancellationRequested || YieldToUserOrGame()))
+                                budget.Cancel();
                         }
-                        var raw=await query;
+                        var raw = await query;
                         budget.Token.ThrowIfCancellationRequested();
-                        if(!PackageCenter.Success(raw)&&!PackageCenter.Absent(raw))throw new IOException("WinGet no confirmó la consulta.");
-                        var rows=PackageCenter.Parse(raw,"winget").Take(200).ToArray();
-                        state.AvailableUpdates=rows;
-                        state.UpdateReviewStatus=rows.Length+" paquetes reconocidos; inventario parcial.";
-                        if(rows.Length>0)Add("Actualizaciones",$"{rows.Length} paquetes WinGet reconocidos con actualización disponible. Consulta las actualizaciones desde las aplicaciones o fuentes oficiales.");
+                        if (!PackageCenter.Success(raw) && !PackageCenter.Absent(raw))
+                            throw new IOException("WinGet no confirmó la consulta.");
+                        var rows = PackageCenter.Parse(raw, "winget").Take(200).ToArray();
+                        state.AvailableUpdates = rows;
+                        state.UpdateReviewStatus = rows.Length + " paquetes reconocidos; inventario parcial.";
+                        if (rows.Length > 0)
+                            Add("Actualizaciones", $"{rows.Length} paquetes WinGet reconocidos con actualización disponible. Consulta las actualizaciones desde las aplicaciones o fuentes oficiales.");
                     }
-                    catch(OperationCanceledException) when(!stop.IsCancellationRequested){state.UpdateReviewStatus="Consulta aplazada por actividad prioritaria o límite de tiempo.";}
-                    catch(Exception ex) when(ex is not OperationCanceledException){state.UpdateReviewStatus="Consulta no confirmada: "+ex.Message;}
+                    catch (OperationCanceledException) when (!stop.IsCancellationRequested) { state.UpdateReviewStatus = "Consulta aplazada por actividad prioritaria o límite de tiempo."; }
+                    catch (Exception ex) when (ex is not OperationCanceledException) { state.UpdateReviewStatus = "Consulta no confirmada: " + ex.Message; }
                     GuardianStore.SaveState(state);
                 }
-                var anomalyDue=state.LastAnomalyAttempt is null||state.LastAnomalyAttempt.Value.LocalDateTime.Date<now.LocalDateTime.Date;
-                if(!YieldToUserOrGame()&&anomalyDue&&cpu is <10&&memory is <80&&disk is <10)
+                var anomalyDue = state.LastAnomalyAttempt is null || state.LastAnomalyAttempt.Value.LocalDateTime.Date < now.LocalDateTime.Date;
+                if (!YieldToUserOrGame() && anomalyDue && cpu is < 10 && memory is < 80 && disk is < 10)
                 {
-                    state.LastAnomalyAttempt=now;
-                    var review=await Task.Run(()=>StorageAnomalies.Capture(stop.Token,YieldToUserOrGame),stop.Token);
-                    if(review.Findings.Length>0)Add("Cambios de almacenamiento",$"{review.Findings.Length} observaciones de carpetas o atributos (detalle limitado). Consulta la revisión; no implica malware.");
+                    state.LastAnomalyAttempt = now;
+                    var review = await Task.Run(() => StorageAnomalies.Capture(stop.Token, YieldToUserOrGame), stop.Token);
+                    if (review.Findings.Length > 0)
+                        Add("Cambios de almacenamiento", $"{review.Findings.Length} observaciones de carpetas o atributos (detalle limitado). Consulta la revisión; no implica malware.");
                 }
-                var intervalDue=state.LastAudit is null||state.LastAudit.Value.LocalDateTime.Date<now.LocalDateTime.Date;
-                if(!YieldToUserOrGame() && now>=nextAudit && intervalDue && cpu is < 50 && memory is < 80 && disk is < 50)
+                var intervalDue = state.LastAudit is null || state.LastAudit.Value.LocalDateTime.Date < now.LocalDateTime.Date;
+                if (!YieldToUserOrGame() && now >= nextAudit && intervalDue && cpu is < 50 && memory is < 80 && disk is < 50)
                 {
-                    nextAudit=now.AddMinutes(5);
-                    Interlocked.Exchange(ref dirty,0);
-                    var result=await Task.Run(()=>AuditService.Scan(stop.Token, null, 10, YieldToUserOrGame),stop.Token);
-                    Reconcile(result,s,ruleSettings);
+                    nextAudit = now.AddMinutes(5);
+                    Interlocked.Exchange(ref dirty, 0);
+                    var result = await Task.Run(() => AuditService.Scan(stop.Token, null, 10, YieldToUserOrGame), stop.Token);
+                    Reconcile(result, s, ruleSettings);
                 }
             }
-            if(state.Alerts.FirstOrDefault()!=previous)state.NotificationPending=true;
-            if(s.Notifications && state.NotificationPending && !Busy() && profile.Name is not ("Gaming" or "Multimedia"))
+            if (state.Alerts.FirstOrDefault() != previous)
+                state.NotificationPending = true;
+            if (s.Notifications && state.NotificationPending && !Busy() && profile.Name is not ("Gaming" or "Multimedia"))
             {
-                var ratings=cycleFeedback??=OptimizationFeedback.Read();
-                var latest=state.Alerts.Where(a=>RecommendationPolicy.Visible(a,ruleSettings,ratings)).OrderByDescending(a=>a.Kind=="Almacenamiento"||a.Kind=="Gaming"&&a.Message.Contains("pendiente",StringComparison.OrdinalIgnoreCase)).ThenByDescending(a=>a.Date).FirstOrDefault();
-                if(latest is not null)Notify("ConfigMiPC Guardian",latest.Message);
-                state.NotificationPending=false;
+                var ratings = cycleFeedback ??= OptimizationFeedback.Read();
+                var latest = state.Alerts.Where(a => RecommendationPolicy.Visible(a, ruleSettings, ratings)).OrderByDescending(a => a.Kind == "Almacenamiento" || a.Kind == "Gaming" && a.Message.Contains("pendiente", StringComparison.OrdinalIgnoreCase)).ThenByDescending(a => a.Date).FirstOrDefault();
+                if (latest is not null)
+                    Notify("ConfigMiPC Guardian", latest.Message);
+                state.NotificationPending = false;
             }
         }
-        catch(OperationCanceledException){}
-        catch(Exception ex){state.Error=ex.Message;state.Status="Activo · revisión requerida";}
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { state.Error = ex.Message; state.Status = "Activo · revisión requerida"; }
         finally
         {
-            var observed=DateTimeOffset.Now;
-            if(intervalMode is not null&&(intervalMode!=mode||observed-lastModeObservation>TimeSpan.FromSeconds(45)))mixedMode=true;
-            intervalMode??=mode;lastModeObservation=observed;
-            if(!disposed&&observed>=nextCheckpoint)
+            var observed = DateTimeOffset.Now;
+            if (intervalMode is not null && (intervalMode != mode || observed - lastModeObservation > TimeSpan.FromSeconds(45)))
+                mixedMode = true;
+            intervalMode ??= mode;
+            lastModeObservation = observed;
+            if (!disposed && observed >= nextCheckpoint)
             {
-                state.Heartbeat=DateTimeOffset.Now;
-                using(var self=Process.GetCurrentProcess())
+                state.Heartbeat = DateTimeOffset.Now;
+                using (var self = Process.GetCurrentProcess())
                 {
-                    var total=self.TotalProcessorTime;var elapsed=sessionClock.Elapsed;
-                    if(previousCpu is TimeSpan prior){state.GuardianCpuPercent=GuardianTelemetry.Cpu(total-prior,elapsed-previousSampleElapsed,Environment.ProcessorCount);state.GuardianModes=GuardianTelemetry.Add(state.GuardianModes,mixedMode?"Mixto/no confirmado":intervalMode??"Mixto/no confirmado",total-prior,elapsed-previousSampleElapsed,Environment.ProcessorCount,self.WorkingSet64);}
-                    intervalMode=mode;mixedMode=false;
-                    state.GuardianSessionCpuPercent=GuardianTelemetry.Cpu(total,elapsed,Environment.ProcessorCount);
-                    previousCpu=total;previousSampleElapsed=elapsed;state.GuardianWorkingSetBytes=self.WorkingSet64;
-                    state.GuardianPeakSampledBytes=Math.Max(state.GuardianPeakSampledBytes,state.GuardianWorkingSetBytes);state.GuardianSamples++;
+                    var total = self.TotalProcessorTime;
+                    var elapsed = sessionClock.Elapsed;
+                    if (previousCpu is TimeSpan prior)
+                    {
+                        state.GuardianCpuPercent = GuardianTelemetry.Cpu(total - prior, elapsed - previousSampleElapsed, Environment.ProcessorCount);
+                        state.GuardianModes = GuardianTelemetry.Add(state.GuardianModes, mixedMode ? "Mixto/no confirmado" : intervalMode ?? "Mixto/no confirmado", total - prior, elapsed - previousSampleElapsed, Environment.ProcessorCount, self.WorkingSet64);
+                    }
+                    intervalMode = mode;
+                    mixedMode = false;
+                    state.GuardianSessionCpuPercent = GuardianTelemetry.Cpu(total, elapsed, Environment.ProcessorCount);
+                    previousCpu = total;
+                    previousSampleElapsed = elapsed;
+                    state.GuardianWorkingSetBytes = self.WorkingSet64;
+                    state.GuardianPeakSampledBytes = Math.Max(state.GuardianPeakSampledBytes, state.GuardianWorkingSetBytes);
+                    state.GuardianSamples++;
                 }
-                try{state.PendingEvents=fileEvents.Snapshot();GuardianStore.SaveState(state);nextCheckpoint=DateTimeOffset.Now.AddSeconds(60);}catch(Exception ex){state.Error=ex.Message;}
+                try
+                {
+                    state.PendingEvents = fileEvents.Snapshot();
+                    GuardianStore.SaveState(state);
+                    nextCheckpoint = DateTimeOffset.Now.AddSeconds(60);
+                }
+                catch (Exception ex) { state.Error = ex.Message; }
             }
-            running=false;
+            running = false;
         }
     }
     private static string InstallationLocation(string location)
     {
-        if(string.IsNullOrWhiteSpace(location)||!Path.IsPathFullyQualified(location))return "Ubicación sin confirmar.";
-        var root=Path.GetPathRoot(location);
-        return string.Equals(root,Path.GetPathRoot(Environment.SystemDirectory),StringComparison.OrdinalIgnoreCase)?"En unidad del sistema; revisar traslado mediante método oficial si es compatible.": "Fuera del sistema; verificar unidad preferida. No trasladar directamente.";
+        if (string.IsNullOrWhiteSpace(location) || !Path.IsPathFullyQualified(location))
+            return "Ubicación sin confirmar.";
+        var root = Path.GetPathRoot(location);
+        return string.Equals(root, Path.GetPathRoot(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase) ? "En unidad del sistema; revisar traslado mediante método oficial si es compatible." : "Fuera del sistema; verificar unidad preferida. No trasladar directamente.";
     }
     private void ReviewRoutes()
     {
-        var paths=new Dictionary<string,string>();
-        foreach(var route in DownloadService.Routes)
+        var paths = new Dictionary<string, string>();
+        foreach (var route in DownloadService.Routes)
         {
             try
             {
-                var path=DownloadService.Current(route.Name);
-                paths[route.Name]=path;
-                if(state.KnownPaths?.TryGetValue(route.Name,out var previous)==true&&!string.Equals(previous,path,StringComparison.OrdinalIgnoreCase))
-                    Add("Rutas","Cambió la carpeta "+route.Label+". Revisar ubicación.",path);
+                var path = DownloadService.Current(route.Name);
+                paths[route.Name] = path;
+                if (state.KnownPaths?.TryGetValue(route.Name, out var previous) == true && !string.Equals(previous, path, StringComparison.OrdinalIgnoreCase))
+                    Add("Rutas", "Cambió la carpeta " + route.Label + ". Revisar ubicación.", path);
             }
-            catch(Exception ex){Add("Rutas","No se pudo comprobar "+route.Label+": "+ex.Message);}
+            catch (Exception ex) { Add("Rutas", "No se pudo comprobar " + route.Label + ": " + ex.Message); }
         }
-        state.KnownPaths=paths;
-        var download=paths.GetValueOrDefault("Downloads");
-        var npm=CacheService.Current("npm");
-        var pip=CacheService.Current("pip");
-        if(state.PathsInitialized)
+        state.KnownPaths = paths;
+        var download = paths.GetValueOrDefault("Downloads");
+        var npm = CacheService.Current("npm");
+        var pip = CacheService.Current("pip");
+        if (state.PathsInitialized)
         {
-            
-            if(!string.Equals(npm,state.NpmCache,StringComparison.OrdinalIgnoreCase))Add("Caché","Cambió la variable de caché npm.",npm);
-            if(!string.Equals(pip,state.PipCache,StringComparison.OrdinalIgnoreCase))Add("Caché","Cambió la variable de caché pip.",pip);
+
+            if (!string.Equals(npm, state.NpmCache, StringComparison.OrdinalIgnoreCase))
+                Add("Caché", "Cambió la variable de caché npm.", npm);
+            if (!string.Equals(pip, state.PipCache, StringComparison.OrdinalIgnoreCase))
+                Add("Caché", "Cambió la variable de caché pip.", pip);
         }
-        var cacheVariables=CacheService.Tools.ToDictionary(t=>t,t=>CacheService.Current(t));
-        if(state.CacheVariables is not null)
-            foreach(var (tool,value) in cacheVariables.Where(x=>x.Key is not ("npm" or "pip")))
-                if(state.CacheVariables.TryGetValue(tool,out var prior)&&!string.Equals(prior,value,StringComparison.OrdinalIgnoreCase))
-                    Add("Caché","Cambió la variable de usuario "+CacheService.Variable(tool)+". Revisar destino.",value);
-        state.CacheVariables=cacheVariables;
-        state.DownloadPath=download;state.NpmCache=npm;state.PipCache=pip;state.PathsInitialized=true;
-        if(!YieldToUserOrGame())
-            foreach(var check in DestinationVerification.Read().Where(x=>x.Alert))
-                Add("Destino cambiado",check.Name+": "+check.Status+". "+check.Detail,check.Actual,check.Expected);
+        var cacheVariables = CacheService.Tools.ToDictionary(t => t, t => CacheService.Current(t));
+        if (state.CacheVariables is not null)
+            foreach (var (tool, value) in cacheVariables.Where(x => x.Key is not ("npm" or "pip")))
+                if (state.CacheVariables.TryGetValue(tool, out var prior) && !string.Equals(prior, value, StringComparison.OrdinalIgnoreCase))
+                    Add("Caché", "Cambió la variable de usuario " + CacheService.Variable(tool) + ". Revisar destino.", value);
+        state.CacheVariables = cacheVariables;
+        state.DownloadPath = download;
+        state.NpmCache = npm;
+        state.PipCache = pip;
+        state.PathsInitialized = true;
+        if (!YieldToUserOrGame())
+            foreach (var check in DestinationVerification.Read().Where(x => x.Alert))
+                Add("Destino cambiado", check.Name + ": " + check.Status + ". " + check.Detail, check.Actual, check.Expected);
     }
     private void Maintenance(DateTimeOffset now)
     {
-        if(state.LastWeeklyReview is null||now-state.LastWeeklyReview.Value>=TimeSpan.FromDays(7))
+        if (state.LastWeeklyReview is null || now - state.LastWeeklyReview.Value >= TimeSpan.FromDays(7))
         {
-            Add("Mantenimiento","Revisión semanal: consulta espacio, temporales, rutas, programas y actualizaciones. No se ejecuta limpieza.");
-            state.LastWeeklyReview=now;
+            Add("Mantenimiento", "Revisión semanal: consulta espacio, temporales, rutas, programas y actualizaciones. No se ejecuta limpieza.");
+            state.LastWeeklyReview = now;
         }
-        if(state.LastMonthlyReview is null||now-state.LastMonthlyReview.Value>=TimeSpan.FromDays(30))
+        if (state.LastMonthlyReview is null || now - state.LastMonthlyReview.Value >= TimeSpan.FromDays(30))
         {
-            Add("Mantenimiento","Revisión mensual: comprueba salud de discos, estado de almacenamiento y respaldos independientes.");
-            state.LastMonthlyReview=now;
+            Add("Mantenimiento", "Revisión mensual: comprueba salud de discos, estado de almacenamiento y respaldos independientes.");
+            state.LastMonthlyReview = now;
         }
     }
-    private void MeasureDisks(GuardianSettings s,DateTimeOffset now)
+    private void MeasureDisks(GuardianSettings s, DateTimeOffset now)
     {
-        var volumes=VolumeService.Read();
-        var system=volumes.FirstOrDefault(v=>v.IsSystem);
-        if(system is null){state.SpaceLevel="No disponible";return;}
-        double gb=system.FreeBytes/1073741824d;
-        var level=AdaptiveSpaceLevel(system.FreeBytes,system.TotalBytes);
-        if(level!=state.SpaceLevel && level is "CRÍTICO" or "ALERTA" or "PRECAUCIÓN")
-            Add("Almacenamiento",$"{system.Root}: {gb:N1} GB libres. Estado {level}. Revisar auditoría.");
-        state.SpaceLevel=level;
-        foreach(var v in volumes.Where(v=>!v.IsSystem&&v.FreeBytes<20L*1073741824))
-            Add("Almacenamiento",$"Unidad secundaria {v.Root} con menos de 20 GB libres. Revisar antes de instalar o trasladar.");
-        if(system.Serial is not null)
+        var volumes = VolumeService.Read();
+        var system = volumes.FirstOrDefault(v => v.IsSystem);
+        if (system is null)
         {
-            var current=new GuardianDisk(now,system.Root,system.Serial,system.FreeBytes,system.TotalBytes);
-            var growth=SystemStorageReview.Growth(state.Disks,current);
-            if(growth>=2L*1073741824&&!state.Alerts.Any(x=>x.Kind=="Crecimiento de C"&&x.Date>now.AddHours(-1)))
-                Add("Crecimiento de C",$"La unidad del sistema perdió {growth/1073741824d:N1} GiB en hasta 15 minutos. Revisar ocupación; origen no confirmado.",system.Root);
+            state.SpaceLevel = "No disponible";
+            return;
+        }
+        double gb = system.FreeBytes / 1073741824d;
+        var level = AdaptiveSpaceLevel(system.FreeBytes, system.TotalBytes);
+        if (level != state.SpaceLevel && level is "CRÍTICO" or "ALERTA" or "PRECAUCIÓN")
+            Add("Almacenamiento", $"{system.Root}: {gb:N1} GB libres. Estado {level}. Revisar auditoría.");
+        state.SpaceLevel = level;
+        foreach (var v in volumes.Where(v => !v.IsSystem && v.FreeBytes < 20L * 1073741824))
+            Add("Almacenamiento", $"Unidad secundaria {v.Root} con menos de 20 GB libres. Revisar antes de instalar o trasladar.");
+        if (system.Serial is not null)
+        {
+            var current = new GuardianDisk(now, system.Root, system.Serial, system.FreeBytes, system.TotalBytes);
+            var growth = SystemStorageReview.Growth(state.Disks, current);
+            if (growth >= 2L * 1073741824 && !state.Alerts.Any(x => x.Kind == "Crecimiento de C" && x.Date > now.AddHours(-1)))
+                Add("Crecimiento de C", $"La unidad del sistema perdió {growth / 1073741824d:N1} GiB en hasta 15 minutos. Revisar ocupación; origen no confirmado.", system.Root);
 
         }
-        state.Disks=volumes.Where(v=>v.Serial is not null).Select(v=>new GuardianDisk(now,v.Root,v.Serial!,v.FreeBytes,v.TotalBytes))
-            .Concat(state.Disks).Where(d=>d.Date>=now.AddDays(-7)).OrderByDescending(d=>d.Date).Take(2016).ToArray();
+        state.Disks = volumes.Where(v => v.Serial is not null).Select(v => new GuardianDisk(now, v.Root, v.Serial!, v.FreeBytes, v.TotalBytes))
+            .Concat(state.Disks).Where(d => d.Date >= now.AddDays(-7)).OrderByDescending(d => d.Date).Take(2016).ToArray();
     }
-    private void Reconcile(AuditResult r,GuardianSettings s,RuleSettings policy)
+    private void Reconcile(AuditResult r, GuardianSettings s, RuleSettings policy)
     {
-        var valid=r.Largest.Where(x=>!RuleStore.Excluded(x.Path,policy) && policy.Level!=1 && (RuleStore.Match(x,policy) is not null || x.Bytes>=Math.Clamp(s.MinimumFileMB,10,10000)*1048576L) &&
-            x.Assessment.StartsWith("Revisar posible traslado",StringComparison.Ordinal)).ToDictionary(x=>x.Path,StringComparer.OrdinalIgnoreCase);
-        var previous=state.Files?.GroupBy(x=>x.Path,StringComparer.OrdinalIgnoreCase).ToDictionary(g=>g.Key,g=>g.First(),StringComparer.OrdinalIgnoreCase);
-        var next=new Dictionary<string,AuditItem>(StringComparer.OrdinalIgnoreCase);
-        if(previous is not null)
-        foreach(var (path,item) in valid)
-        {
-            if(pending.TryGetValue(path,out var candidate)&&candidate.Bytes==item.Bytes&&candidate.Modified==item.Modified&&item.Modified.ToUniversalTime()<DateTime.UtcNow.AddMinutes(-2))
+        var valid = r.Largest.Where(x => !RuleStore.Excluded(x.Path, policy) && policy.Level != 1 && (RuleStore.Match(x, policy) is not null || x.Bytes >= Math.Clamp(s.MinimumFileMB, 10, 10000) * 1048576L) &&
+            x.Assessment.StartsWith("Revisar posible traslado", StringComparison.Ordinal)).ToDictionary(x => x.Path, StringComparer.OrdinalIgnoreCase);
+        var previous = state.Files?.GroupBy(x => x.Path, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var next = new Dictionary<string, AuditItem>(StringComparer.OrdinalIgnoreCase);
+        if (previous is not null)
+            foreach (var (path, item) in valid)
             {
-                Recommend(item,policy,"Archivo nuevo en la muestra o modificado");
+                if (pending.TryGetValue(path, out var candidate) && candidate.Bytes == item.Bytes && candidate.Modified == item.Modified && item.Modified.ToUniversalTime() < DateTime.UtcNow.AddMinutes(-2))
+                {
+                    Recommend(item, policy, "Archivo nuevo en la muestra o modificado");
+                }
+                else if (pending.ContainsKey(path) || !previous.TryGetValue(path, out var old) || old.Bytes != item.Bytes || old.Modified != item.Modified)
+                    next[path] = item;
             }
-            else if(pending.ContainsKey(path)||!previous.TryGetValue(path,out var old)||old.Bytes!=item.Bytes||old.Modified!=item.Modified) next[path]=item;
-        }
-        pending=next;
-        if(!r.Limited&&!state.AuditPartial&&state.AuditedBytes is long prior&&lastAuditedRoots is not null&&r.Roots.SequenceEqual(lastAuditedRoots,StringComparer.OrdinalIgnoreCase)&&r.Bytes-prior>=1073741824L)
-            Add("Crecimiento","El alcance personal auditado creció al menos 1 GB lógico respecto a la última medición.");
-        lastAuditedRoots=r.Roots;state.LastAuditRoots=r.Roots;
-        state.Files=r.Largest;state.AuditedBytes=r.Bytes;state.AuditPartial=r.Limited;state.LastAudit=r.Date;
+        pending = next;
+        if (!r.Limited && !state.AuditPartial && state.AuditedBytes is long prior && lastAuditedRoots is not null && r.Roots.SequenceEqual(lastAuditedRoots, StringComparer.OrdinalIgnoreCase) && r.Bytes - prior >= 1073741824L)
+            Add("Crecimiento", "El alcance personal auditado creció al menos 1 GB lógico respecto a la última medición.");
+        lastAuditedRoots = r.Roots;
+        state.LastAuditRoots = r.Roots;
+        state.Files = r.Largest;
+        state.AuditedBytes = r.Bytes;
+        state.AuditPartial = r.Limited;
+        state.LastAudit = r.Date;
     }
-    internal static string AdaptiveSpaceLevel(long free,long total)
+    internal static string AdaptiveSpaceLevel(long free, long total)
     {
-        return SystemStorageReview.Level(free,total);
+        return SystemStorageReview.Level(free, total);
     }
-    internal static string SpaceLevel(double gb,int alertGB)
+    internal static string SpaceLevel(double gb, int alertGB)
     {
-        var threshold=Math.Clamp(alertGB,20,100);
-        return gb<10?"CRÍTICO":gb<20?"ALERTA":gb<threshold?"PRECAUCIÓN":gb<Math.Max(40,threshold)?"NORMAL":"ÓPTIMO";
+        var threshold = Math.Clamp(alertGB, 20, 100);
+        return gb < 10 ? "CRÍTICO" : gb < 20 ? "ALERTA" : gb < threshold ? "PRECAUCIÓN" : gb < Math.Max(40, threshold) ? "NORMAL" : "ÓPTIMO";
     }
-    private void Recommend(AuditItem item,RuleSettings policy,string origin)
+    private void Recommend(AuditItem item, RuleSettings policy, string origin)
     {
-        if(policy.Level==1||RuleStore.Excluded(item.Path,policy))return;
-        var rule=RuleStore.Match(item,policy);
-        var dest=GuardianEvents.ProposedFolder(PreferenceStore.Load());
-        Add("Archivo",rule is not null&&policy.Level>=3?$"Regla recordada ({rule.Extension}): revisar traslado asistido.":$"{origin}: {item.Category}. Revisar traslado; no verificado.",item.Path,dest,item.Bytes,item.Modified.ToUniversalTime());
+        if (policy.Level == 1 || RuleStore.Excluded(item.Path, policy))
+            return;
+        var rule = RuleStore.Match(item, policy);
+        var dest = GuardianEvents.ProposedFolder(PreferenceStore.Load());
+        Add("Archivo", rule is not null && policy.Level >= 3 ? $"Regla recordada ({rule.Extension}): revisar traslado asistido." : $"{origin}: {item.Category}. Revisar traslado; no verificado.", item.Path, dest, item.Bytes, item.Modified.ToUniversalTime());
     }
-    private static bool Recording()=>GamingSession.RecordingRunning();
-    private static bool YieldToUserOrGame()=>OperationCoordinator.UserWaiting()||Busy();
-    private static bool Busy()=>GamingSession.KnownGameOrRecordingRunning();
+    private static bool Recording() => GamingSession.RecordingRunning();
+    private static bool YieldToUserOrGame() => OperationCoordinator.UserWaiting() || Busy();
+    private static bool Busy() => GamingSession.KnownGameOrRecordingRunning();
     private void RebuildWatchers(string[] roots)
     {
         ClearWatchers();
-        foreach(var root in roots)
+        foreach (var root in roots)
         {
-            FileSystemWatcher? w=null;
+            FileSystemWatcher? w = null;
             try
             {
-                w=new FileSystemWatcher(root){IncludeSubdirectories=true,NotifyFilter=NotifyFilters.FileName|NotifyFilters.DirectoryName|NotifyFilters.LastWrite|NotifyFilters.Size};
-                w.Created+=(_,e)=>{fileEvents.Created(e.FullPath);fileEvents.Signal(e.FullPath);Interlocked.Exchange(ref dirty,1);};
-                w.Changed+=(_,e)=>{fileEvents.Signal(e.FullPath);Interlocked.Exchange(ref dirty,1);};
-                w.Deleted+=(_,_)=>Interlocked.Exchange(ref dirty,1);
-                w.Renamed+=(_,e)=>{fileEvents.Signal(e.FullPath);Interlocked.Exchange(ref dirty,1);};
-                w.Error+=(_,_)=>{fileEvents.MarkOverflow();Interlocked.Exchange(ref dirty,1);};
-                w.EnableRaisingEvents=true;watchers.Add(w);
+                w = new FileSystemWatcher(root) { IncludeSubdirectories = true, NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size };
+                w.Created += (_, e) => { fileEvents.Created(e.FullPath); fileEvents.Signal(e.FullPath); Interlocked.Exchange(ref dirty, 1); };
+                w.Changed += (_, e) => { fileEvents.Signal(e.FullPath); Interlocked.Exchange(ref dirty, 1); };
+                w.Deleted += (_, _) => Interlocked.Exchange(ref dirty, 1);
+                w.Renamed += (_, e) => { fileEvents.Signal(e.FullPath); Interlocked.Exchange(ref dirty, 1); };
+                w.Error += (_, _) => { fileEvents.MarkOverflow(); Interlocked.Exchange(ref dirty, 1); };
+                w.EnableRaisingEvents = true;
+                watchers.Add(w);
             }
-            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException){w?.Dispose();Add("Vigilancia","No se pudo vigilar una ubicación; se usará auditoría periódica.",root);}
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { w?.Dispose(); Add("Vigilancia", "No se pudo vigilar una ubicación; se usará auditoría periódica.", root); }
         }
     }
-    private void ClearWatchers(){foreach(var w in watchers)w.Dispose();watchers.Clear();}
+    private void ClearWatchers()
+    {
+        foreach (var w in watchers)
+            w.Dispose();
+        watchers.Clear();
+    }
     public void Dispose()
     {
-        if(disposed)return;disposed=true;
-        stop.Cancel();timer?.Stop();timer?.Dispose();ClearWatchers();diskProbe?.Dispose();
-        if(tray is not null){tray.Visible=false;tray.ContextMenuStrip?.Dispose();tray.Dispose();}
-        if(ownsMutex){try{state.PendingEvents=fileEvents.Snapshot();state.Heartbeat=DateTimeOffset.MinValue;state.Status="Detenido";GuardianStore.SaveState(state);}catch{}mutex?.ReleaseMutex();}
+        if (disposed)
+            return;
+        disposed = true;
+        stop.Cancel();
+        timer?.Stop();
+        timer?.Dispose();
+        ClearWatchers();
+        diskProbe?.Dispose();
+        if (tray is not null)
+        {
+            tray.Visible = false;
+            tray.ContextMenuStrip?.Dispose();
+            tray.Dispose();
+        }
+        if (ownsMutex)
+        {
+            try
+            {
+                state.PendingEvents = fileEvents.Snapshot();
+                state.Heartbeat = DateTimeOffset.MinValue;
+                state.Status = "Detenido";
+                GuardianStore.SaveState(state);
+            }
+            catch { }
+            mutex?.ReleaseMutex();
+        }
         mutex?.Dispose();
     }
 }
