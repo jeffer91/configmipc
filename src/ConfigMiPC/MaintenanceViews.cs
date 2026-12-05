@@ -24,7 +24,17 @@ public sealed partial class MainWindow
                 return;
             var archive = PreferenceArchive.Read(picker.FileName);
             var pending = PreferenceArchive.ValidateRules(archive.Rules).Pending;
-            if (System.Windows.MessageBox.Show(this, $"¿Reemplazar preferencias locales con el respaldo del {archive.Date:g}? Unidad anterior: {archive.Target?.Root ?? "Sin seleccionar"}. No se cambian rutas de Windows ni se instalan programas; Guardian quedará desactivado. Reglas/excepciones sin validar que quedarán deshabilitadas: {pending}. Revísalas antes de usar el migrador.", "Recuperación", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (System.Windows.MessageBox.Show(
+                this,
+                $"¿Reemplazar preferencias locales con el respaldo del {archive.Date:g}? " +
+                $"Unidad anterior: {archive.Target?.Root ?? "Sin seleccionar"}. " +
+                "No se cambian rutas de Windows ni se instalan programas; Guardian quedará desactivado. " +
+                $"Reglas/excepciones sin validar que quedarán deshabilitadas: {pending}. " +
+                "Revísalas antes de usar el migrador.",
+                "Recuperación",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,
+                MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
             var disabled = PreferenceArchive.Import(archive);
             Render();
@@ -35,7 +45,10 @@ public sealed partial class MainWindow
     {
         PreferenceBackupActions();
         AddText("Inventario y reglas (formato anterior)", 19, true);
-        AddText("Exporta preferencias, inventario y reglas en un archivo con SHA-256. Contiene rutas locales y datos del equipo: guárdalo de forma privada. Otro volumen no garantiza otro disco físico; utiliza un dispositivo independiente para respaldos importantes.");
+        AddText(
+            "Exporta preferencias, inventario y reglas en un archivo con SHA-256. " +
+            "Contiene rutas locales y datos del equipo: guárdalo de forma privada. " +
+            "Otro volumen no garantiza otro disco físico; utiliza un dispositivo independiente para respaldos importantes.");
         var output = QueryBox();
         AddAsyncButton("Exportar configuración e inventario", async () =>
         {
@@ -57,7 +70,14 @@ public sealed partial class MainWindow
             {
                 var p = await Task.Run(() => BackupService.Read(dlg.FileName), token);
                 reviewed = p;
-                output.Text = $"Fecha: {p.Date:g}\nUnidad registrada: {p.Target?.Root ?? "No configurada"}\nReglas: {p.Rules.Rules?.Length ?? 0}\nExcepciones: {p.Rules.Exceptions?.Length ?? 0}\nPerfil: {p.Profile.Name}\nInventario: {p.Inventory.Length}\nIntegridad comprobada; no acredita autenticidad. No se ha aplicado ningún ajuste.";
+                output.Text =
+                    $"Fecha: {p.Date:g}\n" +
+                    $"Unidad registrada: {p.Target?.Root ?? "No configurada"}\n" +
+                    $"Reglas: {p.Rules.Rules?.Length ?? 0}\n" +
+                    $"Excepciones: {p.Rules.Exceptions?.Length ?? 0}\n" +
+                    $"Perfil: {p.Profile.Name}\n" +
+                    $"Inventario: {p.Inventory.Length}\n" +
+                    "Integridad comprobada; no acredita autenticidad. No se ha aplicado ningún ajuste.";
             });
         });
         AddMutationButton("Incorporar reglas y excepciones del respaldo inspeccionado", () =>
@@ -67,7 +87,14 @@ public sealed partial class MainWindow
                 status.Text = "Inspecciona primero un respaldo.";
                 return;
             }
-            if (System.Windows.MessageBox.Show(this, "¿Incorporar reglas y excepciones compatibles? Se conservan las actuales. No se activará Guardian, no se cambiarán discos ni se aplicarán planes de energía.", "Restauración de preferencias", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (System.Windows.MessageBox.Show(
+                this,
+                "¿Incorporar reglas y excepciones compatibles? Se conservan las actuales. " +
+                "No se activará Guardian, no se cambiarán discos ni se aplicarán planes de energía.",
+                "Restauración de preferencias",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,
+                MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
             BackupService.ImportRules(reviewed);
             output.Text = "Preferencias compatibles incorporadas.";
@@ -89,11 +116,16 @@ public sealed partial class MainWindow
             await RunDiagnostic("Respaldando selección...", async token => { output.Text = string.Join(Environment.NewLine, await Task.Run(() =>
                 BackupService.CopyMany(files, dest, token), token)); }, deferDuringGaming: true);
         });
-        AddText("Las copias interrumpidas pueden dejar un archivo .configmipc-partial; no se publica como copia terminada ni se elimina automáticamente. No es una imagen del sistema ni un respaldo recursivo de carpetas.");
+        AddText(
+            "Las copias interrumpidas pueden dejar un archivo .configmipc-partial; " +
+            "no se publica como copia terminada ni se elimina automáticamente. " +
+            "No es una imagen del sistema ni un respaldo recursivo de carpetas.");
     }
     private void HistoryView()
     {
-        AddText("Hasta 1.000 eventos recientes de Guardian, migración, limpieza, configuración y respaldos. Los registros de recuperación no se eliminan al rotar los eventos.");
+        AddText(
+            "Hasta 1.000 eventos recientes de Guardian, migración, limpieza, configuración y respaldos. " +
+            "Los registros de recuperación no se eliminan al rotar los eventos.");
         var items = LocalHistory.Read();
         var grid = MakeGrid(items, [("Fecha", "Date"), ("Tipo", "Kind"), ("Elemento", "Subject"), ("Estado", "State"), ("Detalle", "Detail")]);
         content.Children.Add(grid);
@@ -114,18 +146,30 @@ public sealed partial class MainWindow
                 status.Text = "Selecciona un ajuste.";
                 return;
             }
-            if (System.Windows.MessageBox.Show(this, $"¿Restaurar {change.Subject} a {change.Old ?? "(sin valor)"}? Solo si el estado actual coincide con el registrado.", "Confirmar", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (System.Windows.MessageBox.Show(
+                this,
+                $"¿Restaurar {change.Subject} a {change.Old ?? "(sin valor)"}? " +
+                "Solo si el estado actual coincide con el registrado.",
+                "Confirmar",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,
+                MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
             SettingsRecovery.Restore(change);
             Render();
             status.Text = "Ajuste restaurado y comprobado.";
         });
         AddButton("Ir a perfiles para restaurar energía", () => menu.SelectedIndex = 15);
-        AddText("La recuperación de rutas que conservaron archivos no mueve ni borra datos. Los registros antiguos exigen carpetas vacías y volumen identificado; sin identidad se requiere recuperación manual. No se reconstruyen archivos eliminados por limpieza.");
+        AddText(
+            "La recuperación de rutas que conservaron archivos no mueve ni borra datos. " +
+            "Los registros antiguos exigen carpetas vacías y volumen identificado; " +
+            "sin identidad se requiere recuperación manual. No se reconstruyen archivos eliminados por limpieza.");
     }
     private void UpdateView()
     {
-        AddText("Consulta el paquete portable publicado para el commit actual de main. Consulta también al iniciar y cada seis horas; solo instala con autorización.");
+        AddText(
+            "Consulta el paquete portable publicado para el commit actual de main. " +
+            "Consulta también al iniciar y cada seis horas; solo instala con autorización.");
         var output = QueryBox();
         ReleaseCheck? release = null;
         AddAsyncButton("Buscar actualización", async () =>
@@ -168,7 +212,11 @@ public sealed partial class MainWindow
             await RunDiagnostic("Verificando SHA-256...", async token => { await Task.Run(() => UpdateService.Verify(open.FileName,
                 checkedRelease, token), token); output.Text = "El tamaño y SHA-256 coinciden con GitHub. No se ha ejecutado el archivo."; });
         });
-        AddText("La coincidencia de hash no sustituye una firma digital del editor. La actualización portable comprueba el paquete, espera el cierre y prueba la interfaz antes de sustituir el ejecutable. Conserva una copia anterior. Desactiva Guardian antes de actualizar. Para instalaciones administradas por Git usa Iniciar.cmd.");
+        AddText(
+            "La coincidencia de hash no sustituye una firma digital del editor. " +
+            "La actualización portable comprueba el paquete, espera el cierre y prueba la interfaz antes de sustituir el ejecutable. " +
+            "Conserva una copia anterior. Desactiva Guardian antes de actualizar. " +
+            "Para instalaciones administradas por Git usa Iniciar.cmd.");
     }
     private void SettingsView()
     {
@@ -180,7 +228,12 @@ public sealed partial class MainWindow
             if (SafetyGate.RetirementEnabled)
                 SafetyGate.RetirementEnabled = false;
             else if (System.Windows.MessageBox.Show(this,
-                "Versión candidata. Habilita solo tras respaldar datos y para probar con archivos desechables. Los retiros siguen requiriendo autorización individual y son permanentes. ¿Continuar?", "Seguridad", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)
+                "Versión candidata. Habilita solo tras respaldar datos y para probar con archivos desechables. " +
+                "Los retiros siguen requiriendo autorización individual y son permanentes. ¿Continuar?",
+                "Seguridad",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,
+                MessageBoxResult.No) == MessageBoxResult.Yes)
                 SafetyGate.RetirementEnabled = true;
             Render();
         });
@@ -188,8 +241,15 @@ public sealed partial class MainWindow
         var rules = RuleStore.Load();
         var profile = ProfileService.Load();
         var guardian = GuardianStore.Settings();
-        AddText($"Unidad preferida: {target?.Root ?? "Sin seleccionar"} · Nivel: {rules.Level} · Perfil: {profile.Name}\nGuardian: {(guardian.Enabled ? "Habilitado" : "Desactivado")} · Inicio con Windows: {(guardian.StartWithWindows ? "Sí" : "No")}");
-        AddText("Usa el selector superior de Ajustes para configurar Guardian, reglas, unidad, respaldos y actualizaciones. Los perfiles de energía están en Gaming.");
-        AddText("Configuraciones y registros en el perfil local de Windows. No se envían archivos personales a servicios externos. La consulta de actualizaciones y WinGet requieren internet.");
+        AddText(
+            $"Unidad preferida: {target?.Root ?? "Sin seleccionar"} · Nivel: {rules.Level} · Perfil: {profile.Name}\n" +
+            $"Guardian: {(guardian.Enabled ? "Habilitado" : "Desactivado")} · Inicio con Windows: {(guardian.StartWithWindows ? "Sí" : "No")}");
+        AddText(
+            "Usa el selector superior de Ajustes para configurar Guardian, reglas, unidad, respaldos y actualizaciones. " +
+            "Los perfiles de energía están en Gaming.");
+        AddText(
+            "Configuraciones y registros en el perfil local de Windows. " +
+            "No se envían archivos personales a servicios externos. " +
+            "La consulta de actualizaciones y WinGet requieren internet.");
     }
 }

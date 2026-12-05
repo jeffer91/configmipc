@@ -9,8 +9,13 @@ public sealed partial class MainWindow
     private string? migrationInput;
     private void MigrationView()
     {
-        AddText("Traslado asistido individual: primero copia y verifica, después autoriza retirar el original. Solo archivos personales compatibles en NTFS. No se trasladan programas ni carpetas.");
-        AddText("Se conservan contenido, creación y última modificación. Los permisos heredados del destino pueden ser diferentes. Se rechazan flujos alternativos, archivos especiales, enlaces y archivos bloqueados. No se garantiza detectar toda dependencia o sincronización.");
+        AddText(
+            "Traslado asistido individual: primero copia y verifica, después autoriza retirar el original. " +
+            "Solo archivos personales compatibles en NTFS. No se trasladan programas.");
+        AddText(
+            "Se conservan contenido, creación y última modificación. Los permisos heredados del destino pueden ser diferentes. " +
+            "Se rechazan flujos alternativos, archivos especiales, enlaces y archivos bloqueados. " +
+            "No se garantiza detectar toda dependencia o sincronización.");
         var path = new TextBox { Margin = new Thickness(0, 8, 0, 8), Text = migrationInput ?? "" };
         migrationInput = null;
         content.Children.Add(path);
@@ -26,7 +31,15 @@ public sealed partial class MainWindow
         {
             planPanel.Children.Clear();
             var plan = MigrationService.Preview(path.Text);
-            planPanel.Children.Add(new TextBlock { Text = $"Origen: {plan.Source}\nDestino: {plan.Destination}\nTamaño: {plan.Bytes / 1048576d:N2} MB\nLa primera operación conserva el original.", TextWrapping = TextWrapping.Wrap });
+            planPanel.Children.Add(new TextBlock
+            {
+                Text =
+                    $"Origen: {plan.Source}\n" +
+                    $"Destino: {plan.Destination}\n" +
+                    $"Tamaño: {plan.Bytes / 1048576d:N2} MB\n" +
+                    "La primera operación conserva el original.",
+                TextWrapping = TextWrapping.Wrap
+            });
             var copy = new Button { Content = "Autorizar copia verificada", Margin = new Thickness(0, 8, 0, 8),
                 HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(10) };
             copy.Click += async (_, _) =>
@@ -61,7 +74,14 @@ public sealed partial class MainWindow
             }
             var plans = dlg.FileNames.Select(MigrationService.Preview).ToArray();
             var details = string.Join("\n", plans.Select(p => $"{p.Source} → {p.Destination}"));
-            if (System.Windows.MessageBox.Show(this, $"¿Autorizar copia de {plans.Length} archivos, {plans.Sum(p => p.Bytes) / 1048576d:N1} MB? Se conservan todos los originales.\n" + details, "Autorizar lote", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (System.Windows.MessageBox.Show(
+                this,
+                $"¿Autorizar copia de {plans.Length} archivos, {plans.Sum(p => p.Bytes) / 1048576d:N1} MB? " +
+                "Se conservan todos los originales.\n" + details,
+                "Autorizar lote",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question,
+                MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
             await RunDiagnostic("Copiando lote y verificando SHA-256...", async token =>
             {
@@ -134,7 +154,11 @@ public sealed partial class MainWindow
                 status.Text = "Selecciona un registro.";
                 return;
             }
-            var prompt = restore ? $"¿Recuperar {r.Source} sin sobrescribir y conservando {r.Destination}?" : $"¿Retirar definitivamente el original {r.Source}? Se comprobará nuevamente la copia {r.Destination} y el contenido. No es un respaldo independiente.";
+            var prompt = restore
+                ? $"¿Recuperar {r.Source} sin sobrescribir y conservando {r.Destination}?"
+                : $"¿Retirar definitivamente el original {r.Source}? " +
+                  $"Se comprobará nuevamente la copia {r.Destination} y el contenido. " +
+                  "No es un respaldo independiente.";
             if (System.Windows.MessageBox.Show(this, prompt, "Autorización específica", MessageBoxButton.YesNo, MessageBoxImage.Warning,
                 MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;

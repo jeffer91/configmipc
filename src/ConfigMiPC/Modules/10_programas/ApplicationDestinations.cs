@@ -17,13 +17,27 @@ internal static class ApplicationDestinations
 {
     internal static readonly DestinationGuide[] Catalog = [
         new("ea","EA app / FC 26",@"Juegos\EA Games","Destino de juegos",
-            "En EA app abre Biblioteca, selecciona un juego y su descarga. Antes de confirmar, selecciona la ubicación de instalación propuesta. Para juegos existentes consulta la ayuda oficial; no muevas carpetas durante descargas.","Comprueba la ubicación en EA app y que el juego abre. El cliente, servicios y temporales pueden seguir en C.","https://help.ea.com/en/articles/platforms/download-and-play-ea-app-games/"),
+            "En EA app abre Biblioteca, selecciona un juego y su descarga. Antes de confirmar, selecciona la ubicación de instalación propuesta. " +
+            "Para juegos existentes consulta la ayuda oficial; no muevas carpetas durante descargas.",
+            "Comprueba la ubicación en EA app y que el juego abre. " +
+            "El cliente, servicios y temporales pueden seguir en C.",
+            "https://help.ea.com/en/articles/platforms/download-and-play-ea-app-games/"),
         new("steam","Steam",@"Juegos\Steam","Biblioteca de juegos",
-            "En Steam abre Parámetros / Almacenamiento. Añade una biblioteca en la unidad preferida con +. Para un juego existente utiliza Mover desde esa pantalla y selecciona la biblioteca. Respalda partidas antes de mover.","Verifica la biblioteca real y la integridad del juego con Steam. Si Steam elige otra subcarpeta, registra esa ruta real.","https://help.steampowered.com/es/faqs/view/4BD4-4528-6B2E-8327"),
+            "En Steam abre Parámetros / Almacenamiento. Añade una biblioteca en la unidad preferida con +. " +
+            "Para un juego existente utiliza Mover desde esa pantalla y selecciona la biblioteca. Respalda partidas antes de mover.",
+            "Verifica la biblioteca real y la integridad del juego con Steam. " +
+            "Si Steam elige otra subcarpeta, registra esa ruta real.",
+            "https://help.steampowered.com/es/faqs/view/4BD4-4528-6B2E-8327"),
         new("obs","OBS Studio",@"Videos\OBS","Grabaciones",
-            "Detén cualquier grabación. En Ajustes / Salida, cambia Ruta de grabación (en modo avanzado, pestaña Grabación). No modifica perfiles ni grabaciones anteriores.","Haz una grabación breve y comprueba el destino real.","https://obsproject.com/kb/standard-recording-output-guide"),
+            "Detén cualquier grabación. En Ajustes / Salida, cambia Ruta de grabación (en modo avanzado, pestaña Grabación). " +
+            "No modifica perfiles ni grabaciones anteriores.",
+            "Haz una grabación breve y comprueba el destino real.",
+            "https://obsproject.com/kb/standard-recording-output-guide"),
         new("vscode","Visual Studio Code",@"Programas\VSCode","Modo portable opcional",
-            "La modalidad portable es una distribución ZIP independiente; no conviertas la instalación User/System existente. Consulta las instrucciones oficiales y respalda extensiones y ajustes. ConfigMiPC no descarga ni instala esa distribución.","Abre la distribución portable y comprueba su carpeta data y su funcionamiento antes de retirar cualquier versión previa.","https://code.visualstudio.com/docs/setup/portable"),
+            "La modalidad portable es una distribución ZIP independiente; no conviertas la instalación User/System existente. " +
+            "Consulta las instrucciones oficiales y respalda extensiones y ajustes. ConfigMiPC no descarga ni instala esa distribución.",
+            "Abre la distribución portable y comprueba su carpeta data y su funcionamiento antes de retirar cualquier versión previa.",
+            "https://code.visualstudio.com/docs/setup/portable"),
         new("npm","Node.js / npm",@"Cache\NPM","Caché npm",
 "ConfigMiPC puede configurar NPM_CONFIG_CACHE en el entorno de usuario con autorización y registro reversible. No mueve ni borra la caché anterior.",
 "Abre una nueva terminal y ejecuta npm config get cache. La configuración de proyecto puede prevalecer.",
@@ -32,7 +46,11 @@ internal static class ApplicationDestinations
 "ConfigMiPC puede configurar PIP_CACHE_DIR en el entorno de usuario con autorización y registro reversible. No mueve ni borra la caché anterior.",
 "Abre una nueva terminal y ejecuta python -m pip cache dir. Verifica la ruta en el entorno que utilizas.",
             "https://pip.pypa.io/en/stable/topics/caching/","pip"),
-        new("uv","Python / uv",@"Cache\UV","Caché uv","Configura UV_CACHE_DIR solo si utilizas uv; cierra antes sus procesos. El rendimiento puede disminuir si los entornos están en otro volumen.","En una nueva terminal ejecuta uv cache dir.","https://docs.astral.sh/uv/concepts/cache/","uv"),
+        new("uv", "Python / uv", @"Cache\UV", "Caché uv",
+            "Configura UV_CACHE_DIR solo si utilizas uv; cierra antes sus procesos. " +
+            "El rendimiento puede disminuir si los entornos están en otro volumen.",
+            "En una nueva terminal ejecuta uv cache dir.",
+            "https://docs.astral.sh/uv/concepts/cache/", "uv"),
         new("nuget-http","NuGet / caché HTTP",@"Cache\NUGET-HTTP","Caché HTTP",
 "Configura NUGET_HTTP_CACHE_PATH. No mueve paquetes globales ni borra caché anterior.",
 "En una nueva terminal ejecuta dotnet nuget locals http-cache --list.",
