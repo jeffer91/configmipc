@@ -133,7 +133,11 @@ string.IsNullOrWhiteSpace(x.Subject) || x.Verdict is not ("Útil" or "No útil" 
             ["optimization-outcomes"] = JsonSerializer.Serialize(data.Outcomes ?? OptimizationOutcome.History())
         });
         // The saved drive identity is informational; selecting it again is a separate authorized step.
-        LocalHistory.Add("Respaldo", "Preferencias", $"Importadas; {pending} reglas/excepciones sin validar quedaron deshabilitadas. Guardian desactivado y unidad pendiente de revisión.");
+        LocalHistory.Add(
+            "Respaldo",
+            "Preferencias",
+            $"Importadas; {pending} reglas/excepciones sin validar quedaron deshabilitadas. " +
+            "Guardian desactivado y unidad pendiente de revisión.");
         return pending;
     }
 }

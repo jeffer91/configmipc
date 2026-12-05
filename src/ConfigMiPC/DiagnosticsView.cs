@@ -78,7 +78,9 @@ public sealed partial class MainWindow
     }
     private void Hardware()
     {
-        AddText("Diagnóstico rápido mediante funciones nativas de Windows, sin PowerShell ni WMI. El diagnóstico detallado es opcional y se interrumpe si los proveedores no responden.");
+        AddText(
+            "Diagnóstico rápido mediante funciones nativas de Windows, sin PowerShell ni WMI. " +
+            "El diagnóstico detallado es opcional y se interrumpe si los proveedores no responden.");
         var output = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, AcceptsReturn = true,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MinHeight = 150, MaxHeight = 500, Margin = new Thickness(0, 12, 0, 0) };
         AddAsyncButton("Consultar hardware (rápido)", async () => await RunDiagnostic("Consultando hardware nativo...", async token =>
@@ -138,8 +140,13 @@ public sealed partial class MainWindow
     }
     private void Audit()
     {
-        AddText("Analiza únicamente carpetas personales conocidas del disco del sistema, incluidas ubicaciones antiguas tras redirección. No recorre todo el disco.");
-        AddText("Omite enlaces, carpetas protegidas, sincronización reconocible y atributos de riesgo. No comprueba archivos abiertos, enlaces físicos ni dependencias; los tamaños son lógicos, no espacio recuperable garantizado.");
+        AddText(
+            "Analiza únicamente carpetas personales conocidas del disco del sistema, " +
+            "incluidas ubicaciones antiguas tras redirección. No recorre todo el disco.");
+        AddText(
+            "Omite enlaces, carpetas protegidas, sincronización reconocible y atributos de riesgo. " +
+            "No comprueba archivos abiertos, enlaces físicos ni dependencias; " +
+            "los tamaños son lógicos, no espacio recuperable garantizado.");
         var resultPanel = new StackPanel();
         AddAsyncButton("Iniciar auditoría de solo lectura", async () => await RunDiagnostic("Analizando carpetas personales...", async token =>
         {
