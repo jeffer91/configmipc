@@ -8,7 +8,10 @@
     <Nullable>enable</Nullable>
     <AssemblyName>ConfigMiPC.SmokeTests</AssemblyName>
   </PropertyGroup>
-  <ItemGroup><ProjectReference Include="../../src/ConfigMiPC/ConfigMiPC.csproj" /></ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/ConfigMiPC/ConfigMiPC.csproj" />
+    <ProjectReference Include="../../src/ConfigMiPC.Core/ConfigMiPC.Core.csproj" />
+  </ItemGroup>
   <ItemGroup>
     <None Include="../fixtures/rc14-contracts.json" Link="fixtures/rc14-contracts.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

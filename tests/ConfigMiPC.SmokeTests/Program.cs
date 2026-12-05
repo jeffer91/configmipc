@@ -455,5 +455,16 @@ finally
     if (Directory.Exists(contractLockFolder))
         Directory.Delete(contractLockFolder, true);
 }
+// The migrated services must reside in the non-graphical assembly.
+var coreAssembly = typeof(LocalDatabase).Assembly;
+Assert(coreAssembly.GetName().Name == "ConfigMiPC.Core" && coreAssembly != typeof(ConfigMiPC.MainWindow).Assembly,
+    "Arquitectura: núcleo separado de la aplicación gráfica");
+Assert(new[] { typeof(OperationJournal), typeof(OperationGate), typeof(OperationCoordinator),
+    typeof(SafetyGate), typeof(WizardProgress), typeof(WindowsQuery) }.All(type => type.Assembly == coreAssembly),
+    "Arquitectura: los siete servicios iniciales pertenecen a Core");
+var coreReferences = coreAssembly.GetReferencedAssemblies().Select(reference => reference.Name ?? "").ToArray();
+Assert(!coreReferences.Any(name => name is "ConfigMiPC" or "PresentationFramework" or "PresentationCore" or "WindowsBase" or "System.Windows.Forms"
+    || name.StartsWith("Wpf.Ui", StringComparison.OrdinalIgnoreCase) || name.StartsWith("WPF-UI", StringComparison.OrdinalIgnoreCase)),
+    "Arquitectura: Core no referencia la interfaz ni bibliotecas gráficas");
 PersistenceCompatibilityTests.Run(Assert);
 Console.WriteLine("Pruebas de humo completadas.");

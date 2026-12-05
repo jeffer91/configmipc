@@ -8,6 +8,7 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Set-Location -LiteralPath $root
 $project = 'src/ConfigMiPC/ConfigMiPC.csproj'
 $tests = 'tests/ConfigMiPC.SmokeTests/ConfigMiPC.SmokeTests.csproj'
+$core = 'src/ConfigMiPC.Core/ConfigMiPC.Core.csproj'
 
 function Format-Project([string]$ProjectPath) {
     # Check the formatter on a disposable deliberately unformatted source file.
@@ -72,7 +73,7 @@ if ($LASTEXITCODE -ne 0) { throw 'No se pudo inventariar C#' }
 $allowed = @()
 switch ($Group) {
     'core' {
-        $allowed = @($trackedCs | Where-Object { $_ -like 'src/ConfigMiPC/Core/*' })
+        $allowed = @($trackedCs | Where-Object { $_ -like 'src/ConfigMiPC/Core/*' -or $_ -like 'src/ConfigMiPC.Core/*' })
     }
     'modules' {
         $allowed = @($trackedCs | Where-Object { $_ -like 'src/ConfigMiPC/Modules/*' })
@@ -85,6 +86,7 @@ switch ($Group) {
 }
 if ($allowed.Count -eq 0) { throw "No hay archivos en $Group" }
 Format-Project $project
+if ($Group -eq 'core') { Format-Project $core }
 if ($Group -eq 'ui-tests') { Format-Project $tests }
 $allChanges = @(git diff --name-only --)
 if ($LASTEXITCODE -ne 0) { throw 'No se pudo leer el diff' }
