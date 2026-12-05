@@ -25,8 +25,25 @@ function Format-Project([string]$ProjectPath) {
             throw 'El formateador no modifico correctamente el archivo de control'
         }
         Write-Host "FORMAT_PROBE_OK $ProjectPath"
-        & dotnet format whitespace $ProjectPath --no-restore --verify-no-changes --verbosity normal
-        if ($LASTEXITCODE -ne 0) { throw 'El formato no es estable' }
+        # Roslyn may need another pass after moving braces or multiline blocks.
+        # The last check must pass; never suppress nonconvergent formatting.
+        $stable = $false
+        for ($pass = 1; $pass -le 5; $pass++) {
+            & dotnet format whitespace $ProjectPath --no-restore --verify-no-changes --verbosity minimal
+            $verifyExit = $LASTEXITCODE
+            if ($verifyExit -eq 0) {
+                $stable = $true
+                Write-Host "FORMAT_STABLE $ProjectPath : comprobacion $pass"
+                break
+            }
+            if ($verifyExit -ne 2 -or $pass -eq 5) {
+                throw "El formato no es estable o fallo el SDK: codigo $verifyExit, comprobacion $pass"
+            }
+            Write-Host "FORMAT_RETRY $ProjectPath : pasada adicional $pass"
+            & dotnet format whitespace $ProjectPath --no-restore --verbosity normal
+            if ($LASTEXITCODE -ne 0) { throw 'Formato adicional fallido' }
+        }
+        if (-not $stable) { throw 'El formato no es estable' }
     } finally {
         if (Test-Path -LiteralPath $probe) { Remove-Item -LiteralPath $probe -Force }
     }
