@@ -49,11 +49,3 @@ CI 147 aprobada. Este lote:
 Se mantiene la conversión histórica de BatteryLifePercent: WinForms limita a 1 los valores superiores a 100, incluido el código desconocido 255. Es una limitación heredada, no una prueba de que la batería esté cargada; no se modifica la política de datos faltantes en B1.2. Se conserva la consulta por propiedad y el umbral de 20 % de RC14. Referencias: https://source.dot.net/System.Windows.Forms/System/Windows/Forms/PowerStatus.cs.html y https://learn.microsoft.com/windows/win32/api/winbase/ns-winbase-system_power_status .
 
 El motor Guardian y su bandeja aún no se separan en este lote. Se revisará el hilo de sincronización, la cancelación y la exclusión mutua antes de trasladar los demás servicios. No se publican versiones nuevas.
-
-## Cuarto lote — seis servicios sin dependencias de interfaz
-
-CI 148 aprobada antes del lote. Se trasladan los seis archivos conservando sus blobs originales y el namespace ConfigMiPC.Modules:
-- Platform: HardwareService, NativeHardware, SetupService, StartupService y SecurityService.
-- Data: StorageHistory.
-
-NativeHardware consume VolumeService, ya migrado; HardwareService y NativeHardware se trasladan juntos porque el segundo utiliza HardwareService.ProgressInfo. SetupService utiliza PreferredPaths y MigrationNative ya migrados. StorageHistory usa LocalDatabase y VolumeService. SecurityService y StartupService usan WindowsQuery. Se añaden los seis tipos a la comprobación de identidad del ensamblado Core. No se modifica lógica, consultas PowerShell, valores, rutas ni persistencia.
