@@ -128,6 +128,549 @@
         "Verdict": "Útil",
         "Date": "2026-12-05T10:00:00+00:00"
       }
+    ],
+    "computer-health": {
+      "Date": "2020-12-05T10:00:00+00:00",
+      "Tiles": [
+        {
+          "Name": "CPU",
+          "Value": "18 %",
+          "State": "Normal",
+          "Detail": "Muestra",
+          "Percent": 18
+        }
+      ],
+      "CpuProcesses": [
+        "ejemplo"
+      ],
+      "MemoryProcesses": [
+        "ejemplo"
+      ],
+      "Findings": [
+        "Prueba"
+      ],
+      "Details": [
+        "Detalle"
+      ],
+      "Limits": {
+        "Date": "2020-12-05T10:00:00+00:00",
+        "Findings": [
+          {
+            "Name": "CPU",
+            "Value": "80 %",
+            "State": "Revisar",
+            "Detail": "Prueba",
+            "Action": "Revisar"
+          }
+        ],
+        "Power": {
+          "Plan": "381b4222-f694-41f0-9685-ff5bb260df2e",
+          "Ac": 80,
+          "Dc": 60,
+          "FrequencyAc": 2000,
+          "FrequencyDc": 1200,
+          "BoostAc": 1,
+          "BoostDc": 0
+        }
+      },
+      "Series": [
+        {
+          "Name": "CPU",
+          "Values": [
+            18,
+            null,
+            40
+          ]
+        }
+      ],
+      "IoProcesses": [
+        "ejemplo"
+      ]
+    },
+    "continuous-monitor-rc13": {
+      "Id": "11111111-1111-1111-1111-111111111111",
+      "Started": "2020-12-05T10:00:00+00:00",
+      "Updated": "2020-12-05T10:10:00+00:00",
+      "State": "Detenido",
+      "Interval": 5,
+      "DurationSeconds": 60,
+      "Samples": 3,
+      "Metrics": [
+        {
+          "Name": "CPU",
+          "Valid": 2,
+          "Missing": 1,
+          "Last": 40,
+          "Min": 18,
+          "Max": 40,
+          "Mean": 29,
+          "Median": 29,
+          "P95": 40,
+          "HighSamples": 0,
+          "HighSeconds": 0,
+          "LongestHighSeconds": 0,
+          "LongestCorrelatedSeconds": 0
+        }
+      ],
+      "Recent": [
+        {
+          "Date": "2020-12-05T10:00:00+00:00",
+          "Values": {
+            "CPU": 18,
+            "RAM": null
+          },
+          "Processes": [
+            "ejemplo"
+          ]
+        }
+      ],
+      "Processes": [
+        "ejemplo"
+      ],
+      "Error": null,
+      "ActiveSeconds": 15
+    },
+    "continuous-monitor-history": [
+      {
+        "Id": "11111111-1111-1111-1111-111111111111",
+        "Started": "2020-12-05T10:00:00+00:00",
+        "Updated": "2020-12-05T10:10:00+00:00",
+        "State": "Detenido",
+        "Interval": 5,
+        "DurationSeconds": 60,
+        "Samples": 3,
+        "Metrics": [
+          {
+            "Name": "CPU",
+            "Valid": 2,
+            "Missing": 1,
+            "Last": 40,
+            "Min": 18,
+            "Max": 40,
+            "Mean": 29,
+            "Median": 29,
+            "P95": 40,
+            "HighSamples": 0,
+            "HighSeconds": 0,
+            "LongestHighSeconds": 0,
+            "LongestCorrelatedSeconds": 0
+          }
+        ],
+        "Recent": [],
+        "Processes": [
+          "ejemplo"
+        ],
+        "Error": null,
+        "ActiveSeconds": 15
+      }
+    ],
+    "extra-programs": [
+      "Git.Git"
+    ],
+    "extra-programs-v2": [
+      {
+        "Name": "Git",
+        "Id": "Git.Git",
+        "Url": "https://git-scm.com/",
+        "Method": "WinGet",
+        "Source": "winget",
+        "Category": "Utilidades"
+      }
+    ],
+    "folder-growth-v1": [
+      {
+        "Date": "2020-12-05T10:00:00+00:00",
+        "Volume": "vol-a",
+        "Root": "C:\\",
+        "Items": [
+          {
+            "Path": "C:\\Ejemplo\\prueba.tmp",
+            "Bytes": 1073741824,
+            "Entries": 1,
+            "Hidden": 1,
+            "Partial": false,
+            "Association": "Sin asociación",
+            "GiB": 1
+          }
+        ],
+        "Partial": false,
+        "Method": 1
+      }
+    ],
+    "gaming-authorization": {
+      "Game": {
+        "Name": "PokeMMO",
+        "Id": 123,
+        "Started": 637427592000000000
+      },
+      "Date": "2020-12-05T10:00:00+00:00",
+      "AdaptiveReview": true
+    },
+    "gaming-change": {
+      "Game": {
+        "Name": "PokeMMO",
+        "Id": 123,
+        "Started": 637427592000000000
+      },
+      "OriginalPlan": "381b4222-f694-41f0-9685-ff5bb260df2e",
+      "TargetPlan": "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c",
+      "OriginalPriority": 32,
+      "PriorityRequested": true,
+      "AutoRestore": true
+    },
+    "gaming-review": [
+      {
+        "Game": {
+          "Name": "PokeMMO",
+          "Id": 123,
+          "Started": 637427592000000000
+        },
+        "Date": "2020-12-05T10:00:00+00:00",
+        "Cpu": 42,
+        "Memory": 60,
+        "Disk": null,
+        "Phase": "Inicio",
+        "Advice": [
+          "Prueba"
+        ],
+        "Lightweight": true
+      }
+    ],
+    "guardian-state": {
+      "Heartbeat": "2020-12-05T10:00:00+00:00",
+      "NotificationPending": true,
+      "GuardianCpuPercent": 0.1,
+      "GuardianSessionCpuPercent": 0.2,
+      "GuardianPeakSampledBytes": 1048576,
+      "GuardianSessionStarted": "2020-12-05T10:00:00+00:00",
+      "GuardianSamples": 2,
+      "GuardianModes": [
+        {
+          "Mode": "Normal",
+          "Seconds": 100,
+          "CpuSeconds": 0.2,
+          "PeakBytes": 1048576,
+          "Samples": 2,
+          "AverageCpu": 0.2,
+          "PeakMB": 1
+        }
+      ],
+      "DiskBusyPercent": 10,
+      "GuardianWorkingSetBytes": 1048576,
+      "LastAudit": "2020-12-05T10:00:00+00:00",
+      "LastAnomalyAttempt": "2020-12-05T10:00:00+00:00",
+      "LastInventory": "2020-12-05T10:00:00+00:00",
+      "LastUpdateAttempt": "2020-12-05T10:00:00+00:00",
+      "UpdateReviewStatus": "Prueba",
+      "AvailableUpdates": [
+        {
+          "Name": "Git",
+          "Id": "Git.Git",
+          "Source": "winget",
+          "Version": "1.2"
+        }
+      ],
+      "Status": "Activo",
+      "Error": "Ejemplo",
+      "SpaceLevel": "Atención",
+      "Disks": [
+        {
+          "Date": "2020-12-05T10:00:00+00:00",
+          "Root": "C:\\",
+          "Serial": "vol-a",
+          "FreeBytes": 1073741824,
+          "TotalBytes": 2147483648
+        }
+      ],
+      "Alerts": [
+        {
+          "Date": "2020-12-05T10:00:00+00:00",
+          "Kind": "Espacio",
+          "Message": "Prueba",
+          "Path": "C:\\Ejemplo\\prueba.tmp",
+          "Destination": "D:\\Ejemplo",
+          "Bytes": 1048576,
+          "ModifiedUtc": "2020-12-05T10:00:00Z"
+        }
+      ],
+      "Apps": [
+        {
+          "Key": "app:ejemplo",
+          "Name": "Ejemplo",
+          "Version": "1.2",
+          "Location": "D:\\Programas\\Ejemplo",
+          "ExecutableHint": "ejemplo.exe"
+        }
+      ],
+      "Usage": [
+        {
+          "Key": "app:ejemplo",
+          "LastSeen": "2020-12-05T10:00:00+00:00"
+        }
+      ],
+      "Habits": [
+        {
+          "Date": "2020-12-05T10:00:00+00:00",
+          "LowLoad": true,
+          "Quiet": false
+        }
+      ],
+      "Files": [
+        {
+          "Path": "C:\\Ejemplo\\prueba.tmp",
+          "Bytes": 1048576,
+          "Category": "Temporal",
+          "Assessment": "Prueba",
+          "Modified": "2020-12-05T10:00:00Z",
+          "SizeMB": 1
+        }
+      ],
+      "Roots": [
+        "C:\\"
+      ],
+      "AuditedBytes": 1048576,
+      "AuditPartial": true,
+      "PendingEvents": [
+        {
+          "Key": "C:\\Ejemplo\\prueba.tmp",
+          "Value": "2020-12-05T10:00:00+00:00"
+        }
+      ],
+      "LastAuditRoots": [
+        "C:\\"
+      ],
+      "DownloadPath": "D:\\Descargas",
+      "KnownPaths": {
+        "Downloads": "D:\\Descargas"
+      },
+      "NpmCache": "D:\\Cache\\npm",
+      "PipCache": "D:\\Cache\\pip",
+      "CacheVariables": {
+        "npm_config_cache": "D:\\Cache\\npm",
+        "PIP_CACHE_DIR": null
+      },
+      "LastWeeklyReview": "2020-12-05T10:00:00+00:00",
+      "LastMonthlyReview": "2020-12-05T10:00:00+00:00",
+      "PathsInitialized": true,
+      "IsRecent": false
+    },
+    "hardware-review": {
+      "Date": "2020-12-05T10:00:00+00:00",
+      "Machine": "PC-PRUEBA",
+      "Build": 26100
+    },
+    "optimization-outcomes": [
+      {
+        "Id": "11111111-1111-1111-1111-111111111111",
+        "Date": "2020-12-05T10:10:00+00:00",
+        "Action": "Ajustar energía",
+        "Metric": "CPU",
+        "Before": "2020-12-05T10:00:00+00:00",
+        "After": "2020-12-05T10:10:00+00:00",
+        "Change": -10,
+        "Verdict": "Carga menor observada"
+      }
+    ],
+    "performance-review": [
+      {
+        "Date": "2020-12-05T10:00:00+00:00",
+        "Cpu": 18,
+        "Memory": 45,
+        "Disk": null,
+        "Findings": [
+          "Prueba"
+        ],
+        "Processes": [
+          "ejemplo"
+        ],
+        "CpuProcesses": [
+          "ejemplo"
+        ],
+        "Series": [
+          {
+            "Name": "CPU",
+            "Values": [
+              18,
+              null,
+              40
+            ]
+          }
+        ],
+        "IoProcesses": [
+          "ejemplo"
+        ]
+      }
+    ],
+    "program-location-snapshot": {
+      "Date": "2020-12-05T10:00:00+00:00",
+      "Apps": [
+        {
+          "Key": "app:ejemplo",
+          "Name": "Ejemplo",
+          "Version": "1.2",
+          "Location": "D:\\Programas\\Ejemplo",
+          "ExecutableHint": "ejemplo.exe"
+        }
+      ]
+    },
+    "program-results": {
+      "winget:GIT.GIT": "Instalado"
+    },
+    "residue-baselines": [
+      {
+        "Id": "11111111-1111-1111-1111-111111111111",
+        "Date": "2020-12-05T10:00:00+00:00",
+        "Candidates": [
+          {
+            "Kind": "Carpeta",
+            "Location": "C:\\Ejemplo",
+            "Evidence": "Prueba",
+            "Bytes": 1048576
+          }
+        ],
+        "Temporaries": [
+          {
+            "Path": "C:\\Ejemplo\\prueba.tmp",
+            "Bytes": 1048576,
+            "ModifiedUtc": "2020-12-05T10:00:00Z",
+            "Identity": "archivo-a",
+            "Volume": "vol-a",
+            "Hash": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "SizeMB": 1
+          }
+        ]
+      }
+    ],
+    "residue-recovery": [
+      {
+        "Id": "11111111-1111-1111-1111-111111111111",
+        "Date": "2020-12-05T10:00:00+00:00",
+        "Program": "Ejemplo",
+        "File": {
+          "Path": "C:\\Ejemplo\\prueba.tmp",
+          "Bytes": 1048576,
+          "ModifiedUtc": "2020-12-05T10:00:00Z",
+          "Identity": "archivo-a",
+          "Volume": "vol-a",
+          "Hash": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "SizeMB": 1
+        },
+        "Backup": "D:\\Respaldos\\prueba.tmp",
+        "BackupVolume": "vol-b",
+        "CreatedUtc": "2020-12-05T10:00:00Z",
+        "State": "Copiado"
+      }
+    ],
+    "residue-retirement": [
+      {
+        "Id": "11111111-1111-1111-1111-111111111111",
+        "Date": "2020-12-05T10:00:00+00:00",
+        "Program": "Ejemplo",
+        "Path": "C:\\Ejemplo\\prueba.tmp",
+        "State": "Retirado"
+      }
+    ],
+    "startup-backups": [
+      {
+        "Entry": {
+          "Name": "Ejemplo",
+          "Command": "D:\\Programas\\Ejemplo\\ejemplo.exe",
+          "Kind": 1
+        },
+        "Date": "2020-12-05T10:00:00+00:00",
+        "State": "Deshabilitado"
+      }
+    ],
+    "storage-anomalies-v1": {
+      "Baselines": [
+        {
+          "Date": "2020-12-05T10:00:00+00:00",
+          "Volume": "vol-a",
+          "Root": "C:\\",
+          "Entries": [
+            {
+              "Path": "C:\\Ejemplo\\prueba.tmp",
+              "Directory": false,
+              "Hidden": true,
+              "Linked": false
+            }
+          ],
+          "Complete": true
+        }
+      ],
+      "Report": {
+        "Date": "2020-12-05T10:00:00+00:00",
+        "Scopes": [
+          {
+            "Date": "2020-12-05T10:00:00+00:00",
+            "Volume": "vol-a",
+            "Root": "C:\\",
+            "Entries": [
+              {
+                "Path": "C:\\Ejemplo\\prueba.tmp",
+                "Directory": false,
+                "Hidden": true,
+                "Linked": false
+              }
+            ],
+            "Complete": true
+          }
+        ],
+        "Findings": [
+          {
+            "Date": "2020-12-05T10:00:00+00:00",
+            "Root": "C:\\",
+            "Path": "C:\\Ejemplo\\prueba.tmp",
+            "Kind": "Nuevo",
+            "Detail": "Prueba"
+          }
+        ],
+        "Notices": [
+          "Muestra"
+        ]
+      }
+    },
+    "storage-history": [
+      {
+        "Date": "2020-12-05T10:00:00+00:00",
+        "Root": "C:\\",
+        "Serial": "vol-a",
+        "FreeBytes": 1073741824,
+        "TotalBytes": 2147483648,
+        "FreeGB": 1
+      }
+    ],
+    "system-storage-review": {
+      "Date": "2020-12-05T10:00:00+00:00",
+      "Root": "C:\\",
+      "Rows": [
+        {
+          "Category": "Ejemplo",
+          "Path": "C:\\Ejemplo\\prueba.tmp",
+          "Advice": "Revisar",
+          "Bytes": 1073741824,
+          "Entries": 1,
+          "Hidden": 1,
+          "Skipped": 0,
+          "Partial": false,
+          "GB": 1
+        }
+      ],
+      "Partial": false
+    },
+    "uninstall-review": [
+      {
+        "Id": "11111111-1111-1111-1111-111111111111",
+        "Date": "2020-12-05T10:00:00+00:00",
+        "App": {
+          "Key": "app:ejemplo",
+          "Name": "Ejemplo",
+          "Version": "1.2",
+          "Location": "D:\\Programas\\Ejemplo",
+          "ExecutableHint": "ejemplo.exe"
+        },
+        "State": "Pendiente"
+      }
     ]
   },
   "target": {
@@ -210,7 +753,24 @@
     "Selected": [
       "winget:Git.Git"
     ],
-    "Habits": [],
-    "Outcomes": []
+    "Habits": [
+      {
+        "Date": "2020-12-05T10:00:00+00:00",
+        "LowLoad": true,
+        "Quiet": false
+      }
+    ],
+    "Outcomes": [
+      {
+        "Id": "11111111-1111-1111-1111-111111111111",
+        "Date": "2020-12-05T10:10:00+00:00",
+        "Action": "Ajustar energía",
+        "Metric": "CPU",
+        "Before": "2020-12-05T10:00:00+00:00",
+        "After": "2020-12-05T10:10:00+00:00",
+        "Change": -10,
+        "Verdict": "Carga menor observada"
+      }
+    ]
   }
 }

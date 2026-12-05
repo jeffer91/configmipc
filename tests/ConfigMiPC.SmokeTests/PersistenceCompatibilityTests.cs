@@ -60,8 +60,42 @@ internal static class PersistenceCompatibilityTests
             Check<bool>("dashboard-dark");
             Check<UsagePreference[]>("guardian-usage-preferences");
             Check<OptimizationRating[]>("optimization-feedback");
+            Check<HealthSnapshot>("computer-health");
+            Check<MonitorSession>("continuous-monitor-rc13");
+            Check<MonitorSession[]>("continuous-monitor-history");
+            Check<string[]>("extra-programs");
+            Check<ProgramEntry[]>("extra-programs-v2");
+            Check<FolderGrowthSnapshot[]>("folder-growth-v1");
+            Check<GamingAuthorization>("gaming-authorization");
+            Check<GamingChange>("gaming-change");
+            Check<GamingReading[]>("gaming-review");
+            Check<GuardianState>("guardian-state", "guardian-state.json");
+            // RC14 keeps HardwareReview private inside MainWindow. Locate the
+            // actual model, not a duplicate DTO that could hide schema changes.
+            var hardwareType = new[] { typeof(ConfigMiPC.MainWindow).Assembly, typeof(GuardianSettings).Assembly }
+                .Distinct().SelectMany(a => a.GetTypes()).Single(t => t.Name == "HardwareReview");
+            keys.Add("hardware-review");
+            var hardwareRaw = snapshots.GetProperty("hardware-review").GetRawText();
+            db.WriteBatch(new Dictionary<string,string> { ["hardware-review"] = hardwareRaw });
+            var hardware = JsonSerializer.Deserialize(db.Read<JsonElement>("hardware-review").GetRawText(), hardwareType);
+            Equal(hardwareRaw, hardware, "hardware-review lectura RC14");
+            db.Write("hardware-review", hardware);
+            Equal(hardwareRaw, JsonSerializer.Deserialize(new LocalDatabase(dbPath).Read<JsonElement>("hardware-review").GetRawText(), hardwareType),
+                "hardware-review escritura y reapertura");
+            Check<OutcomeRow[]>("optimization-outcomes");
+            Check<PerformanceReading[]>("performance-review");
+            Check<ProgramLocationSnapshot>("program-location-snapshot");
+            Check<Dictionary<string,string>>("program-results");
+            Check<ResidueBaseline[]>("residue-baselines");
+            Check<ResidueCopy[]>("residue-recovery");
+            Check<ResidueRetirementEvent[]>("residue-retirement");
+            Check<StartupBackup[]>("startup-backups");
+            Check<StorageAnomalyState>("storage-anomalies-v1");
+            Check<StorageSample[]>("storage-history", "storage-history.json");
+            Check<SystemStorageSnapshot>("system-storage-review");
+            Check<UninstallReviewRecord[]>("uninstall-review");
             assert(keys.SetEquals(snapshots.EnumerateObject().Select(p => p.Name)),
-                "Todos los snapshots del primer lote tienen una prueba");
+                "Todos los snapshots de la matriz RC14 tienen una prueba");
             var target = root.GetProperty("target").GetRawText();
             Equal(target, JsonSerializer.Deserialize<TargetPreference>(target), "target.json");
             var archive = root.GetProperty("archive").GetRawText();
