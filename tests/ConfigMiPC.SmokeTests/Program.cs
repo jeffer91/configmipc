@@ -466,5 +466,22 @@ var coreReferences = coreAssembly.GetReferencedAssemblies().Select(reference => 
 Assert(!coreReferences.Any(name => name is "ConfigMiPC" or "PresentationFramework" or "PresentationCore" or "WindowsBase" or "System.Windows.Forms"
     || name.StartsWith("Wpf.Ui", StringComparison.OrdinalIgnoreCase) || name.StartsWith("WPF-UI", StringComparison.OrdinalIgnoreCase)),
     "Arquitectura: Core no referencia la interfaz ni bibliotecas gráficas");
+Assert(new[] { typeof(PreferenceStore), typeof(PreferredPaths), typeof(VolumeService),
+    typeof(MigrationNative), typeof(ModuleDefinition), typeof(NavigationLayout), typeof(ModuleCatalog),
+    typeof(WindowsPowerPlatform), typeof(NativePowerStatus) }.All(type => type.Assembly == coreAssembly),
+    "Arquitectura: plataforma, persistencia y catálogo pertenecen a Core");
+Assert(ModuleCatalog.All.Select(module => module.Id).SequenceEqual(Enumerable.Range(1, 24)),
+    "Arquitectura: catálogo conserva los identificadores de los 24 módulos");
+Assert(NativePowerStatus.DecodeLine(0) == PowerLineState.Offline
+    && NativePowerStatus.DecodeLine(1) == PowerLineState.Online
+    && NativePowerStatus.DecodeLine(255) == PowerLineState.Unknown,
+    "Energía nativa: estados sin corriente, con corriente y desconocido");
+Assert(NativePowerStatus.DecodePercent(0) == 0f && NativePowerStatus.DecodePercent(20) == 0.20f
+    && NativePowerStatus.DecodePercent(21) > 0.20f && NativePowerStatus.DecodePercent(100) == 1f,
+    "Energía nativa: porcentaje y umbral de batería baja RC14");
+Assert(NativePowerStatus.DecodePercent(101) == 1f && NativePowerStatus.DecodePercent(255) == 1f,
+    "Energía nativa: conversión histórica WinForms sin cambios");
+var nativeBattery = NativePowerStatus.BatteryLifePercent;
+Assert(nativeBattery >= 0f && nativeBattery <= 1f, "Energía nativa: consulta real en Windows");
 PersistenceCompatibilityTests.Run(Assert);
 Console.WriteLine("Pruebas de humo completadas.");

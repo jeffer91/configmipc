@@ -85,9 +85,8 @@ internal static class ComputerHealth
         details.Add(Safe(NativeHardware.Windows));
         details.Add(Safe(NativeHardware.Graphics));
         var battery = Safe(NativeHardware.Battery);
-        var power = System.Windows.Forms.SystemInformation.PowerStatus;
-        var connected = power.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Online;
-        var known = power.PowerLineStatus != System.Windows.Forms.PowerLineStatus.Unknown;
+        var connected = NativePowerStatus.PowerLineStatus == PowerLineState.Online;
+        var known = NativePowerStatus.PowerLineStatus != PowerLineState.Unknown;
         tiles.Add(new("Alimentación", connected ? "Conectado" : PerformanceService.LowBattery() ? "Batería baja" : known ? "En batería" : "No disponible",
             PerformanceService.LowBattery() ? Review : known ? Normal : Unknown, battery));
         Stage(2, "GPU, salud de discos y sensores");

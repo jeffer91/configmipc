@@ -24,6 +24,8 @@ jobs:
           $errors = $null
           [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $pwd 'tools/Medir-ConfigMiPC-RC14.ps1'), [ref]$tokens, [ref]$errors)
           if ($errors.Count -gt 0) { $errors | Out-String | Write-Error; exit 1 }
+      - name: Compilar núcleo sin interfaz
+        run: dotnet build src/ConfigMiPC.Core/ConfigMiPC.Core.csproj -c Release
       - name: Compilar
         run: dotnet build src/ConfigMiPC/ConfigMiPC.csproj -c Release
       - name: Pruebas de humo aisladas

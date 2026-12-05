@@ -34,8 +34,8 @@ internal static class PerformanceService
     }
     internal static bool LowBattery()
     {
-        var p = System.Windows.Forms.SystemInformation.PowerStatus;
-        return p.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Offline && p.BatteryLifePercent >= 0 && p.BatteryLifePercent <= 0.20f;
+        return NativePowerStatus.PowerLineStatus == PowerLineState.Offline
+            && NativePowerStatus.BatteryLifePercent >= 0 && NativePowerStatus.BatteryLifePercent <= 0.20f;
     }
     internal static async Task<string> Snapshot(CancellationToken token)
     {

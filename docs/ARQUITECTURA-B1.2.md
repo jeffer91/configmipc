@@ -35,3 +35,17 @@ CI 146 aprobada antes de este commit. Se trasladan seis archivos existentes, pre
 - Navigation: ModuleDefinition y NavigationLayout.
 
 MigrationNative se mantiene en el namespace ConfigMiPC.Modules para no modificar consumidores. ModuleCatalog y AssemblyInfo permanecen en el proyecto de la aplicación: el primero depende de Module01–Module24 y el segundo mantiene InternalsVisibleTo del ensamblado existente. No se cambia lógica ni formato de datos. El siguiente paso de migración se ejecuta solo después de CI verde.
+
+## Tercer lote — seis tareas de plataforma y catálogo
+
+CI 147 aprobada. Este lote:
+1. Añade NativePowerStatus en Platform, una consulta de solo lectura a GetSystemPowerStatus.
+2. Sustituye SystemInformation.PowerStatus en ComputerHealth, ContinuousMonitor, PerformanceService y PowerLimitReview.
+3. Traslada PowerPlatform.cs al núcleo sin editar su blob.
+4. Traslada ModuleCatalog y las 24 definiciones ModuleNN a Catalog, preservando blobs, namespaces, títulos, descripciones e IDs.
+5. Añade seis comprobaciones de arquitectura y energía.
+6. Incorpora compilación explícita del proyecto Core de manera independiente en CI.
+
+Se mantiene la conversión histórica de BatteryLifePercent: WinForms limita a 1 los valores superiores a 100, incluido el código desconocido 255. Es una limitación heredada, no una prueba de que la batería esté cargada; no se modifica la política de datos faltantes en B1.2. Se conserva la consulta por propiedad y el umbral de 20 % de RC14. Referencias: https://source.dot.net/System.Windows.Forms/System/Windows/Forms/PowerStatus.cs.html y https://learn.microsoft.com/windows/win32/api/winbase/ns-winbase-system_power_status .
+
+El motor Guardian y su bandeja aún no se separan en este lote. Se revisará el hilo de sincronización, la cancelación y la exclusión mutua antes de trasladar los demás servicios. No se publican versiones nuevas.

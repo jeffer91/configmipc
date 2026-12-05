@@ -56,7 +56,8 @@ internal static class PowerLimitReview
     {
         if (GamingSession.KnownGameOrRecordingRunning() || GamingTuning.Pending() is not null || ProfileService.Load().BeforePlan is not null)
             throw new IOException("Cierra juego/OBS y restaura primero los ajustes de energía o Gaming pendientes.");
-        if (applying && (System.Windows.Forms.SystemInformation.PowerStatus.PowerLineStatus != System.Windows.Forms.PowerLineStatus.Online || ProfileService.Load().Name == "Ahorro energético"))
+        if (applying && (NativePowerStatus.PowerLineStatus != PowerLineState.Online
+            || ProfileService.Load().Name == "Ahorro energético"))
             throw new IOException("Conecta la alimentación y revisa el perfil de ahorro antes de cambiar el máximo de CPU.");
     }
     private static void Write(Guid plan, uint before, uint value, Guid setting)

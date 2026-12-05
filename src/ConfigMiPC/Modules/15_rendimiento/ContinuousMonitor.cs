@@ -256,7 +256,7 @@ internal sealed class ContinuousMonitor(LocalDatabase? database = null)
                 values["ConfigMiPC CPU"] = GuardianTelemetry.Cpu(nowSelf - oldSelf, sw.Elapsed, Environment.ProcessorCount);
                 oldSelf = nowSelf;
                 values["ConfigMiPC RAM MB"] = self.WorkingSet64 / 1048576d;
-                var battery = System.Windows.Forms.SystemInformation.PowerStatus.BatteryLifePercent;
+                var battery = NativePowerStatus.BatteryLifePercent;
                 values["Batería %"] = battery >= 0 && battery <= 1 ? 100d * battery : null;
                 if (gap)
                     foreach (var key in Names)
