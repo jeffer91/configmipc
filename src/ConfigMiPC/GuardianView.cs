@@ -24,12 +24,21 @@ public sealed partial class MainWindow
         var s = GuardianStore.Settings();
         var state = GuardianStore.State();
         AddText(!s.Enabled ? "Desactivado" : state.IsRecent ? state.Status : "Habilitado, sin actividad reciente", 20, true);
-        AddText("Guardian funciona en un proceso separado y en la bandeja del sistema. El inicio autorizado utiliza el Programador de tareas de Windows, con hasta tres reintentos ante fallos. No mueve ni elimina archivos.");
+        AddText(
+            "Guardian funciona en un proceso separado y en la bandeja del sistema. " +
+            "El inicio autorizado utiliza el Programador de tareas de Windows, " +
+            "con hasta tres reintentos ante fallos. No mueve ni elimina archivos.");
         AddText($"Última actividad: {(state.Heartbeat == default ? "Sin registro" : state.Heartbeat.ToLocalTime().ToString("g"))} · Disco: {state.SpaceLevel}");
         if (state.IsRecent)
-            AddText($"Consumo de Guardian: {(state.GuardianCpuPercent is double cpu ? cpu.ToString("N2") + " %" : "Sin muestra")} CPU · {state.GuardianWorkingSetBytes / 1048576d:N1} MB RAM residente.");
+            AddText(
+                $"Consumo de Guardian: {(state.GuardianCpuPercent is double cpu ? cpu.ToString("N2") + " %" : "Sin muestra")} CPU · " +
+                $"{state.GuardianWorkingSetBytes / 1048576d:N1} MB RAM residente.");
         if (state.IsRecent && state.GuardianSessionStarted is not null)
-            AddText($"Sesión Guardian desde {state.GuardianSessionStarted:g} · CPU media acumulada: {state.GuardianSessionCpuPercent?.ToString("N3") ?? "Sin muestra"} % · pico RAM muestreado: {state.GuardianPeakSampledBytes / 1048576d:N1} MB · {state.GuardianSamples} muestras. Los intervalos por modo se muestran abajo.");
+            AddText(
+                $"Sesión Guardian desde {state.GuardianSessionStarted:g} · " +
+                $"CPU media acumulada: {state.GuardianSessionCpuPercent?.ToString("N3") ?? "Sin muestra"} % · " +
+                $"pico RAM muestreado: {state.GuardianPeakSampledBytes / 1048576d:N1} MB · {state.GuardianSamples} muestras. " +
+                "Los intervalos por modo se muestran abajo.");
         if (state.IsRecent && state.GuardianModes.Length > 0)
         {
             AddText("Consumo propio por modo (sesión actual; clasificación aproximada)");
@@ -53,7 +62,9 @@ public sealed partial class MainWindow
         content.Children.Add(dailyUpdates);
         AddText("Última consulta: " + (state.LastUpdateAttempt?.ToLocalTime().ToString("g") ?? "Sin registro") + " · " + state.UpdateReviewStatus);
         content.Children.Add(MakeGrid(state.AvailableUpdates, [("Programa", "Name"), ("Identificador", "Id"), ("Versión instalada", "Version")]));
-        AddText("Resultados parciales de la última consulta; comprueba las actualizaciones desde cada aplicación o su fuente oficial. ConfigMiPC no las instala.");
+        AddText(
+            "Resultados parciales de la última consulta; comprueba las actualizaciones " +
+            "desde cada aplicación o su fuente oficial. ConfigMiPC no las instala.");
         AddText("El espacio libre se evalúa automáticamente según la capacidad del disco.");
         var min = new TextBox { Text = s.MinimumFileMB.ToString(), Width = 100, HorizontalAlignment = HorizontalAlignment.Left };
         AddText("Tamaño mínimo de archivo para recomendaciones, MB (10 a 10.000)");
@@ -91,7 +102,9 @@ public sealed partial class MainWindow
         });
         AddMutationButton("Desactivar y quitar inicio automático", () => { GuardianStore.Disable(); Render(); status.Text = "Desactivación solicitada."; });
         AddButton("Actualizar estado y avisos", Render);
-        AddText($"Cambios pendientes en último registro: {state.PendingEvents.Length} · revisión semanal: {state.LastWeeklyReview:g} · mensual: {state.LastMonthlyReview:g}");
+        AddText(
+            $"Cambios pendientes en último registro: {state.PendingEvents.Length} · " +
+            $"revisión semanal: {state.LastWeeklyReview:g} · mensual: {state.LastMonthlyReview:g}");
     }
     private void GamingWorkspace()
     {
@@ -174,7 +187,18 @@ public sealed partial class MainWindow
             var dialog = new Window { Owner = this, Title = "Autorizar sesión Gaming", Width = 560, Height = 470,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner };
             var panel = new StackPanel { Margin = new Thickness(16) };
-            panel.Children.Add(new TextBlock { Text = $"Juego: {game.Name}\nPlan alto rendimiento: {(preference.Energy ? "Sí" : "No")}\nPrioridad superior a normal: {(preference.Priority ? "Sí" : "No")}\nRestauración: {(preference.AutoRestore ? "Automática, con Guardian" : "Manual")}\nDiagnóstico periódico ligero: {(preference.AdaptiveReview ? "Sí, requiere Guardian" : "No")}\nSelecciona solo aplicaciones que puedas cerrar. Guarda primero tus documentos. No se forzará ningún cierre.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
+            panel.Children.Add(new TextBlock
+            {
+                Text =
+                    $"Juego: {game.Name}\n" +
+                    $"Plan alto rendimiento: {(preference.Energy ? "Sí" : "No")}\n" +
+                    $"Prioridad superior a normal: {(preference.Priority ? "Sí" : "No")}\n" +
+                    $"Restauración: {(preference.AutoRestore ? "Automática, con Guardian" : "Manual")}\n" +
+                    $"Diagnóstico periódico ligero: {(preference.AdaptiveReview ? "Sí, requiere Guardian" : "No")}\n" +
+                    "Selecciona solo aplicaciones que puedas cerrar. Guarda primero tus documentos. No se forzará ningún cierre.",
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 12)
+            });
             var suggestions = GamingPreferences.Load(game.Name).CloseSuggestions ?? [];
             bool Suggested(GamingApplication app) => suggestions.Contains(app.Name, StringComparer.OrdinalIgnoreCase);
             var picks = GamingApplications.Read().OrderByDescending(Suggested).ThenByDescending(a => a.MemoryMB).Take(20).Select(a => (App: a,
@@ -217,7 +241,10 @@ Box: new CheckBox { Content = $"{a.Name} · {a.MemoryMB} MB · PID {a.Id}" + (Su
             await RunDiagnostic("Restaurando ajustes Gaming...", async token => { await GamingTuning.Restore(token); status.Text = "Restauración revisada."; });
         });
         AddText("Recuperación de aplicaciones después de jugar", 19, true);
-        AddText("Historial de solicitudes de cierre. Verifica el proceso original y vuelve a abrir desde Inicio de Windows las aplicaciones que necesites. No se ejecutan rutas ni se recuperan documentos automáticamente.");
+        AddText(
+            "Historial de solicitudes de cierre. Verifica el proceso original y vuelve a abrir " +
+            "desde Inicio de Windows las aplicaciones que necesites. No se ejecutan rutas ni " +
+            "se recuperan documentos automáticamente.");
         var closures = GamingClosureJournal.ReviewOrder(GamingClosureJournal.History());
         AddText($"{closures.Count(GamingClosureJournal.NeedsReview)} solicitudes pendientes de revisión. Se muestran primero las pendientes.");
         var closedGrid = MakeGrid(closures, [("Fecha", "Date"), ("Juego", "Game.Name"), ("Aplicación", "App.Name"), ("Estado", "State")]);
@@ -243,7 +270,9 @@ Box: new CheckBox { Content = $"{a.Name} · {a.MemoryMB} MB · PID {a.Id}" + (Su
         {
             gamingReviewOutput.Text = await GamingReview.Capture(token);
         }));
-        AddText("Captura manual ligera. No aplica ajustes ni mide FPS. Compara la misma escena antes y después. Se distingue presión persistente de una muestra aislada.");
+        AddText(
+            "Captura manual ligera. No aplica ajustes ni mide FPS. " +
+            "Compara la misma escena antes y después. Se distingue presión persistente de una muestra aislada.");
         AddText("Aplicaciones secundarias candidatas", 19, true);
         AddText("Guarda tu trabajo antes de cerrar. La memoria mostrada corresponde al proceso visible, no a toda la aplicación.");
         var secondaryGrid = MakeGrid(GamingApplications.Read(), [("Aplicación", "Name"), ("Proceso", "Id"), ("RAM residente MB", "MemoryMB")]);
@@ -280,7 +309,16 @@ Box: new CheckBox { Content = $"{a.Name} · {a.MemoryMB} MB · PID {a.Id}" + (Su
             var reading = await Task.Run(() => PerformanceReview.Capture(token), token);
             var previous = PerformanceReview.History().Skip(1).FirstOrDefault();
             performanceOutput.Text = string.Join(Environment.NewLine,
-                reading.Findings.Concat(new[] { "Mayor memoria residente (no prueba de causalidad):" }).Concat(reading.Processes).Concat(new[] { "Mayor CPU durante la captura (estimación):" }).Concat(reading.CpuProcesses ?? [])) + (previous is null ? "" : Environment.NewLine + Environment.NewLine + "Comparación con captura anterior:" + Environment.NewLine + PerformanceReview.Compare(previous, reading));
+                reading.Findings
+                    .Concat(new[] { "Mayor memoria residente (no prueba de causalidad):" })
+                    .Concat(reading.Processes)
+                    .Concat(new[] { "Mayor CPU durante la captura (estimación):" })
+                    .Concat(reading.CpuProcesses ?? [])) +
+            (previous is null
+                ? ""
+                : Environment.NewLine + Environment.NewLine +
+                  "Comparación con captura anterior:" + Environment.NewLine +
+                  PerformanceReview.Compare(previous, reading));
         }));
         AddAsyncButton("Consultar GPU y sensores disponibles (detallado)", async () =>
             await RunDiagnostic("Consultando contadores y sensores de Windows...", async token =>
@@ -292,7 +330,9 @@ Box: new CheckBox { Content = $"{a.Name} · {a.MemoryMB} MB · PID {a.Id}" + (Su
         var readings = PerformanceReview.History();
         content.Children.Add(MakeGrid(readings, [("Fecha", "Date"), ("CPU %", "Cpu"), ("RAM %", "Memory"), ("Disco C/D %", "Disk")]));
         AddText("Aprender de una optimización", 19, true);
-        AddText("Selecciona capturas consecutivas realizadas antes y después de un solo cambio. Confirma carga de trabajo equivalente. Menor uso de recursos no demuestra mayor rendimiento.");
+        AddText(
+            "Selecciona capturas consecutivas realizadas antes y después de un solo cambio. " +
+            "Confirma carga de trabajo equivalente. Menor uso de recursos no demuestra mayor rendimiento.");
         var beforePicker = new ComboBox { ItemsSource = readings, DisplayMemberPath = "Date", SelectedIndex = readings.Length > 1 ? 1 : -1,
             Margin = new Thickness(0, 4, 0, 4) };
         var afterPicker = new ComboBox { ItemsSource = readings, DisplayMemberPath = "Date", SelectedIndex = readings.Length > 0 ? 0 : -1,
@@ -351,7 +391,14 @@ Box: new CheckBox { Content = $"{a.Name} · {a.MemoryMB} MB · PID {a.Id}" + (Su
                 return;
             }
             var entry = selected.Entry;
-            if (System.Windows.MessageBox.Show(this, $"¿Quitar {entry.Name} del inicio automático de tu cuenta? Comprueba que no sea indispensable. Se guardará una copia para restaurarlo.", "Inicio automático", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (System.Windows.MessageBox.Show(
+                this,
+                $"¿Quitar {entry.Name} del inicio automático de tu cuenta? " +
+                "Comprueba que no sea indispensable. Se guardará una copia para restaurarlo.",
+                "Inicio automático",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,
+                MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
             StartupReview.Disable(entry);
             Render();
@@ -362,7 +409,11 @@ Box: new CheckBox { Content = $"{a.Name} · {a.MemoryMB} MB · PID {a.Id}" + (Su
         {
             var rows = await StartupImpact.Read(token);
             startupResults.Children.Clear();
-            OverviewText(startupResults, rows.Length == 0 ? "Sin eventos disponibles." : "Eventos históricos de arranque y degradación. No se atribuye el tiempo total de arranque a un programa ni se garantiza cobertura.");
+            OverviewText(
+                startupResults,
+                rows.Length == 0
+                    ? "Sin eventos disponibles."
+                    : "Eventos históricos de arranque y degradación. No se atribuye el tiempo total de arranque a un programa ni se garantiza cobertura.");
             startupResults.Children.Add(MakeGrid(rows, [("Fecha UTC", "Date"), ("Evento", "Event"), ("Componente", "Name"), ("Tiempo (ms)",
                 "Milliseconds"), ("Degradación (ms)", "Degradation")]));
         }));
@@ -407,7 +458,9 @@ Box: new CheckBox { Content = $"{a.Name} · {a.MemoryMB} MB · PID {a.Id}" + (Su
     {
         var state = GuardianStore.State();
         AddText("Hábitos de actividad y horarios sugeridos", 19, true);
-        AddText("Muestras locales de carga cada media hora a partir de consultas existentes; no registra texto, sitios web ni contenido de ventanas. No cambia horarios automáticamente.");
+        AddText(
+            "Muestras locales de carga cada media hora a partir de consultas existentes; " +
+            "no registra texto, sitios web ni contenido de ventanas. No cambia horarios automáticamente.");
         AddText(GuardianHabits.Suggest(state.Habits, DateTimeOffset.Now));
     }
     private void ProgramReviewWorkspace()
@@ -457,7 +510,14 @@ Review = kept.Contains(a.Key) ? "Conservar por decisión del usuario" : usage.Tr
                 return;
             }
             var app = observedApps.Single(a => a.Key == row.Key);
-            if (System.Windows.MessageBox.Show(this, $"¿Registrar los componentes observables de {app.Name} y abrir las aplicaciones instaladas de Windows? Debes seleccionar y confirmar su desinstalación allí. Puede ser irreversible.", "Desinstalación oficial", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (System.Windows.MessageBox.Show(
+                this,
+                $"¿Registrar los componentes observables de {app.Name} y abrir las aplicaciones instaladas de Windows? " +
+                "Debes seleccionar y confirmar su desinstalación allí. Puede ser irreversible.",
+                "Desinstalación oficial",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,
+                MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
             await RunDiagnostic("Registrando componentes previos a desinstalación...", async token =>
             {
@@ -528,7 +588,15 @@ Review = kept.Contains(a.Key) ? "Conservar por decisión del usuario" : usage.Tr
                 status.Text = "Selecciona un registro.";
                 return;
             }
-            if (System.Windows.MessageBox.Show(this, $"¿Retirar únicamente la carpeta vacía {row.Record.App.Location}? No se eliminarán archivos, subcarpetas ni componentes del registro. Se comprobará nuevamente antes de ejecutar.", "Retiro autorizado", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (System.Windows.MessageBox.Show(
+                this,
+                $"¿Retirar únicamente la carpeta vacía {row.Record.App.Location}? " +
+                "No se eliminarán archivos, subcarpetas ni componentes del registro. " +
+                "Se comprobará nuevamente antes de ejecutar.",
+                "Retiro autorizado",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,
+                MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
             await RunDiagnostic("Comprobando carpeta vacía...", async token =>
             {
@@ -538,7 +606,10 @@ Review = kept.Contains(a.Key) ? "Conservar por decisión del usuario" : usage.Tr
             });
         });
         AddText("Temporales residuales recuperables", 19, true);
-        AddText("Solo archivos .tmp/.temp antiguos en AppData local de nombre exacto o su subcarpeta directa Temp, con identidad, fecha y SHA-256 registrados antes de desinstalar. No se garantiza propiedad exclusiva. Se conserva copia verificada en otra unidad; no se elimina ninguna carpeta completa.");
+        AddText(
+            "Solo archivos .tmp/.temp antiguos en AppData local de nombre exacto o su subcarpeta directa Temp, " +
+            "con identidad, fecha y SHA-256 registrados antes de desinstalar. No se garantiza propiedad exclusiva. " +
+            "Se conserva copia verificada en otra unidad; no se elimina ninguna carpeta completa.");
         var recoverableGrid = MakeGrid(Array.Empty<ReviewFile>(), [("Archivo", "Path"), ("MB", "SizeMB"), ("Modificado", "ModifiedUtc")]);
         content.Children.Add(recoverableGrid);
         UninstallReviewRecord? scannedRecord = null;
@@ -556,7 +627,9 @@ Review = kept.Contains(a.Key) ? "Conservar por decisión del usuario" : usage.Tr
             {
                 recoverableGrid.ItemsSource = await Task.Run(() => ResidueRecovery.Scan(row.Record, token), token);
                 scannedRecord = row.Record;
-                status.Text = "Solo candidatos idénticos a la captura previa; selecciona un temporal que ya no necesites. Revisión limitada, no demuestra exclusividad.";
+                status.Text =
+                    "Solo candidatos idénticos a la captura previa; selecciona un temporal que ya no necesites. " +
+                    "Revisión limitada, no demuestra exclusividad.";
             }, deferDuringGaming: true);
         });
         AddAsyncButton("Retirar temporal con copia recuperable", async () =>
@@ -566,7 +639,14 @@ Review = kept.Contains(a.Key) ? "Conservar por decisión del usuario" : usage.Tr
                 status.Text = "Selecciona un temporal revisado.";
                 return;
             }
-            if (System.Windows.MessageBox.Show(this, $"¿Copiar y retirar {file.Path}? Puede afectar datos de una aplicación. Se conserva una copia en la unidad secundaria; no se garantizan permisos originales.", "Confirmar retiro recuperable", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (System.Windows.MessageBox.Show(
+                this,
+                $"¿Copiar y retirar {file.Path}? Puede afectar datos de una aplicación. " +
+                "Se conserva una copia en la unidad secundaria; no se garantizan permisos originales.",
+                "Confirmar retiro recuperable",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,
+                MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
             await RunDiagnostic("Copiando y revalidando temporal...", async token =>
             {
@@ -699,7 +779,11 @@ Review = kept.Contains(a.Key) ? "Conservar por decisión del usuario" : usage.Tr
                     {
                         var p = RuleStore.ValidateScope(a.Path, false);
                         RuleStore.Change(x => x with { Exceptions = x.Exceptions!.Any(e => e.Enabled && string.Equals(e.Path, p,
-                            StringComparison.OrdinalIgnoreCase)) ? x.Exceptions : x.Exceptions.Append(new PersonalException(Guid.NewGuid(), p, false, true)).ToArray() });
+                            StringComparison.OrdinalIgnoreCase))
+                            ? x.Exceptions
+                            : x.Exceptions.Append(
+                                new PersonalException(Guid.NewGuid(), p, false, true)).ToArray()
+                    });
                     }
                     else if (action == "Recordar regla de organización")
                     {
@@ -715,8 +799,17 @@ StringComparison.OrdinalIgnoreCase) && string.Equals(e.Extension, r.Extension, S
                 return Task.CompletedTask;
             });
         });
-        AddText("Las recomendaciones son preliminares, pueden quedar obsoletas y no equivalen a espacio recuperable. El migrador verificará las rutas y dependencias.");
-        AddText("Espacio cada 1 min (2 min en Gaming/OBS, sujeto a disponibilidad del coordinador); inventario cada 30 min; revisión diaria limitada a 10 segundos con CPU, RAM y actividad de disco bajas. Eventos de archivos independientes. Se posponen tareas durante juegos conocidos/OBS.");
-        AddText("Cola de hasta 2.048 cambios en carpetas elegibles; se revisan archivos estables por grupos, además de reconciliar los 200 mayores. La cola se conserva en SQLite al actualizar el estado; los eventos posteriores al último guardado pueden perderse ante un cierre brusco. El destino mostrado es una carpeta propuesta; el migrador determina el nombre final.");
+        AddText(
+            "Las recomendaciones son preliminares, pueden quedar obsoletas y no equivalen a espacio recuperable. " +
+            "El migrador verificará las rutas y dependencias.");
+        AddText(
+            "Espacio cada 1 min (2 min en Gaming/OBS, sujeto a disponibilidad del coordinador); inventario cada 30 min; " +
+            "revisión diaria limitada a 10 segundos con CPU, RAM y actividad de disco bajas. " +
+            "Eventos de archivos independientes. Se posponen tareas durante juegos conocidos/OBS.");
+        AddText(
+            "Cola de hasta 2.048 cambios en carpetas elegibles; se revisan archivos estables por grupos, " +
+            "además de reconciliar los 200 mayores. La cola se conserva en SQLite al actualizar el estado; " +
+            "los eventos posteriores al último guardado pueden perderse ante un cierre brusco. " +
+            "El destino mostrado es una carpeta propuesta; el migrador determina el nombre final.");
     }
 }

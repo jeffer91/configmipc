@@ -48,7 +48,12 @@ public sealed partial class MainWindow
         string Key(ProgramEntry e) => PackageCenter.Key(e.Source, e.Id!);
         void Refresh()
         {
-            summary.Text = $"{rows.Count(r => r.Pick.IsChecked == true)} seleccionados · {rows.Count(r => r.Code is "installed" or "upgrade")} instalados · {rows.Count(r => r.Code == "missing")} pendientes · {rows.Count(r => r.Code == "upgrade")} actualizables · {rows.Count(r => r.Code is "unknown" or "error")} por comprobar";
+            summary.Text =
+                $"{rows.Count(r => r.Pick.IsChecked == true)} seleccionados · " +
+                $"{rows.Count(r => r.Code is "installed" or "upgrade")} instalados · " +
+                $"{rows.Count(r => r.Code == "missing")} pendientes · " +
+                $"{rows.Count(r => r.Code == "upgrade")} actualizables · " +
+                $"{rows.Count(r => r.Code is "unknown" or "error")} por comprobar";
             foreach (var r in rows)
             {
                 if (!advancedMode)
@@ -111,7 +116,13 @@ public sealed partial class MainWindow
             LocalDatabase.Default.Write("program-results", saved);
         }
         bool Consent() => System.Windows.MessageBox.Show(this,
-            "¿Autorizar consultas a los catálogos WinGet y Microsoft Store? Se aceptan los términos de las fuentes para consultar paquetes; no se aceptan licencias de aplicaciones automáticamente.", "Fuentes de programas", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
+            "¿Autorizar consultas a los catálogos WinGet y Microsoft Store? " +
+                "Se aceptan los términos de las fuentes para consultar paquetes; " +
+                "no se aceptan licencias de aplicaciones automáticamente.",
+            "Fuentes de programas",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question,
+            MessageBoxResult.No) == MessageBoxResult.Yes;
         foreach (var e in ProgramService.Catalog)
             AddRow(e);
         try
@@ -177,7 +188,25 @@ public sealed partial class MainWindow
                 status.Text = "Selecciona programas.";
                 return false;
             }
-            if (System.Windows.MessageBox.Show(this, (upgrade ? "¿Solo actualizar aplicaciones ya instaladas con actualización disponible? No se instalarán ausentes." : "¿Instalar únicamente los programas que falten? No se actualizarán los existentes.") + (useSecondaryTemp ? "\nTEMP/TMP se redirigirán al volumen secundario para WinGet; los instaladores pueden ignorarlo. Si no se valida el destino, se detiene la cola." : "\nLos temporales conservan las rutas habituales.") + "\nLos instaladores pueden pedir permisos, licencias y utilizar C. Los fallos aislados se registran; la cola se pausa ante problemas generales o reinicios.\n" + string.Join("\n", chosen.Where(r => !upgrade || r.Code == "upgrade").Select(r => r.Entry.Name + " · " + r.Entry.Source)), "Confirmar cola", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (System.Windows.MessageBox.Show(
+                this,
+                (upgrade
+                    ? "¿Solo actualizar aplicaciones ya instaladas con actualización disponible? No se instalarán ausentes."
+                    : "¿Instalar únicamente los programas que falten? No se actualizarán los existentes.") +
+                (useSecondaryTemp
+                    ? "\nTEMP/TMP se redirigirán al volumen secundario para WinGet; " +
+                      "los instaladores pueden ignorarlo. Si no se valida el destino, se detiene la cola."
+                    : "\nLos temporales conservan las rutas habituales.") +
+                "\nLos instaladores pueden pedir permisos, licencias y utilizar C. " +
+                "Los fallos aislados se registran; la cola se pausa ante problemas generales o reinicios.\n" +
+                string.Join(
+                    "\n",
+                    chosen.Where(r => !upgrade || r.Code == "upgrade")
+                        .Select(r => r.Entry.Name + " · " + r.Entry.Source)),
+                "Confirmar cola",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question,
+                MessageBoxResult.No) != MessageBoxResult.Yes)
                 return false;
             bool completed = false;
             await RunDiagnostic(upgrade ? "Actualizando programas..." : "Instalando pendientes...", async token =>
@@ -379,8 +408,18 @@ public sealed partial class MainWindow
             wizardButtons.Visibility = end ? Visibility.Collapsed : Visibility.Visible;
             report.Visibility = end ? Visibility.Visible : Visibility.Collapsed;
             if (end)
-                report.Text = string.Join(Environment.NewLine, wizardRows.Select(r => r.Entry.Name + ": " + (choices.TryGetValue(r,
-                    out var label) ? label : r.Entry.Id is null ? "Manual/web; sin verificar" : remembered.Contains(Key(r.Entry)) ? "Selección guardada" : "Sin selección guardada") + " · " + r.State.Text));
+                    report.Text = string.Join(
+                        Environment.NewLine,
+                        wizardRows.Select(r =>
+                            r.Entry.Name + ": " +
+                            (choices.TryGetValue(r, out var label)
+                                ? label
+                                : r.Entry.Id is null
+                                    ? "Manual/web; sin verificar"
+                                    : remembered.Contains(Key(r.Entry))
+                                        ? "Selección guardada"
+                                        : "Sin selección guardada") +
+                            " · " + r.State.Text));
             Refresh();
         }
         async Task SaveAndAdvance()
@@ -404,7 +443,11 @@ public sealed partial class MainWindow
             if (!stored)
                 return;
             foreach (var r in Group())
-                choices[r] = r.Entry.Id is null ? "Acceso web o instalación manual; sin verificar" : r.Pick.IsChecked == true ? "Seleccionado" : "Omitido por el usuario";
+                choices[r] = r.Entry.Id is null
+                    ? "Acceso web o instalación manual; sin verificar"
+                    : r.Pick.IsChecked == true
+                        ? "Seleccionado"
+                        : "Omitido por el usuario";
             remembered = next;
             page++;
             ShowPage();
@@ -417,9 +460,13 @@ list.IsEnabled = false; try { await action(); } catch (Exception ex) { status.Te
                 wizardSwitch.IsEnabled = true; list.IsEnabled = true; } };
             wizardButtons.Children.Add(b);
         }
-        AddText("Marca los programas que quieres instalar. Los accesos web y manuales se abren desde su sitio oficial. Ningún programa se instala sin confirmación.");
+        AddText(
+            "Marca los programas que quieres instalar. Los accesos web y manuales se abren desde su sitio oficial. " +
+            "Ningún programa se instala sin confirmación.");
         content.Children.Add(secondaryTemp);
-        AddText("Temporales: se crea una carpeta privada por instalación WinGet. No se alteran TEMP/TMP de Windows ni se borran archivos automáticamente. Microsoft Store y los instaladores que no respetan el entorno pueden seguir usando C.");
+        AddText(
+            "Temporales: se crea una carpeta privada por instalación WinGet. No se alteran TEMP/TMP de Windows " +
+            "ni se borran archivos automáticamente. Microsoft Store y los instaladores que no respetan el entorno pueden seguir usando C.");
         content.Children.Add(wizardSwitch);
         content.Children.Add(pageLabel);
         content.Children.Add(list);
@@ -456,7 +503,11 @@ list.IsEnabled = false; try { await action(); } catch (Exception ex) { status.Te
                 {
                     var presence = PackageCenter.Detect(await PackageCenter.Exact(r.Entry, token), r.Entry);
                     Set(r, presence == ProgramService.Presence.Installed ? "installed" : presence == ProgramService.Presence.Missing ? "missing" : "unknown",
-                        presence == ProgramService.Presence.Installed ? "Instalado" : presence == ProgramService.Presence.Missing ? "No localizado" : "Sin confirmación");
+                        presence == ProgramService.Presence.Installed
+                            ? "Instalado"
+                            : presence == ProgramService.Presence.Missing
+                                ? "No localizado"
+                                : "Sin confirmación");
                 }
                 Save();
             }, deferDuringGaming: true);
@@ -496,8 +547,12 @@ list.IsEnabled = false; try { await action(); } catch (Exception ex) { status.Te
         extras.Content = extraActions;
         content.Children.Add(extras);
         int advancedStart = content.Children.Count;
-        AddText("Las actualizaciones se limitan a los paquetes confirmados y autorizados. Se aplazan si se detectan juegos conocidos, OBS, batería baja o carga elevada; la selección se conserva.");
-        AddText("Destino: programas tradicionales en el destino nativo del instalador (preferencia C:); paquetes Store en el volumen administrado por Windows.");
+        AddText(
+            "Las actualizaciones se limitan a los paquetes confirmados y autorizados. " +
+            "Se aplazan si se detectan juegos conocidos, OBS, batería baja o carga elevada; la selección se conserva.");
+        AddText(
+            "Destino: programas tradicionales en el destino nativo del instalador (preferencia C:); " +
+            "paquetes Store en el volumen administrado por Windows.");
         content.Children.Add(storeState);
         AddAsyncButton("Comprobar volumen Microsoft Store", async () => await RunDiagnostic("Consultando volumen Store...", async t =>
             storeState.Text = "Microsoft Store: " + await PackageCenter.StoreVolume(t)));
@@ -614,7 +669,10 @@ list.IsEnabled = false; try { await action(); } catch (Exception ex) { status.Te
         });
         var advanced = new Expander { Header = "Detalles de consultas y diagnóstico", Content = details, Margin = new Thickness(0, 8, 0, 8) };
         content.Children.Add(advanced);
-        AddText("Los servicios web y juegos guiados no se cuentan como instalaciones automáticas. Las ubicaciones declaradas no prueban todos los componentes. Microsoft Store gestiona sus actualizaciones según sus preferencias.");
+        AddText(
+            "Los servicios web y juegos guiados no se cuentan como instalaciones automáticas. " +
+            "Las ubicaciones declaradas no prueban todos los componentes. " +
+            "Microsoft Store gestiona sus actualizaciones según sus preferencias.");
         while (content.Children.Count > advancedStart)
         {
             var child = content.Children[advancedStart];

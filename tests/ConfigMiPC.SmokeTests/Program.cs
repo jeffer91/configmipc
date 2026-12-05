@@ -104,7 +104,12 @@ Assert(!AuditService.Classify(".exe").Assessment.StartsWith("Revisar posible tra
 Assert(ProgramService.InterpretList("Código: -1978335212\nNo packages found", "Git.Git") == ProgramService.Presence.Missing, "Ausencia explícita WinGet");
 Assert(ProgramService.InterpretList("Código: 0\nGit Git.Git 2.50 winget", "Git.Git") == ProgramService.Presence.Installed, "Coincidencia exacta instalada");
 Assert(ProgramService.InterpretList("Código: 1\nError", "Git.Git") == ProgramService.Presence.Unknown, "Error no equivale a ausencia");
-var packageFixture = "Código: 0\nName     Id       Version    Available   Source\n--------------------------------------------------\nGit      Git.Git  2.50       2.51        winget\nBad      Git.G…   1.0        2.0         winget";
+var packageFixture =
+    "Código: 0\n" +
+    "Name     Id       Version    Available   Source\n" +
+    "--------------------------------------------------\n" +
+    "Git      Git.Git  2.50       2.51        winget\n" +
+    "Bad      Git.G…   1.0        2.0         winget";
 Assert(PackageCenter.Parse(packageFixture, "winget").Length == 1 && PackageCenter.Parse(packageFixture, "winget")[0].Id == "Git.Git",
     "Inventario descarta IDs truncados");
 Assert(PackageCenter.Parse("Código: 1\n" + packageFixture, "winget").Length == 0, "Inventario fallido no genera acciones");
@@ -242,7 +247,11 @@ var habits = GuardianHabits.Observe([], sampleTime, false, 20, 40, 10);
 Assert(GuardianHabits.Observe(habits, sampleTime.AddMinutes(5), false, 20, 40, 10).Length == 1, "Hábitos sin duplicar intervalo");
 Assert(GuardianHabits.Observe(habits, sampleTime.AddMinutes(30), true, null, null, null)[0].LowLoad == false,
     "Gaming no se considera horario de mantenimiento");
-Assert(StartupImpact.Parse("<Events><Event><System><EventID>100</EventID></System><EventData><Data Name='BootTime'>12345</Data></EventData></Event></Events>").Single().Milliseconds == 12345, "Tiempo de arranque histórico");
+Assert(
+    StartupImpact.Parse(
+        "<Events><Event><System><EventID>100</EventID></System><EventData><Data Name='BootTime'>12345</Data></EventData></Event></Events>")
+        .Single().Milliseconds == 12345,
+    "Tiempo de arranque histórico");
 Assert(ResidueReport.Describe([new("Carpeta", @"C:\\App", "prueba", 1048576), new("Carpeta", @"C:\\App\\Cache", "prueba",
     1048576)]).Contains("1 carpetas medidas"), "Residuos anidados no duplicados");
 Assert(GameCompatibility.MemoryResult(8UL * 1048576) == "Alcanza RAM mínima" &&
