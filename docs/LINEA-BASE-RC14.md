@@ -1,0 +1,67 @@
+# B1.0 — Línea base técnica de ConfigMiPC
+
+Fecha de registro: 2026-12-05.
+Rama de trabajo: `main`. No se crean ramas adicionales.
+
+## Referencia anterior a la reestructuración
+
+- Versión: `1.0.0-rc.14`.
+- Commit: `b375d3a1b59b91fdd50741be642d3a8f021f2d71`.
+- Etiqueta publicada y verificada: `build-b375d3a1b59b91fdd50741be642d3a8f021f2d71`.
+- Etiqueta de recuperación prevista: `base-rc14`. El trabajo `record-baseline` de CI la crea y verifica tras un build aprobado, sin sobrescribir referencias ni publicar ejecutables.
+- [CI original n.º 115](https://github.com/jeffer91/configmipc/actions/runs/47232943091).
+- [Paquete RC14 publicado](https://github.com/jeffer91/configmipc/releases/tag/build-b375d3a1b59b91fdd50741be642d3a8f021f2d71).
+
+## Mediciones originales de CI
+
+| Indicador | Resultado |
+|---|---|
+| Trabajo build | Aprobado |
+| Trabajo distribute | Aprobado |
+| Comprobaciones PASS de humo | 213 |
+| Duración observada del log build | 160,7 s |
+| Intervalo del inicio del log build al fin del log distribute | 187,6 s |
+| Diagnóstico nativo informado por la prueba | 200 ms |
+| Arranque normal en runner | Ventana y cierre confirmados; no es una medición precisa de latencia |
+| Arranque en PC físico | Pendiente |
+| Guardian RAM/CPU en PC físico | Pendiente |
+
+Fuente: registros de los trabajos 144704494561 y 144705919492. Las duraciones excluyen el tiempo en cola y no representan rendimiento del PC del usuario.
+El recuento real de 213 incluye comprobaciones dentro de OptimizationTests; sustituye la estimación inicial de 183.
+
+## Red de seguridad: resultados aprobados
+
+| CI | Commit | Comprobaciones de humo | Contratos externos | Total PASS |
+|---|---|---:|---:|---:|
+| [115](https://github.com/jeffer91/configmipc/actions/runs/47232943091) | b375d3a | 213 | 0 | 213 |
+| [117](https://github.com/jeffer91/configmipc/actions/runs/47538159959) | 69988c5 | 252 | 0 | 252 |
+| [118](https://github.com/jeffer91/configmipc/actions/runs/47538704250) | 35dd6ce | 302 | 0 | 302 |
+| [119](https://github.com/jeffer91/configmipc/actions/runs/47539044247) | ee8e059 | 305 | 83 | 388 |
+| [120](https://github.com/jeffer91/configmipc/actions/runs/47539825554) | eeb7207 | 315 | 98 | 413 |
+
+CI 116 confirmó que el build y la instalación siguen funcionando mientras distribute se omite.
+Los recuentos son líneas PASS de los logs aprobados, no casos xUnit independientes.
+La migración B1.5 debe conservar cada comprobación original y nueva, no solo alcanzar un número.
+
+## Contratos protegidos
+
+- 38 claves de snapshots, incluyendo continuous-monitor-history y program-results, omitidas en el plan original.
+- Tablas SQLite snapshots y events; historial de eventos.
+- Fixtures sintéticos fijos de RC14 en tests/fixtures/rc14-contracts.json, revisados contra los modelos de RC14.
+- Archivos legacy, modelos de preferencias y rutas, lector real de install.json, lectores de respaldo y rechazo de hash alterado.
+- Identificadores externos, mutex, argumentos, instalador, nombres de distribución y archivos de bloqueo.
+- Las pruebas de identificadores son estáticas salvo las comprobaciones explícitas de comportamiento.
+- Las pruebas de respaldo no importan sobre el perfil real ni modifican Windows.
+
+## Distribución y validación física
+
+El trabajo distribute está bloqueado con `false && ... && vars.PUBLICAR == 'si'`.
+No se retira el bloqueo hasta la validación física del candidato de B2.12. La variable PUBLICAR deberá establecerse en si al reactivar; su valor actual no se ha verificado. La etiqueta de recuperación no es una Release.
+El lanzador Git busca el paquete del commit exacto: durante la pausa, un checkout de main no tiene Release nueva. Para pruebas, usar el artefacto de CI; para conservar RC14, usar el ejecutable/paquete RC14 ya verificado. No cambiar la ubicación de datos del usuario.
+
+## Mediciones físicas pendientes (RC14)
+
+Antes de ejecutar una versión reestructurada sobre el PC, registrar al menos tres arranques normales de RC14 con Guardian inicialmente desactivado, indicando fecha, método, equipo, condiciones y mediana. Medir Guardian en reposo, con ventana cerrada, durante una sesión de duración documentada: CPU promedio normalizada por procesadores lógicos, RAM de trabajo y pico. Si se mide Gaming, registrar juego y condiciones. Repetir las mismas condiciones en B1.9 y B2.12.
+No inferir esas mediciones de los logs de CI. Los objetivos del plan son CPU media <= 0,5 % (<= 0,2 % jugando), RAM <= 50 MB y arranque de B2 no más lento que RC14 + 0,5 s.
+
+B1.0 aún no se declara cerrado: falta confirmar la etiqueta en CI y registrar la línea base física.

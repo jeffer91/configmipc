@@ -122,6 +122,39 @@ jobs:
           path: artifacts/
           if-no-files-found: error
 
+  # B1.0: immutable recovery reference, independent of binary publication.
+  # Idempotent: never move or delete an existing tag.
+  record-baseline:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: configmipc-base-rc14
+      cancel-in-progress: false
+    steps:
+      - name: Verificar y registrar etiqueta base-rc14
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $base = 'b375d3a1b59b91fdd50741be642d3a8f021f2d71'
+          $published = gh api "repos/$env:GH_REPO/git/ref/tags/build-$base" --jq '.object.sha'
+          if ($LASTEXITCODE -ne 0 -or $published -ne $base) { throw 'No se confirmó la referencia original RC14.' }
+          $endpoint = "repos/$env:GH_REPO/git/ref/tags/base-rc14"
+          $existing = gh api $endpoint --jq '.object.sha' 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh api --method POST "repos/$env:GH_REPO/git/refs" -f ref=refs/tags/base-rc14 -f "sha=$base" --silent
+            if ($LASTEXITCODE -ne 0) { throw 'No se pudo crear base-rc14; no se modificará ninguna referencia existente.' }
+          } elseif ($existing -ne $base) {
+            throw 'base-rc14 apunta a otro commit; no se sobrescribirá.'
+          }
+          $verified = gh api $endpoint --jq '.object.sha'
+          if ($LASTEXITCODE -ne 0 -or $verified -ne $base) { throw 'No se confirmó la etiqueta de respaldo.' }
+          Write-Host "base-rc14 verificada: $verified"
+
   distribute:
     needs: build
     # B1.0: pausa explícita hasta cerrar B2 y validar físicamente el candidato.
