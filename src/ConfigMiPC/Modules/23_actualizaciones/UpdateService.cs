@@ -19,8 +19,7 @@ internal static class UpdateService
     private static string? InstalledCommit()
     {
         var info = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "";
-        var m = Regex.Match(info, @"[+.]([a-f0-9]{40})\z");
-        return m.Success ? m.Groups[1].Value : null;
+        return ExecutableIdentity.CommitFromInformationalVersion(info);
     }
     internal static async Task<ReleaseCheck?> Check(CancellationToken token)
     {

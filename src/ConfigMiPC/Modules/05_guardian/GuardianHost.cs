@@ -13,7 +13,7 @@ internal sealed class GuardianHost : IDisposable
     private readonly CancellationTokenSource stop = new();
     private readonly List<FileSystemWatcher> watchers = [];
     private Mutex? mutex;
-    private Forms.NotifyIcon? tray;
+    private GuardianTray? tray;
     private Forms.Timer? timer;
     private GuardianState state = new();
     private DateTimeOffset nextSpace = DateTimeOffset.MinValue;
@@ -65,10 +65,8 @@ internal sealed class GuardianHost : IDisposable
             state.GuardianModes = [];
             lastAuditedRoots = state.LastAuditRoots;
             fileEvents.Restore(state.PendingEvents, DateTimeOffset.UtcNow);
-            tray = new Forms.NotifyIcon { Icon = System.Drawing.SystemIcons.Shield, Text = "ConfigMiPC Guardian", Visible = true };
-            var menu = new Forms.ContextMenuStrip();
-            menu.Items.Add("Abrir ConfigMiPC", null, (_, _) => Safe(() => GuardianStore.Launch(false)));
-            menu.Items.Add("Pausar / reanudar", null, (_, _) => Safe(() =>
+            tray = new GuardianTray();
+            tray.Start(() => GuardianStore.Launch(false), () =>
             {
                 using var lease = OperationGate.Enter();
                 var s = GuardianStore.Settings();
@@ -76,15 +74,12 @@ internal sealed class GuardianHost : IDisposable
                 {
                     Paused = !s.Paused
                 });
-            }));
-            menu.Items.Add("Desactivar Guardian", null, (_, _) => Safe(() =>
+            }, () =>
             {
                 using var lease = OperationGate.Enter();
                 GuardianStore.Disable();
                 shutdown(0);
-            }));
-            tray.ContextMenuStrip = menu;
-            tray.DoubleClick += (_, _) => Safe(() => GuardianStore.Launch(false));
+            });
             timer = new Forms.Timer { Interval = 10000 };
             timer.Tick += async (_, _) => await Tick();
             timer.Start();
@@ -93,22 +88,7 @@ internal sealed class GuardianHost : IDisposable
         catch (Exception ex) { try { state.Error = ex.Message; state.Status = "No iniciado"; state.Heartbeat = DateTimeOffset.MinValue;
             if (ownsMutex) GuardianStore.SaveState(state); } catch { } shutdown(1); }
     }
-    private void Safe(Action action)
-    {
-        try
-        {
-            action();
-        }
-        catch (Exception ex) { Notify("Guardian", ex.Message); }
-    }
-    private void Notify(string title, string body)
-    {
-        try
-        {
-            tray?.ShowBalloonTip(5000, title, body, Forms.ToolTipIcon.Info);
-        }
-        catch { }
-    }
+    private void Notify(string title, string body) => tray?.Notify(title, body);
     private void Add(string kind, string message, string? path = null, string? destination = null, long bytes = 0, DateTime? modifiedUtc = null)
     {
         var now = DateTimeOffset.Now;
@@ -624,12 +604,7 @@ a.Kind == "Almacenamiento" || a.Kind == "Gaming" && a.Message.Contains("pendient
         timer?.Dispose();
         ClearWatchers();
         diskProbe?.Dispose();
-        if (tray is not null)
-        {
-            tray.Visible = false;
-            tray.ContextMenuStrip?.Dispose();
-            tray.Dispose();
-        }
+        tray?.Dispose();
         if (ownsMutex)
         {
             try

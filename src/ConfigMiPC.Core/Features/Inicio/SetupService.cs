@@ -55,7 +55,7 @@ internal static class SetupService
                 catch (IOException) when (File.Exists(path)) { list.Add(new(name, path, "Existe; no sobrescrito")); }
             }
         }
-        LocalHistory.Add("Configuración inicial", target.Root, $"Carpetas y accesos: {list.Count(x => !x.State.StartsWith("No completada"))} resultados sin error registrado de {list.Count}");
+        HistoryWriter.Add("Configuración inicial", target.Root, $"Carpetas y accesos: {list.Count(x => !x.State.StartsWith("No completada"))} resultados sin error registrado de {list.Count}");
         return list.ToArray();
     }
 }

@@ -409,6 +409,10 @@ try
         "Importación conjunta de preferencias");
     db.Append(DateTimeOffset.UtcNow, new HistoryItem(DateTimeOffset.Now, "Prueba", "Evento", "OK"));
     Assert(new LocalDatabase(dbpath).Events<HistoryItem>().Single().State == "OK", "Historial SQLite persistente");
+    HistoryWriter.Add("Prueba escritor", "Evento", "OK", db);
+    var written = new LocalDatabase(dbpath).Events<HistoryItem>().Single(x => x.Kind == "Prueba escritor");
+    Assert(written.Subject == "Evento" && written.State == "OK" && written.Detail is null,
+        "Historial: escritor de Core conserva el formato de evento");
     var source = Path.Combine(folder, "source.txt");
     var copy = Path.Combine(folder, "copy.txt");
     byte[] data = System.Text.Encoding.UTF8.GetBytes("ConfigMiPC test fixture");
@@ -489,5 +493,18 @@ Assert(new[] { typeof(HardwareService), typeof(NativeHardware), typeof(StorageHi
 Assert(new[] { typeof(GuardianHabits), typeof(GuardianTelemetry), typeof(OptimizationFeedback),
     typeof(StartupImpact), typeof(DiskActivityProbe), typeof(GpuEngineProbe) }.All(type => type.Assembly == coreAssembly),
     "Arquitectura: hábitos, telemetría, valoraciones y medición nativa pertenecen a Core");
+Assert(new[] { typeof(StartupReview), typeof(SetupService), typeof(HistoryWriter),
+    typeof(HistoryItem), typeof(ExecutableIdentity) }.All(type => type.Assembly == coreAssembly),
+    "Arquitectura: configuración, historial y versión pertenecen a Core");
+Assert(typeof(GuardianTray).Assembly == typeof(ConfigMiPC.MainWindow).Assembly,
+    "Arquitectura: bandeja de Guardian permanece en el ejecutable");
+var identityFixture = new string('a', 40);
+Assert(ExecutableIdentity.CommitFromInformationalVersion("1.0.0-rc.14+" + identityFixture) == identityFixture
+    && ExecutableIdentity.CommitFromInformationalVersion("1.0.0-rc.14." + identityFixture) == identityFixture,
+    "Actualización: reconoce las dos formas históricas del commit");
+Assert(ExecutableIdentity.CommitFromInformationalVersion(null) is null
+    && ExecutableIdentity.CommitFromInformationalVersion("1.0.0-rc.14") is null
+    && ExecutableIdentity.CommitFromInformationalVersion("1.0+" + identityFixture + "0") is null,
+    "Actualización: rechaza versión ausente o commit de longitud incorrecta");
 PersistenceCompatibilityTests.Run(Assert);
 Console.WriteLine("Pruebas de humo completadas.");

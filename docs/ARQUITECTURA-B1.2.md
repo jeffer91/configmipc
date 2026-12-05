@@ -80,3 +80,16 @@ GuardianHost mantiene el mutex de instancia, el estado, los watchers, el indicad
 UpdateService obtiene actualmente AssemblyInformationalVersionAttribute mediante Assembly.GetExecutingAssembly(). Al trasladarlo se debe preservar la identidad de versión/commit del ejecutable, no la de la biblioteca. PortableUpdater y GuardianStore usan Environment.ProcessPath; se conservan sus contratos externos.
 
 No se considera cerrada B1.2 hasta migrar los servicios restantes, separar el motor y validar --guardian y la distribución autocontenida. La publicación continúa pausada.
+
+## Sexto lote — configuración, historial, identidad y bandeja
+
+CI 152 aprobada antes del commit.
+
+1. StartupReview se traslada a Platform con su blob intacto; conserva operaciones de registro y respaldos.
+2. HistoryItem conserva el namespace y sus propiedades. HistoryWriter, en Data, escribe el mismo evento con la misma fecha y LocalDatabase.Default.
+3. LocalHistory.Add delega en HistoryWriter. LocalHistory.Read y Changes conservan sus agregaciones originales en el ejecutable.
+4. SetupService se traslada a Core/Features/Inicio, cambiando exclusivamente la llamada de escritura al nuevo HistoryWriter. El error de dependencia de la CI 149 queda abordado sin referencias inversas.
+5. ExecutableIdentity extrae el mismo sufijo SHA mediante la expresión regular histórica. UpdateService mantiene Assembly.GetExecutingAssembly() mientras siga en el ejecutable y usa el nuevo analizador. El traslado completo del actualizador queda pendiente de sus dependencias BackupService y CleanupService.
+6. GuardianTray se extrae a la carpeta GuardianTray del ejecutable. Conserva icono, textos del menú, acciones, mensajes y duración de los avisos. GuardianHost sigue administrando el mutex, la cancelación, el contexto de sincronización y Forms.Timer. No se cambia aún el motor ni el temporizador; la separación definitiva requiere trasladar el conjunto de servicios del que depende.
+
+Pruebas nuevas: persistencia del escritor en SQLite temporal, identidad de ensamblados, bandeja en el frontend y extracción de commit válida/inválida. No se prueba una modificación del registro ni se activa Guardian en la máquina del usuario. Publicación pausada hasta el cierre de B2.

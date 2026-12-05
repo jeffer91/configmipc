@@ -4,7 +4,6 @@ using System.Text.Json;
 using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
 
-internal sealed record HistoryItem(DateTimeOffset Date, string Kind, string Subject, string State, string? Detail = null);
 internal sealed record SettingChange(string File, string Kind, DateTimeOffset Date, string? Old, string New, string State, string? Variable = null, string? Volume = null)
 {
     public string Subject => Variable ?? Kind;
@@ -13,11 +12,7 @@ internal static class LocalHistory
 {
     private static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ConfigMiPC");
     private static string Events => Path.Combine(Folder, "events");
-    internal static void Add(string kind, string subject, string state)
-    {
-        var now = DateTimeOffset.Now;
-        LocalDatabase.Default.Append(now, new HistoryItem(now, kind, subject, state));
-    }
+    internal static void Add(string kind, string subject, string state) => HistoryWriter.Add(kind, subject, state);
     internal static SettingChange[] Changes()
     {
         var list = new List<SettingChange>();
