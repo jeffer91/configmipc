@@ -25,3 +25,13 @@ Se preservan SQL, persistencia, bloqueos, nombres, textos, umbrales y operacione
 ## Pendientes
 
 Desacoplar VolumeService, PreferredPaths, catálogo y módulos acoplados a la interfaz. Sustituir dependencias WinForms de servicios técnicos, separar motor Guardian y bandeja, migrar servicios restantes y validar distribución autocontenida. La publicación sigue pausada.
+
+## Segundo lote de migración — persistencia, plataforma y navegación
+
+CI 146 aprobada antes de este commit. Se trasladan seis archivos existentes, preservando los blobs Git originales y sus namespaces:
+
+- Data: PreferenceStore.
+- Platform: PreferredPaths, VolumeService y MigrationNative.
+- Navigation: ModuleDefinition y NavigationLayout.
+
+MigrationNative se mantiene en el namespace ConfigMiPC.Modules para no modificar consumidores. ModuleCatalog y AssemblyInfo permanecen en el proyecto de la aplicación: el primero depende de Module01–Module24 y el segundo mantiene InternalsVisibleTo del ensamblado existente. No se cambia lógica ni formato de datos. El siguiente paso de migración se ejecuta solo después de CI verde.
