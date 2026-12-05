@@ -118,7 +118,11 @@ internal sealed class OptimizationEngine
         var valid = categories.Where(c => OptimizationCategories.All.Any(x => x.Id == c)).Distinct().ToArray();
         var policy = new OptimizationPolicy(OptimizationPolicy.CurrentVersion, valid, automatic && valid.Length > 0, valid.Length > 0 ? clock() : null);
         store.Write(PolicyKey, policy);
-        store.History("Permisos de optimización", valid.Length == 0 ? "Sin categorías autorizadas" : $"Categorías: {string.Join(", ", valid.Select(Title))} · automática: {(policy.Automatic ? "sí" : "no")}");
+        store.History(
+            "Permisos de optimización",
+            valid.Length == 0
+                ? "Sin categorías autorizadas"
+                : $"Categorías: {string.Join(", ", valid.Select(Title))} · automática: {(policy.Automatic ? "sí" : "no")}");
     }
     internal void SetAutomatic(bool automatic)
     {
@@ -129,7 +133,11 @@ internal sealed class OptimizationEngine
         {
             Automatic = automatic
         });
-        store.History("Optimización automática", automatic ? "Activada; los ajustes autorizados se mantendrán." : "Desactivada; los ajustes aplicados se conservan hasta que los restaures.");
+        store.History(
+            "Optimización automática",
+            automatic
+                ? "Activada; los ajustes autorizados se mantendrán."
+                : "Desactivada; los ajustes aplicados se conservan hasta que los restaures.");
     }
     internal OptimizationChange[] Journal() => store.Read<OptimizationChange[]>(JournalKey) ?? [];
     internal OptimizationChange[] ActiveChanges() => Journal().Where(c => ChangeStatus.IsActive(c.Status)).ToArray();
@@ -251,7 +259,10 @@ CheckState.Fix, "Con corriente, «Mejor rendimiento» deja que el procesador sub
                 100 => new(CpuMaxCheck, OptimizationCategories.CpuLimits, "Máximo de CPU con corriente", "100 %", "100 %", CheckState.Correct,
                     "Sin tope configurado.", p),
                 _ => new(CpuMaxCheck, OptimizationCategories.CpuLimits, "Máximo de CPU con corriente", max + " %", "100 %", CheckState.Fix,
-                    max == 99 ? "Un 99 % suele usarse para apagar el Turbo; corrígelo solo si no lo pusiste por temperatura." : "El plan limita el procesador por debajo de su capacidad.", p, max.Value.ToString(), "100")
+                    max == 99
+                        ? "Un 99 % suele usarse para apagar el Turbo; " +
+                          "corrígelo solo si no lo pusiste por temperatura."
+                        : "El plan limita el procesador por debajo de su capacidad.", p, max.Value.ToString(), "100")
             });
 
             // Modo Turbo con corriente
@@ -366,7 +377,9 @@ CheckState.Fix, "Con corriente, «Mejor rendimiento» deja que el procesador sub
             string message = applied.Count == 0
                 ? (after.Any(c => c.State == CheckState.Fix) ? "No se aplicó ningún cambio." : after.Any(c =>
 c.State == CheckState.NeedsPermission) ? "Sin cambios: hay ajustes que necesitan tu permiso." : after.Any(c =>
-                    c.State is CheckState.Deferred or CheckState.Conflict) ? "Sin cambios ahora: hay ajustes en espera." : "Todo correcto; no hacía falta cambiar nada.")
+                    c.State is CheckState.Deferred or CheckState.Conflict)
+                    ? "Sin cambios ahora: hay ajustes en espera."
+                    : "Todo correcto; no hacía falta cambiar nada.")
                 : $"{ok} ajuste(s) aplicados y verificados" + (failed > 0 ? $" · {failed} sin confirmar" : "") + ".";
             var state = State();
             store.Write(StateKey, state with
@@ -445,11 +458,21 @@ c.State == CheckState.NeedsPermission) ? "Sin cambios: hay ajustes que necesitan
                 Detail = "Valor releído y confirmado."
             };
             Upsert(change);
-            store.History(check.Title, $"{check.Current} → {check.Target} · verificado ({origin}). La verificación del ajuste no demuestra por sí sola más velocidad.");
+            store.History(
+                check.Title,
+                $"{check.Current} → {check.Target} · verificado ({origin}). " +
+                "La verificación del ajuste no demuestra por sí sola más velocidad.");
             return change;
         }
         // No confirmado: intentar dejar el valor anterior si Windows aplicó algo distinto.
-        string reason = rc == 5 ? "Windows pidió permisos de administrador." : rc == 50 ? "Windows no admite este ajuste." : rc != 0 ? $"Windows rechazó el ajuste (código {rc})." : "La lectura posterior no coincide.";
+        string reason =
+            rc == 5
+                ? "Windows pidió permisos de administrador."
+                : rc == 50
+                    ? "Windows no admite este ajuste."
+                    : rc != 0
+                        ? $"Windows rechazó el ajuste (código {rc})."
+                        : "La lectura posterior no coincide.";
         var now = Read(check.Id, check.Plan);
         if (now == check.Before)
         {

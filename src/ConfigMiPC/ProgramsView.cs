@@ -41,7 +41,13 @@ public sealed partial class MainWindow
         {
             rows = (snap?.Apps ?? []).Select(a => ProgramLocations.Describe(a, system, destination)).OrderByDescending(r =>
                 r.Status == "Revisar C" || r.Status == "Ubicación mixta").ThenBy(r => r.Name).ToArray();
-            summary.Text = snap is null ? "Sin inventario. Analiza para comenzar." : $"{rows.Length} entradas de desinstalación · {rows.Count(r => r.Status == "Revisar C")} en C/sistema para revisar · {rows.Count(r => r.Status == "En unidad preferida")} en destino · {rows.Count(r => r.Status == "Sin verificar" || r.Status == "Ubicación mixta")} por confirmar · {snap.Date:g}";
+            summary.Text = snap is null
+                ? "Sin inventario. Analiza para comenzar."
+                : $"{rows.Length} entradas de desinstalación · " +
+                  $"{rows.Count(r => r.Status == "Revisar C")} en C/sistema para revisar · " +
+                  $"{rows.Count(r => r.Status == "En unidad preferida")} en destino · " +
+                  $"{rows.Count(r => r.Status == "Sin verificar" || r.Status == "Ubicación mixta")} por confirmar · " +
+                  $"{snap.Date:g}";
             ApplyFilter();
         }
         grid.SelectionChanged += (_, _) =>
@@ -111,7 +117,10 @@ measured.Take(5).Select(x => $"{x.Path}: {x.GiB:N3} GiB · {x.Change}")) + Envir
             OptimizationFeedback.Set("Ubicación de programa", ProgramLocations.PreferenceKey(row), "Útil");
             status.Text = "Ubicación aceptada para esta versión y ruta.";
         });
-        AddText("El registro puede omitir aplicaciones portables, Store, componentes y rutas. Una ruta declarada no prueba que todos los archivos estén allí. No se mueven programas ni se cambian rutas globales de Windows.");
+        AddText(
+            "El registro puede omitir aplicaciones portables, Store, componentes y rutas. " +
+            "Una ruta declarada no prueba que todos los archivos estén allí. " +
+            "No se mueven programas ni se cambian rutas globales de Windows.");
         Show(ProgramLocations.Last());
         var verificationPanel = new Expander { Header = "Verificación de destinos autorizados", IsExpanded = false, Margin = new Thickness(0, 8, 0, 0) };
         var verificationContent = new StackPanel();
@@ -159,7 +168,10 @@ measured.Take(5).Select(x => $"{x.Path}: {x.GiB:N3} GiB · {x.Change}")) + Envir
     }
     private void ApplicationDestinationWorkspace()
     {
-        AddText("Prepara destinos compatibles. No instala ni traslada programas. Para cualquier aplicación sin guía, utiliza su configuración o instalador oficial y comprueba el destino real.");
+        AddText(
+            "Prepara destinos compatibles. No instala ni traslada programas. " +
+            "Para cualquier aplicación sin guía, utiliza su configuración o instalador oficial " +
+            "y comprueba el destino real.");
         var grid = MakeGrid(ApplicationDestinations.Read(), [("Aplicación", "Name"), ("Método", "Mode"), ("Destino propuesto", "Path"),
             ("Estado", "State"), ("Verificación", "Observation")]);
         grid.MaxHeight = 260;
@@ -204,7 +216,15 @@ measured.Take(5).Select(x => $"{x.Path}: {x.GiB:N3} GiB · {x.Change}")) + Envir
                 status.Text = "Aplazado durante juego o grabación.";
                 return;
             }
-            if (MessageBox.Show(this, $"¿Configurar la variable de usuario para {r.Name} en {r.Path}? Cierra antes las herramientas de desarrollo y comprueba que el destino sea privado. No se mueven datos anteriores.", "Autorizar caché", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (MessageBox.Show(
+                this,
+                $"¿Configurar la variable de usuario para {r.Name} en {r.Path}? " +
+                "Cierra antes las herramientas de desarrollo y comprueba que el destino sea privado. " +
+                "No se mueven datos anteriores.",
+                "Autorizar caché",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question,
+                MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
             ApplicationDestinations.Prepare(r.Guide.Id, r.Path, true);
             Refresh();
@@ -225,7 +245,14 @@ measured.Take(5).Select(x => $"{x.Path}: {x.GiB:N3} GiB · {x.Change}")) + Envir
             var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Selecciona el destino real comprobado dentro de la unidad preferida" };
             if (dialog.ShowDialog(this) != true)
                 return;
-            if (MessageBox.Show(this, "¿Has comprobado personalmente que la aplicación utiliza esta carpeta y funciona? Se registrará tu declaración, no una verificación automática.", "Confirmar comprobación", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (MessageBox.Show(
+                this,
+                "¿Has comprobado personalmente que la aplicación utiliza esta carpeta y funciona? " +
+                "Se registrará tu declaración, no una verificación automática.",
+                "Confirmar comprobación",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question,
+                MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
             ApplicationDestinations.RecordObservation(r.Guide.Id, dialog.FolderName);
             Refresh();
@@ -233,12 +260,17 @@ measured.Take(5).Select(x => $"{x.Path}: {x.GiB:N3} GiB · {x.Change}")) + Envir
         });
         AddButton("Configurar contenido nuevo de Windows", () => WindowsQuery.Open("ms-settings:savelocations"));
         AddButton("Configurar descargas y carpetas personales", () => NavigateRoute(new("Descargas", 11)));
-        AddText("Para Brave, Telegram, WhatsApp, PokeMMO y otros programas sin adaptador validado, revisa sus opciones de almacenamiento. No se cambian perfiles, claves internas, AppData ni ProgramData de forma global.");
+        AddText(
+            "Para Brave, Telegram, WhatsApp, PokeMMO y otros programas sin adaptador validado, " +
+            "revisa sus opciones de almacenamiento. No se cambian perfiles, claves internas, " +
+            "AppData ni ProgramData de forma global.");
     }
     private void DownloadsView()
     {
         AddText("Almacenamiento personal", 22, true);
-        AddText("Configura todas las carpetas pendientes con un clic. Conserva los archivos anteriores. Cierra navegadores y aplicaciones que usen estas carpetas antes de cambiar rutas.");
+        AddText(
+            "Configura todas las carpetas pendientes con un clic. Conserva los archivos anteriores. " +
+            "Cierra navegadores y aplicaciones que usen estas carpetas antes de cambiar rutas.");
         try
         {
             _ = PreferredPaths.Target();
@@ -299,7 +331,9 @@ System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explor
     }
     private void CacheView()
     {
-        AddText("Cachés y temporales · configura solo las herramientas que utilizas. No se trasladan ni borran datos existentes. Cierra las herramientas antes de cambiar variables.");
+        AddText(
+            "Cachés y temporales · configura solo las herramientas que utilizas. " +
+            "No se trasladan ni borran datos existentes. Cierra las herramientas antes de cambiar variables.");
         var tools = new ComboBox { ItemsSource = CacheService.Tools, SelectedIndex = 0, MinWidth = 200, HorizontalAlignment = HorizontalAlignment.Left };
         content.Children.Add(tools);
         var info = new TextBox { IsReadOnly = true, BorderThickness = new Thickness(0), Background = System.Windows.Media.Brushes.Transparent,
@@ -318,7 +352,9 @@ System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explor
             info.Text = CacheService.Variable(tool) + " · Actual (usuario): " + (CacheService.Current(tool) ?? "No configurado") +
                 Environment.NewLine + "Destino: " + destination + Environment.NewLine + "Comprueba en terminal nueva: " + CacheService.VerifyCommand(tool);
             if (tool == "nuget-scratch")
-                info.Text += Environment.NewLine + "Cierra todos los procesos NuGet, dotnet y Visual Studio antes de cambiar; deben usar el mismo directorio temporal de coordinación.";
+                info.Text += Environment.NewLine +
+                    "Cierra todos los procesos NuGet, dotnet y Visual Studio antes de cambiar; " +
+                    "deben usar el mismo directorio temporal de coordinación.";
             if (tool == "uv")
                 info.Text += Environment.NewLine + "Puede reducir rendimiento si los entornos Python están en otro volumen.";
         }
@@ -329,7 +365,10 @@ System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explor
             if (tools.SelectedItem is not string tool)
                 return;
             var dest = CacheService.Destination(tool);
-            var warning = tool == "nuget-scratch" ? " Cierra todos los procesos NuGet/dotnet/Visual Studio antes de continuar." : " Cierra las herramientas relacionadas.";
+            var warning = tool == "nuget-scratch"
+                ? " Cierra todos los procesos NuGet/dotnet/Visual Studio " +
+                  "antes de continuar."
+                : " Cierra las herramientas relacionadas.";
             if (MessageBox.Show(this, $"¿Configurar {CacheService.Variable(tool)} en {dest}?" + warning +
 " Comprueba que la carpeta no es compartida con usuarios no autorizados. Se conserva el contenido anterior.", "Autorizar cambio",
                 MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
@@ -352,6 +391,10 @@ System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explor
         AddButton("Revisar otros datos por carpeta", () => NavigateRoute(new("Almacenamiento", 4)));
         AddButton("Abrir almacenamiento de Windows", () => WindowsQuery.Open("ms-settings:storagesense"));
         AddButton("Restaurar configuración anterior", () => NavigateRoute(new("Recuperación", 22)));
-        AddText("La medición es acotada, puede ser parcial y no demuestra espacio recuperable. Para temporales de instalaciones WinGet, activa la opción en Programas / Instalar y actualizar. No se cambia TEMP/TMP global, AppData, ProgramData, paquetes globales de NuGet ni temporales de Windows. La configuración por proyecto, proceso o aplicación puede prevalecer.");
+        AddText(
+            "La medición es acotada, puede ser parcial y no demuestra espacio recuperable. " +
+            "Para temporales de instalaciones WinGet, activa la opción en Programas / Instalar y actualizar. " +
+            "No se cambia TEMP/TMP global, AppData, ProgramData, paquetes globales de NuGet " +
+            "ni temporales de Windows. La configuración por proyecto, proceso o aplicación puede prevalecer.");
     }
 }

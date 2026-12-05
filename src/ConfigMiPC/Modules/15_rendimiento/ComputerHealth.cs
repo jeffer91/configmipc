@@ -55,7 +55,9 @@ internal static class ComputerHealth
             var lat = perf.Series?.FirstOrDefault(x => x.Name == drive + " latency")?.Average;
             var rate = perf.Series?.FirstOrDefault(x => x.Name == drive + " bytes")?.Average;
             var tile = LoadTile("Actividad " + drive, s.Values.All(v => v.HasValue) ? s.Average : null,
-                $"Pico: {s.Peak?.ToString("N1") ?? "sin datos"} % · latencia media: {lat?.ToString("N1") ?? "sin datos"} ms · transferencia media: {(rate / 1048576d)?.ToString("N2") ?? "sin datos"} MB/s.");
+                $"Pico: {s.Peak?.ToString("N1") ?? "sin datos"} % · " +
+                $"latencia media: {lat?.ToString("N1") ?? "sin datos"} ms · " +
+                $"transferencia media: {(rate / 1048576d)?.ToString("N2") ?? "sin datos"} MB/s.");
             if (s.Values.Length >= 30 && s.Values.TakeLast(30).All(v => v >= 85) && lat >= 20)
                 tile = tile with
                 {
@@ -66,7 +68,9 @@ internal static class ComputerHealth
         var freq = perf.Series?.FirstOrDefault(x => x.Name == "CPU MHz");
         var effective = perf.Series?.FirstOrDefault(x => x.Name == "CPU performance");
         tiles.Add(new("Frecuencia CPU", freq?.Average is double cpuMhz ? $"{cpuMhz:N0} MHz" : "No disponible", Unknown,
-            $"Pico de frecuencia reportada: {freq?.Peak?.ToString("N0") ?? "sin datos"} MHz. Rendimiento relativo máximo: {effective?.Peak?.ToString("N1") ?? "sin datos"} %. No prueba límites térmicos o eléctricos."));
+            $"Pico de frecuencia reportada: {freq?.Peak?.ToString("N0") ?? "sin datos"} MHz. " +
+            $"Rendimiento relativo máximo: {effective?.Peak?.ToString("N1") ?? "sin datos"} %. " +
+            "No prueba límites térmicos o eléctricos."));
         findings.AddRange(perf.Findings);
         Stage(1, "Capacidad, hardware y alimentación");
         var volumes = VolumeService.Read();
@@ -141,12 +145,18 @@ internal static class ComputerHealth
                 bool reliabilityKnown = read.HasValue || write.HasValue || wear.HasValue || temp.HasValue || hours.HasValue;
                 tiles.Add(new("Fiabilidad · " + Str(row, "Name"),
 reliabilityKnown ? (wear.HasValue ? $"Desgaste {wear:N0}%" : "Lectura parcial") : "No disponible", read > 0 || write > 0 ? Review : Unknown,
-                    $"Errores no corregidos de lectura/escritura: {read?.ToString("N0") ?? "—"}/{write?.ToString("N0") ?? "—"} · temperatura {temp?.ToString("N0") ?? "—"} °C · horas {hours?.ToString("N0") ?? "—"}. Datos del controlador, no SMART completo. " + (reliabilityKnown ? "" : Str(row, "Error"))));
+                    $"Errores no corregidos de lectura/escritura: {read?.ToString("N0") ?? "—"}/{write?.ToString("N0") ?? "—"} · " +
+                    $"temperatura {temp?.ToString("N0") ?? "—"} °C · horas {hours?.ToString("N0") ?? "—"}. " +
+                    "Datos del controlador, no SMART completo. " +
+                    (reliabilityKnown ? "" : Str(row, "Error"))));
             }
         var gpuMemory = providers.FirstOrDefault(x => x.Name == "gpuMemory");
         if (gpuMemory is { Ok: true })
             foreach (var row in gpuMemory.Rows)
-                details.Add($"GPU (identificador Windows) {Str(row, "Name")} · memoria dedicada {(Number(row, "DedicatedUsage") / 1048576d)?.ToString("N0") ?? "—"} MB · compartida {(Number(row, "SharedUsage") / 1048576d)?.ToString("N0") ?? "—"} MB.");
+                details.Add(
+                    $"GPU (identificador Windows) {Str(row, "Name")} · " +
+                    $"memoria dedicada {(Number(row, "DedicatedUsage") / 1048576d)?.ToString("N0") ?? "—"} MB · " +
+                    $"compartida {(Number(row, "SharedUsage") / 1048576d)?.ToString("N0") ?? "—"} MB.");
         var thermal = providers.FirstOrDefault(x => x.Name == "thermal");
         if (thermal is { Ok: true, Rows.Length: > 0 })
         {
@@ -234,7 +244,12 @@ Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), 
     {
         // Start independent groups together so slow providers do not add their timeouts.
         var basic = DiagnosticProviders.Batch(["devices", "events"], """
-Check 'devices' { Get-CimInstance Win32_PnPEntity -Filter 'ConfigManagerErrorCode <> 0' -OperationTimeoutSec 5 | Where-Object {$_.Present -ne $false} | Select-Object -First 100 @{n='Name';e={$_.Name}},@{n='Code';e={$_.ConfigManagerErrorCode}} }
+Check 'devices' {
+    Get-CimInstance Win32_PnPEntity -Filter 'ConfigManagerErrorCode <> 0' -OperationTimeoutSec 5 |
+        Where-Object {$_.Present -ne $false} |
+        Select-Object -First 100 @{n='Name';e={$_.Name}},
+            @{n='Code';e={$_.ConfigManagerErrorCode}}
+}
 Check 'events' {
  $filter=@{LogName='System';StartTime=(Get-Date).AddDays(-7);Level=1,2;ProviderName=@('disk','Ntfs','Microsoft-Windows-Ntfs',
      'Microsoft-Windows-WHEA-Logger','stornvme','storahci','Microsoft-Windows-StorPort')}
@@ -244,13 +259,30 @@ Check 'events' {
 }
 """, token, 12);
         var physical = DiagnosticProviders.Batch(["disks"], """
-Check 'disks' { Get-CimInstance -Namespace root/Microsoft/Windows/Storage -ClassName MSFT_PhysicalDisk -OperationTimeoutSec 6 | Select-Object -First 8 @{n='Name';e={$_.FriendlyName}},FriendlyName,@{n='BusType';e={switch([int]$_.BusType){7{'USB'} 11{'SATA'} 17{'NVMe'} 8{'RAID'} 10{'SAS'} default{[string]$_.BusType}}}},@{n='Health';e={switch($_.HealthStatus){0{'Healthy'} 1{'Warning'} 2{'Unhealthy'} default{'Unknown'}}}},@{n='Operational';e={if(@($_.OperationalStatus).Count -eq 1 -and $_.OperationalStatus[0] -eq 2){'OK'}else{($_.OperationalStatus -join ', ')}}} }
+Check 'disks' {
+    Get-CimInstance -Namespace root/Microsoft/Windows/Storage -ClassName MSFT_PhysicalDisk -OperationTimeoutSec 6 |
+        Select-Object -First 8 @{n='Name';e={$_.FriendlyName}},
+            FriendlyName,
+            @{n='BusType';e={switch([int]$_.BusType){7{'USB'} 11{'SATA'} 17{'NVMe'} 8{'RAID'} 10{'SAS'} default{[string]$_.BusType}}}},
+            @{n='Health';e={switch($_.HealthStatus){0{'Healthy'} 1{'Warning'} 2{'Unhealthy'} default{'Unknown'}}}},
+            @{n='Operational';e={if(@($_.OperationalStatus).Count -eq 1 -and $_.OperationalStatus[0] -eq 2){'OK'}else{($_.OperationalStatus -join ', ')}}}
+}
 """, token, 12);
         var graphics = DiagnosticProviders.Batch(["gpu", "gpuMemory", "thermal"], """
-Check 'gpu' { Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -OperationTimeoutSec 5 | Sort-Object UtilizationPercentage -Descending | Select-Object -First 40 Name,@{n='Usage';e={[double]$_.UtilizationPercentage}} }
+Check 'gpu' {
+    Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -OperationTimeoutSec 5 |
+        Sort-Object UtilizationPercentage -Descending |
+        Select-Object -First 40 Name,
+            @{n='Usage';e={[double]$_.UtilizationPercentage}}
+}
 Check 'gpuMemory' { Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdapterMemory -OperationTimeoutSec 4 | Select-Object -First 8 Name,
     DedicatedUsage,SharedUsage }
-Check 'thermal' { Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -OperationTimeoutSec 5 | Where-Object {$_.CurrentTemperature -gt 0} | Select-Object -First 8 @{n='Name';e={$_.InstanceName}},@{n='Celsius';e={[math]::Round($_.CurrentTemperature/10.0-273.15,1)}} }
+Check 'thermal' {
+    Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -OperationTimeoutSec 5 |
+        Where-Object {$_.CurrentTemperature -gt 0} |
+        Select-Object -First 8 @{n='Name';e={$_.InstanceName}},
+            @{n='Celsius';e={[math]::Round($_.CurrentTemperature/10.0-273.15,1)}}
+}
 """, token, 12);
         var smart = DiagnosticProviders.Batch(["reliability"], """
 Check 'reliability' {
