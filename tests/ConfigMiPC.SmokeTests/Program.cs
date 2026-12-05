@@ -483,5 +483,8 @@ Assert(NativePowerStatus.DecodePercent(101) == 1f && NativePowerStatus.DecodePer
     "Energía nativa: conversión histórica WinForms sin cambios");
 var nativeBattery = NativePowerStatus.BatteryLifePercent;
 Assert(nativeBattery >= 0f && nativeBattery <= 1f, "Energía nativa: consulta real en Windows");
+Assert(new[] { typeof(HardwareService), typeof(NativeHardware), typeof(StorageHistory),
+    typeof(SecurityService), typeof(StartupService), typeof(DriverService) }.All(type => type.Assembly == coreAssembly),
+    "Arquitectura: seis servicios de diagnóstico y almacenamiento pertenecen a Core");
 PersistenceCompatibilityTests.Run(Assert);
 Console.WriteLine("Pruebas de humo completadas.");

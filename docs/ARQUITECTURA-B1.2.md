@@ -49,3 +49,15 @@ CI 147 aprobada. Este lote:
 Se mantiene la conversión histórica de BatteryLifePercent: WinForms limita a 1 los valores superiores a 100, incluido el código desconocido 255. Es una limitación heredada, no una prueba de que la batería esté cargada; no se modifica la política de datos faltantes en B1.2. Se conserva la consulta por propiedad y el umbral de 20 % de RC14. Referencias: https://source.dot.net/System.Windows.Forms/System/Windows/Forms/PowerStatus.cs.html y https://learn.microsoft.com/windows/win32/api/winbase/ns-winbase-system_power_status .
 
 El motor Guardian y su bandeja aún no se separan en este lote. Se revisará el hilo de sincronización, la cancelación y la exclusión mutua antes de trasladar los demás servicios. No se publican versiones nuevas.
+
+## Cuarto lote corregido — seis servicios independientes
+
+La CI 149 detectó que SetupService depende de LocalHistory, que todavía pertenece a la aplicación. Se revirtió el lote completo (3b176a5) y la CI 150 confirmó la restauración del estado aprobado.
+
+Tras verificar las referencias de cada archivo, este lote traslada:
+- Platform: HardwareService, NativeHardware, SecurityService, StartupService y DriverService.
+- Data: StorageHistory.
+
+Se preservan los seis blobs Git originales y los namespaces. NativeHardware depende de HardwareService y VolumeService (ya en Core); StorageHistory depende de LocalDatabase y VolumeService; las tres consultas del sistema utilizan WindowsQuery. HardwareService solo utiliza bibliotecas estándar. SetupService permanece en la aplicación hasta resolver LocalHistory y sus dependencias de historial, migración, Gaming y recuperación. Se añade una comprobación de identidad de ensamblado de los seis servicios. No se modifica la lógica ni se publica una versión.
+
+La separación de GuardianEngine/GuardianTray y la migración de los restantes servicios requieren revisar sus dependencias como conjunto, no crear referencias inversas a la interfaz.
