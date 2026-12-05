@@ -33,7 +33,8 @@ public sealed partial class MainWindow
         if (state.IsRecent && state.GuardianModes.Length > 0)
         {
             AddText("Consumo propio por modo (sesión actual; clasificación aproximada)");
-            content.Children.Add(MakeGrid(state.GuardianModes, [("Modo", "Mode"), ("Segundos observados", "Seconds"), ("CPU media %", "AverageCpu"), ("Pico RAM MB", "PeakMB"), ("Muestras", "Samples")]));
+            content.Children.Add(MakeGrid(state.GuardianModes, [("Modo", "Mode"), ("Segundos observados", "Seconds"), ("CPU media %",
+                "AverageCpu"), ("Pico RAM MB", "PeakMB"), ("Muestras", "Samples")]));
             AddText("Los intervalos con cambios de modo o huecos se clasifican como mixtos; no es una medición continua.");
         }
         if (state.IsRecent)
@@ -43,10 +44,12 @@ public sealed partial class MainWindow
         if (!string.IsNullOrWhiteSpace(state.Error))
             AddText("Último error: " + state.Error);
         var notifications = new CheckBox { Content = "Mostrar notificaciones agrupadas", IsChecked = s.Notifications, Margin = new Thickness(0, 8, 0, 8) };
-        var startup = new CheckBox { Content = "Iniciar Guardian con Windows y recuperar tras fallos", IsChecked = s.StartWithWindows, Margin = new Thickness(0, 8, 0, 8) };
+        var startup = new CheckBox { Content = "Iniciar Guardian con Windows y recuperar tras fallos", IsChecked = s.StartWithWindows,
+            Margin = new Thickness(0, 8, 0, 8) };
         content.Children.Add(notifications);
         content.Children.Add(startup);
-        var dailyUpdates = new CheckBox { Content = "Consultar actualizaciones WinGet una vez al día (usa Internet, no instala)", IsChecked = s.DailyUpdates, Margin = new Thickness(0, 8, 0, 8) };
+        var dailyUpdates = new CheckBox { Content = "Consultar actualizaciones WinGet una vez al día (usa Internet, no instala)",
+            IsChecked = s.DailyUpdates, Margin = new Thickness(0, 8, 0, 8) };
         content.Children.Add(dailyUpdates);
         AddText("Última consulta: " + (state.LastUpdateAttempt?.ToLocalTime().ToString("g") ?? "Sin registro") + " · " + state.UpdateReviewStatus);
         content.Children.Add(MakeGrid(state.AvailableUpdates, [("Programa", "Name"), ("Identificador", "Id"), ("Versión instalada", "Version")]));
@@ -60,10 +63,13 @@ public sealed partial class MainWindow
             if (!int.TryParse(min.Text, out var mb) || mb < 10 || mb > 10000)
                 throw new InvalidOperationException("Revisa los límites de las opciones.");
             GuardianStore.Executable();
-            if (startup.IsChecked == true && System.Windows.MessageBox.Show(this, "¿Autorizar el inicio de Guardian con Windows y hasta tres reintentos automáticos ante fallos? No se ejecutará como administrador.", "Inicio de Guardian", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (startup.IsChecked == true && System.Windows.MessageBox.Show(this,
+"¿Autorizar el inicio de Guardian con Windows y hasta tres reintentos automáticos ante fallos? No se ejecutará como administrador.",
+                "Inicio de Guardian", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
             GuardianStore.SetStartup(startup.IsChecked == true);
-            GuardianStore.SaveSettings(new(true, false, notifications.IsChecked == true, startup.IsChecked == true, s.AlertGB, mb, dailyUpdates.IsChecked == true));
+            GuardianStore.SaveSettings(new(true, false, notifications.IsChecked == true, startup.IsChecked == true, s.AlertGB, mb,
+                dailyUpdates.IsChecked == true));
             GuardianStore.Launch(true);
             Render();
             status.Text = "Inicio solicitado. Actualiza para comprobar actividad.";
@@ -92,14 +98,16 @@ public sealed partial class MainWindow
         AddText("Gaming", 19, true);
         var compatibilityGame = new ComboBox { ItemsSource = new[] { "FC26", "PokeMMO" }, SelectedIndex = 0 };
         content.Children.Add(compatibilityGame);
-        var compatibilityGrid = MakeGrid(Array.Empty<CompatibilityRow>(), [("Componente", "Component"), ("Equipo", "Observed"), ("Referencia", "Requirement"), ("Resultado", "Result")]);
+        var compatibilityGrid = MakeGrid(Array.Empty<CompatibilityRow>(), [("Componente", "Component"), ("Equipo", "Observed"), ("Referencia",
+            "Requirement"), ("Resultado", "Result")]);
         content.Children.Add(compatibilityGrid);
         AddAsyncButton("Comprobar requisitos del videojuego", async () => await RunDiagnostic("Consultando hardware local...", async token =>
         {
             var name = (string)compatibilityGame.SelectedItem;
             compatibilityGrid.ItemsSource = await Task.Run(() => GameCompatibility.Read(name), token);
         }));
-        AddButton("Consultar requisitos oficiales", () => ConfigMiPC.Core.WindowsQuery.Open((string)compatibilityGame.SelectedItem == "FC26" ? GameCompatibility.FcSource : GameCompatibility.PokeSource));
+        AddButton("Consultar requisitos oficiales", () =>
+            ConfigMiPC.Core.WindowsQuery.Open((string)compatibilityGame.SelectedItem == "FC26" ? GameCompatibility.FcSource : GameCompatibility.PokeSource));
         AddText("Comparación parcial: no certifica compatibilidad ni FPS. Espacio libre se refiere a una instalación nueva.");
         var games = GamingSession.Detect();
         AddText(GamingSession.Active() ? "Sesión autorizada activa." : "Sin sesión Gaming autorizada.");
@@ -136,7 +144,8 @@ public sealed partial class MainWindow
         {
             if (profileGame.SelectedItem is not string name)
                 return;
-            GamingPreferences.Save(name, gamingEnergy.IsChecked == true, gamingPriority.IsChecked == true, gamingAutoRestore.IsChecked == true, gamingAdaptive.IsChecked == true);
+            GamingPreferences.Save(name, gamingEnergy.IsChecked == true, gamingPriority.IsChecked == true, gamingAutoRestore.IsChecked == true,
+                gamingAdaptive.IsChecked == true);
             status.Text = "Preferencias guardadas. No se aplicaron ajustes.";
         });
         AddText(GamingTuning.Pending() is null ? "Sin ajustes Gaming pendientes de restaurar." : "Hay ajustes Gaming pendientes de restaurar.");
@@ -160,13 +169,17 @@ public sealed partial class MainWindow
                 status.Text = "Selecciona el perfil correspondiente.";
                 return;
             }
-            var preference = new GamingPreference(selectedGame, gamingEnergy.IsChecked == true, gamingPriority.IsChecked == true, gamingAutoRestore.IsChecked == true, AdaptiveReview: gamingAdaptive.IsChecked == true);
-            var dialog = new Window { Owner = this, Title = "Autorizar sesión Gaming", Width = 560, Height = 470, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+            var preference = new GamingPreference(selectedGame, gamingEnergy.IsChecked == true, gamingPriority.IsChecked == true,
+                gamingAutoRestore.IsChecked == true, AdaptiveReview: gamingAdaptive.IsChecked == true);
+            var dialog = new Window { Owner = this, Title = "Autorizar sesión Gaming", Width = 560, Height = 470,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner };
             var panel = new StackPanel { Margin = new Thickness(16) };
             panel.Children.Add(new TextBlock { Text = $"Juego: {game.Name}\nPlan alto rendimiento: {(preference.Energy ? "Sí" : "No")}\nPrioridad superior a normal: {(preference.Priority ? "Sí" : "No")}\nRestauración: {(preference.AutoRestore ? "Automática, con Guardian" : "Manual")}\nDiagnóstico periódico ligero: {(preference.AdaptiveReview ? "Sí, requiere Guardian" : "No")}\nSelecciona solo aplicaciones que puedas cerrar. Guarda primero tus documentos. No se forzará ningún cierre.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
             var suggestions = GamingPreferences.Load(game.Name).CloseSuggestions ?? [];
             bool Suggested(GamingApplication app) => suggestions.Contains(app.Name, StringComparer.OrdinalIgnoreCase);
-            var picks = GamingApplications.Read().OrderByDescending(Suggested).ThenByDescending(a => a.MemoryMB).Take(20).Select(a => (App: a, Box: new CheckBox { Content = $"{a.Name} · {a.MemoryMB} MB · PID {a.Id}" + (Suggested(a) ? " · sugerencia recordada" : ""), Margin = new Thickness(0, 4, 0, 4) })).ToArray();
+            var picks = GamingApplications.Read().OrderByDescending(Suggested).ThenByDescending(a => a.MemoryMB).Take(20).Select(a => (App: a,
+Box: new CheckBox { Content = $"{a.Name} · {a.MemoryMB} MB · PID {a.Id}" + (Suggested(a) ? " · sugerencia recordada" : ""),
+                Margin = new Thickness(0, 4, 0, 4) })).ToArray();
             foreach (var pick in picks)
                 panel.Children.Add(pick.Box);
             if (picks.Length == 0)
@@ -189,7 +202,8 @@ public sealed partial class MainWindow
                 {
                     activationOutput.Text = await GamingActivation.Activate(game, preference, apps, token, remember.IsChecked == true);
                 }
-                catch (Exception ex) { activationOutput.Text = "Activación no completada: " + ex.Message + "\nRevisa si hay ajustes pendientes de restauración."; throw; }
+                catch (Exception ex) { activationOutput.Text = "Activación no completada: " + ex.Message +
+                    "\nRevisa si hay ajustes pendientes de restauración."; throw; }
             });
             if (activationOutput.Text == "Activación en curso...")
                 activationOutput.Text = "No se inició la activación; revisa el estado.";
@@ -197,7 +211,8 @@ public sealed partial class MainWindow
         content.Children.Add(activationOutput);
         AddAsyncButton("Restaurar ajustes Gaming", async () =>
         {
-            if (System.Windows.MessageBox.Show(this, "¿Restaurar los ajustes Gaming registrados?", "Gaming", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (System.Windows.MessageBox.Show(this, "¿Restaurar los ajustes Gaming registrados?", "Gaming", MessageBoxButton.YesNo,
+                MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
             await RunDiagnostic("Restaurando ajustes Gaming...", async token => { await GamingTuning.Restore(token); status.Text = "Restauración revisada."; });
         });
@@ -215,7 +230,8 @@ public sealed partial class MainWindow
                 status.Text = "Selecciona un registro.";
                 return;
             }
-            if (System.Windows.MessageBox.Show(this, "¿Confirmas que ya revisaste si necesitas volver a abrir esta aplicación?", "Recuperación Gaming", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (System.Windows.MessageBox.Show(this, "¿Confirmas que ya revisaste si necesitas volver a abrir esta aplicación?",
+                "Recuperación Gaming", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
             GamingClosureJournal.MarkReviewed(row);
             Render();
@@ -244,11 +260,14 @@ public sealed partial class MainWindow
                 status.Text = "Autoriza primero una sesión Gaming activa.";
                 return;
             }
-            if (System.Windows.MessageBox.Show(this, "¿Solicitar el cierre normal de " + app.Name + "? Guarda tu trabajo. No se forzará el cierre.", "Gaming", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (System.Windows.MessageBox.Show(this, "¿Solicitar el cierre normal de " + app.Name +
+"? Guarda tu trabajo. No se forzará el cierre.", "Gaming", MessageBoxButton.YesNo, MessageBoxImage.Question,
+                MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
             status.Text = GamingApplications.RequestClose(app);
         });
-        secondaryGrid.SelectionChanged += (_, _) => { if (secondaryGrid.SelectedItem is GamingApplication app) status.Text = GamingApplications.VerifyExit(app); };
+        secondaryGrid.SelectionChanged += (_, _) => { if (secondaryGrid.SelectedItem is GamingApplication app) status.Text = GamingApplications.VerifyExit(app);
+            };
     }
     private void PerformanceWorkspace()
     {
@@ -260,9 +279,11 @@ public sealed partial class MainWindow
         {
             var reading = await Task.Run(() => PerformanceReview.Capture(token), token);
             var previous = PerformanceReview.History().Skip(1).FirstOrDefault();
-            performanceOutput.Text = string.Join(Environment.NewLine, reading.Findings.Concat(new[] { "Mayor memoria residente (no prueba de causalidad):" }).Concat(reading.Processes).Concat(new[] { "Mayor CPU durante la captura (estimación):" }).Concat(reading.CpuProcesses ?? [])) + (previous is null ? "" : Environment.NewLine + Environment.NewLine + "Comparación con captura anterior:" + Environment.NewLine + PerformanceReview.Compare(previous, reading));
+            performanceOutput.Text = string.Join(Environment.NewLine,
+                reading.Findings.Concat(new[] { "Mayor memoria residente (no prueba de causalidad):" }).Concat(reading.Processes).Concat(new[] { "Mayor CPU durante la captura (estimación):" }).Concat(reading.CpuProcesses ?? [])) + (previous is null ? "" : Environment.NewLine + Environment.NewLine + "Comparación con captura anterior:" + Environment.NewLine + PerformanceReview.Compare(previous, reading));
         }));
-        AddAsyncButton("Consultar GPU y sensores disponibles (detallado)", async () => await RunDiagnostic("Consultando contadores y sensores de Windows...", async token =>
+        AddAsyncButton("Consultar GPU y sensores disponibles (detallado)", async () =>
+            await RunDiagnostic("Consultando contadores y sensores de Windows...", async token =>
         {
             performanceOutput.Text = await PerformanceService.Snapshot(token);
         }));
@@ -272,8 +293,10 @@ public sealed partial class MainWindow
         content.Children.Add(MakeGrid(readings, [("Fecha", "Date"), ("CPU %", "Cpu"), ("RAM %", "Memory"), ("Disco C/D %", "Disk")]));
         AddText("Aprender de una optimización", 19, true);
         AddText("Selecciona capturas consecutivas realizadas antes y después de un solo cambio. Confirma carga de trabajo equivalente. Menor uso de recursos no demuestra mayor rendimiento.");
-        var beforePicker = new ComboBox { ItemsSource = readings, DisplayMemberPath = "Date", SelectedIndex = readings.Length > 1 ? 1 : -1, Margin = new Thickness(0, 4, 0, 4) };
-        var afterPicker = new ComboBox { ItemsSource = readings, DisplayMemberPath = "Date", SelectedIndex = readings.Length > 0 ? 0 : -1, Margin = new Thickness(0, 4, 0, 4) };
+        var beforePicker = new ComboBox { ItemsSource = readings, DisplayMemberPath = "Date", SelectedIndex = readings.Length > 1 ? 1 : -1,
+            Margin = new Thickness(0, 4, 0, 4) };
+        var afterPicker = new ComboBox { ItemsSource = readings, DisplayMemberPath = "Date", SelectedIndex = readings.Length > 0 ? 0 : -1,
+            Margin = new Thickness(0, 4, 0, 4) };
         var actionPicker = new ComboBox { ItemsSource = OptimizationOutcome.Actions, SelectedIndex = -1 };
         var metricPicker = new ComboBox { ItemsSource = OptimizationOutcome.Metrics, SelectedIndex = 0 };
         AddText("Antes");
@@ -288,7 +311,8 @@ public sealed partial class MainWindow
         content.Children.Add(comparable);
         AddMutationButton("Registrar resultado de optimización", () =>
         {
-            if (beforePicker.SelectedItem is not PerformanceReading before || afterPicker.SelectedItem is not PerformanceReading after || actionPicker.SelectedItem is not string action || metricPicker.SelectedItem is not string metric)
+            if (beforePicker.SelectedItem is not PerformanceReading before || afterPicker.SelectedItem is not PerformanceReading after ||
+                actionPicker.SelectedItem is not string action || metricPicker.SelectedItem is not string metric)
             {
                 status.Text = "Completa la comparación.";
                 return;
@@ -304,7 +328,8 @@ public sealed partial class MainWindow
             Render();
         });
         var outcomes = OptimizationOutcome.History();
-        content.Children.Add(MakeGrid(outcomes.Take(20).ToArray(), [("Fecha", "Date"), ("Cambio", "Action"), ("Recurso", "Metric"), ("Variación pp", "Change"), ("Evaluación", "Verdict")]));
+        content.Children.Add(MakeGrid(outcomes.Take(20).ToArray(), [("Fecha", "Date"), ("Cambio", "Action"), ("Recurso", "Metric"),
+            ("Variación pp", "Change"), ("Evaluación", "Verdict")]));
         foreach (var group in outcomes.GroupBy(x => (x.Action, x.Metric)).Take(5))
             AddText(group.Key.Action + " / " + group.Key.Metric + ": " + OptimizationOutcome.Advice(group.Key.Action, group.Key.Metric, outcomes));
     }
@@ -313,7 +338,8 @@ public sealed partial class MainWindow
         AddText("Inicio automático del usuario", 19, true);
         AddText("Entradas Run de tu cuenta. Impacto no medido; revisa su función antes de deshabilitar. No se detienen procesos activos.");
         var feedback = OptimizationFeedback.Read();
-        var startupRows = StartupReview.Read().Select(e => new { Entry = e, e.Name, e.Command, Advice = OptimizationFeedback.Advice("Inicio", e.Name, feedback) }).ToArray();
+        var startupRows = StartupReview.Read().Select(e => new { Entry = e, e.Name, e.Command, Advice = OptimizationFeedback.Advice("Inicio",
+            e.Name, feedback) }).ToArray();
         var startupGrid = MakeGrid(startupRows, [("Programa", "Name"), ("Comando", "Command"), ("Valoración previa", "Advice")]);
         content.Children.Add(startupGrid);
         AddMutationButton("Deshabilitar inicio seleccionado", () =>
@@ -331,15 +357,18 @@ public sealed partial class MainWindow
             Render();
         });
         var startupResults = new StackPanel();
-        AddAsyncButton("Consultar tiempos de arranque registrados por Windows", async () => await RunDiagnostic("Consultando registros de inicio...", async token =>
+        AddAsyncButton("Consultar tiempos de arranque registrados por Windows", async () =>
+            await RunDiagnostic("Consultando registros de inicio...", async token =>
         {
             var rows = await StartupImpact.Read(token);
             startupResults.Children.Clear();
             OverviewText(startupResults, rows.Length == 0 ? "Sin eventos disponibles." : "Eventos históricos de arranque y degradación. No se atribuye el tiempo total de arranque a un programa ni se garantiza cobertura.");
-            startupResults.Children.Add(MakeGrid(rows, [("Fecha UTC", "Date"), ("Evento", "Event"), ("Componente", "Name"), ("Tiempo (ms)", "Milliseconds"), ("Degradación (ms)", "Degradation")]));
+            startupResults.Children.Add(MakeGrid(rows, [("Fecha UTC", "Date"), ("Evento", "Event"), ("Componente", "Name"), ("Tiempo (ms)",
+                "Milliseconds"), ("Degradación (ms)", "Degradation")]));
         }));
         content.Children.Add(startupResults);
-        var backupRows = StartupReview.History().Select(b => new { Backup = b, b.Entry.Name, b.Date, b.State, Advice = OptimizationFeedback.Advice("Inicio", b.Entry.Name, feedback) }).ToArray();
+        var backupRows = StartupReview.History().Select(b => new { Backup = b, b.Entry.Name, b.Date, b.State,
+            Advice = OptimizationFeedback.Advice("Inicio", b.Entry.Name, feedback) }).ToArray();
         var backupGrid = MakeGrid(backupRows, [("Programa", "Name"), ("Fecha", "Date"), ("Estado", "State"), ("Aprendizaje", "Advice")]);
         content.Children.Add(backupGrid);
         void RateStartup(string verdict)
@@ -353,10 +382,12 @@ public sealed partial class MainWindow
             OptimizationFeedback.Set("Inicio", row.Name, verdict);
             Render();
         }
-        var verdictPicker = new ComboBox { ItemsSource = new[] { "Útil", "No útil", "Reevaluar" }, SelectedIndex = -1, Width = 200, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 4) };
+        var verdictPicker = new ComboBox { ItemsSource = new[] { "Útil", "No útil", "Reevaluar" }, SelectedIndex = -1, Width = 200,
+            HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 4) };
         System.Windows.Automation.AutomationProperties.SetName(verdictPicker, "Valoración de optimización");
         content.Children.Add(verdictPicker);
-        AddMutationButton("Guardar valoración", () => { if (verdictPicker.SelectedItem is string verdict) RateStartup(verdict); else status.Text = "Selecciona una valoración."; });
+        AddMutationButton("Guardar valoración", () => { if (verdictPicker.SelectedItem is string verdict) RateStartup(verdict);
+            else status.Text = "Selecciona una valoración."; });
         AddMutationButton("Restaurar inicio seleccionado", () =>
         {
             var row = backupRows.FirstOrDefault(x => ReferenceEquals(x, backupGrid.SelectedItem));
@@ -365,7 +396,8 @@ public sealed partial class MainWindow
                 status.Text = "Selecciona una copia.";
                 return;
             }
-            if (System.Windows.MessageBox.Show(this, $"¿Restaurar el inicio automático de {row.Name}?", "Restaurar inicio", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (System.Windows.MessageBox.Show(this, $"¿Restaurar el inicio automático de {row.Name}?", "Restaurar inicio",
+                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
             StartupReview.Restore(row.Backup);
             Render();
@@ -382,12 +414,16 @@ public sealed partial class MainWindow
     {
         var state = GuardianStore.State();
         var currentApps = ProgramLocations.Last();
-        var observedApps = currentApps is not null && (state.LastInventory is null || currentApps.Date > state.LastInventory.Value) ? currentApps.Apps : state.Apps ?? [];
+        var observedApps = currentApps is not null && (state.LastInventory is null ||
+            currentApps.Date > state.LastInventory.Value) ? currentApps.Apps : state.Apps ?? [];
         AddText("Último uso observado de programas", 19, true);
         AddText("Registro local de ventanas activas cada 30 segundos fuera de Gaming/Multimedia. Sin observación no significa que un programa no se utilice.");
         var usage = state.Usage.ToDictionary(x => x.Key, x => x.LastSeen, StringComparer.OrdinalIgnoreCase);
         var kept = UsagePreferences.Read().Select(x => x.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var usageRows = observedApps.Select(a => new { a.Key, a.Name, LastSeen = usage.TryGetValue(a.Key, out var last) ? last.ToLocalTime().ToString("g") : "Sin evidencia", Review = kept.Contains(a.Key) ? "Conservar por decisión del usuario" : usage.TryGetValue(a.Key, out var seen) ? GuardianUsage.ReviewLevel(seen, DateTimeOffset.Now) : "No evaluable" }).ToArray();
+        var usageRows = observedApps.Select(a => new { a.Key, a.Name, LastSeen = usage.TryGetValue(a.Key,
+out var last) ? last.ToLocalTime().ToString("g") : "Sin evidencia",
+Review = kept.Contains(a.Key) ? "Conservar por decisión del usuario" : usage.TryGetValue(a.Key, out var seen) ? GuardianUsage.ReviewLevel(seen,
+            DateTimeOffset.Now) : "No evaluable" }).ToArray();
         var usageGrid = MakeGrid(usageRows, [("Programa", "Name"), ("Último uso observado", "LastSeen"), ("Evaluación", "Review")]);
         content.Children.Add(usageGrid);
         AddMutationButton("Conservar programa seleccionado", () =>
@@ -460,7 +496,8 @@ public sealed partial class MainWindow
                 var candidates = await Task.Run(() => ResidueEvidence.Review(row.Record, token), token);
                 residueResults.Children.Clear();
                 OverviewText(residueResults, ResidueReport.Describe(candidates));
-                var residueGrid = MakeGrid(candidates, [("Tipo", "Kind"), ("Ubicación", "Location"), ("Evidencia", "Evidence"), ("Bytes lógicos (si medidos)", "Bytes")]);
+                var residueGrid = MakeGrid(candidates, [("Tipo", "Kind"), ("Ubicación", "Location"), ("Evidencia", "Evidence"),
+                    ("Bytes lógicos (si medidos)", "Bytes")]);
                 residueResults.Children.Add(residueGrid);
                 var openResidual = new Button { Content = "Abrir carpeta residual para revisión manual", HorizontalAlignment = HorizontalAlignment.Left };
                 openResidual.Click += (_, _) =>
@@ -552,9 +589,11 @@ public sealed partial class MainWindow
         {
             if (recoveryGrid.SelectedItem is not ResidueCopy row)
                 return;
-            if (System.Windows.MessageBox.Show(this, $"¿Recuperar {row.File.Path} sin sobrescribir y conservando la copia?", "Recuperación", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (System.Windows.MessageBox.Show(this, $"¿Recuperar {row.File.Path} sin sobrescribir y conservando la copia?", "Recuperación",
+                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
-            await RunDiagnostic("Recuperando temporal...", async token => { await Task.Run(() => ResidueRecovery.Restore(row, token), token); status.Text = "Recuperado; copia conservada."; Render(); }, deferDuringGaming: true);
+            await RunDiagnostic("Recuperando temporal...", async token => { await Task.Run(() => ResidueRecovery.Restore(row, token), token);
+                status.Text = "Recuperado; copia conservada."; Render(); }, deferDuringGaming: true);
         });
     }
     private void RecommendationWorkspace()
@@ -564,7 +603,8 @@ public sealed partial class MainWindow
         AddText("Bandeja de recomendaciones (últimos 30 días; hasta 200)", 19, true);
         var policy = RuleStore.Load();
         var alerts = state.Alerts.Where(a => RecommendationPolicy.Visible(a, policy, feedback)).ToArray();
-        var alertGrid = MakeGrid(alerts, [("Fecha", "Date"), ("Tipo", "Kind"), ("Recomendación", "Message"), ("Origen", "Path"), ("Destino propuesto", "Destination"), ("Bytes lógicos", "Bytes")]);
+        var alertGrid = MakeGrid(alerts, [("Fecha", "Date"), ("Tipo", "Kind"), ("Recomendación", "Message"), ("Origen", "Path"),
+            ("Destino propuesto", "Destination"), ("Bytes lógicos", "Bytes")]);
         content.Children.Add(alertGrid);
         var showDismissed = new CheckBox { Content = "Ver recomendaciones descartadas", Margin = new Thickness(0, 4, 0, 4) };
         content.Children.Add(showDismissed);
@@ -643,7 +683,8 @@ public sealed partial class MainWindow
                 NavigateRoute(new("Traslados", 7));
                 return;
             }
-            if (System.Windows.MessageBox.Show(this, $"¿{action}?\\n{a.Message}\\n{a.Path ?? ""}\\nNo autoriza mover ni eliminar archivos.", "Confirmar preferencia", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (System.Windows.MessageBox.Show(this, $"¿{action}?\\n{a.Message}\\n{a.Path ?? ""}\\nNo autoriza mover ni eliminar archivos.",
+                "Confirmar preferencia", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
             await RunDiagnostic("Guardando preferencia...", token =>
             {
@@ -657,12 +698,16 @@ public sealed partial class MainWindow
                     if (action == "Ignorar esta ruta")
                     {
                         var p = RuleStore.ValidateScope(a.Path, false);
-                        RuleStore.Change(x => x with { Exceptions = x.Exceptions!.Any(e => e.Enabled && string.Equals(e.Path, p, StringComparison.OrdinalIgnoreCase)) ? x.Exceptions : x.Exceptions.Append(new PersonalException(Guid.NewGuid(), p, false, true)).ToArray() });
+                        RuleStore.Change(x => x with { Exceptions = x.Exceptions!.Any(e => e.Enabled && string.Equals(e.Path, p,
+                            StringComparison.OrdinalIgnoreCase)) ? x.Exceptions : x.Exceptions.Append(new PersonalException(Guid.NewGuid(), p, false, true)).ToArray() });
                     }
                     else if (action == "Recordar regla de organización")
                     {
-                        var r = RuleStore.NewRule(System.IO.Path.GetDirectoryName(a.Path)!, System.IO.Path.GetExtension(a.Path), Math.Max(1, a.Bytes / 1048576L), 0);
-                        RuleStore.Change(x => x with { Rules = x.Rules!.Any(e => e.Enabled && string.Equals(e.Folder, r.Folder, StringComparison.OrdinalIgnoreCase) && string.Equals(e.Extension, r.Extension, StringComparison.OrdinalIgnoreCase) && e.MinimumMB == r.MinimumMB && e.MinimumAgeDays == r.MinimumAgeDays) ? x.Rules : x.Rules.Append(r).ToArray() });
+                        var r = RuleStore.NewRule(System.IO.Path.GetDirectoryName(a.Path)!, System.IO.Path.GetExtension(a.Path), Math.Max(1,
+                            a.Bytes / 1048576L), 0);
+                        RuleStore.Change(x => x with { Rules = x.Rules!.Any(e => e.Enabled && string.Equals(e.Folder, r.Folder,
+StringComparison.OrdinalIgnoreCase) && string.Equals(e.Extension, r.Extension, StringComparison.OrdinalIgnoreCase) &&
+                            e.MinimumMB == r.MinimumMB && e.MinimumAgeDays == r.MinimumAgeDays) ? x.Rules : x.Rules.Append(r).ToArray() });
                     }
                 }
                 status.Text = "Preferencia guardada; no se realizaron traslados ni retiros.";

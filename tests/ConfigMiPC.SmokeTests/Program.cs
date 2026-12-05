@@ -4,37 +4,54 @@ using System.Security.Cryptography;
 using ConfigMiPC.Core;
 using ConfigMiPC.Modules;
 static void Assert(bool ok, string message) { if (!ok) throw new Exception(message); Console.WriteLine("PASS: " + message); }
-static void Reject(Action work, string message) { try { work(); } catch (Exception) { Console.WriteLine("PASS: " + message); return; } throw new Exception(message); }
+static void Reject(Action work, string message) { try { work(); } catch (Exception) { Console.WriteLine("PASS: " + message); return;
+    } throw new Exception(message); }
 var nativeWatch = System.Diagnostics.Stopwatch.StartNew();
 var native = await Task.Run(() => NativeHardware.Read(CancellationToken.None)).WaitAsync(TimeSpan.FromSeconds(15));
-Assert(native.Contains("PROCESADOR") && native.Contains("MEMORIA") && native.Contains("UNIDADES") && native.Contains("WINDOWS"), "Diagnóstico nativo incluye componentes esenciales");
-Assert(native.Contains("RAM instalada:") && native.Contains("RAM física utilizable:") && native.Contains("Procesadores lógicos activos:"), "API nativa de memoria y procesador responde");
+Assert(native.Contains("PROCESADOR") && native.Contains("MEMORIA") && native.Contains("UNIDADES") && native.Contains("WINDOWS"),
+    "Diagnóstico nativo incluye componentes esenciales");
+Assert(native.Contains("RAM instalada:") && native.Contains("RAM física utilizable:") && native.Contains("Procesadores lógicos activos:"),
+    "API nativa de memoria y procesador responde");
 Console.WriteLine("Diagnóstico nativo: " + nativeWatch.ElapsedMilliseconds + " ms");
-Assert(ComputerHealth.LoadTile("CPU", null, "").State == ComputerHealth.Unknown && ComputerHealth.LoadTile("CPU", double.NaN, "").State == ComputerHealth.Unknown, "Diagnóstico sin datos no es saludable");
-Assert(ComputerHealth.LoadTile("CPU", 95, "").State == ComputerHealth.High && ComputerHealth.LoadTile("RAM", 40, "").State == ComputerHealth.Normal, "Distinguir carga alta de avería");
-Assert(ComputerHealth.SpaceState(0, 0) == ComputerHealth.Unknown && ComputerHealth.SpaceState(2L * 1073741824, 100L * 1073741824) == ComputerHealth.Critical, "Estado de capacidad distingue falta de datos y alerta");
+Assert(ComputerHealth.LoadTile("CPU", null, "").State == ComputerHealth.Unknown && ComputerHealth.LoadTile("CPU", double.NaN,
+    "").State == ComputerHealth.Unknown, "Diagnóstico sin datos no es saludable");
+Assert(ComputerHealth.LoadTile("CPU", 95, "").State == ComputerHealth.High && ComputerHealth.LoadTile("RAM", 40,
+    "").State == ComputerHealth.Normal, "Distinguir carga alta de avería");
+Assert(ComputerHealth.SpaceState(0, 0) == ComputerHealth.Unknown && ComputerHealth.SpaceState(2L * 1073741824,
+    100L * 1073741824) == ComputerHealth.Critical, "Estado de capacidad distingue falta de datos y alerta");
 Assert(HardwareLimits.BootFlags("numproc 4\ntruncatememory 0x10000000\ndescription Windows").Length == 2, "Detectar límites BCD sin editar");
 Assert(HardwareLimits.BootFlags("onecpu No\nremovememory 0\nusefirmwarepcisettings Yes").Length == 0, "No confundir indicadores inactivos con límites");
 var restrictionRead = await Task.Run(() => HardwareLimits.Capture(CancellationToken.None)).WaitAsync(TimeSpan.FromSeconds(60));
-Assert(restrictionRead.Findings.Length >= 12 && restrictionRead.Findings.Any(f => f.Name == "RAM reconocida"), "Diagnóstico de restricciones de solo lectura devuelve categorías aun si proveedores no responden");
+Assert(restrictionRead.Findings.Length >= 12 && restrictionRead.Findings.Any(f => f.Name == "RAM reconocida"),
+    "Diagnóstico de restricciones de solo lectura devuelve categorías aun si proveedores no responden");
 Assert(HardwareLimits.Memory(16UL * 1048576, 8UL * 1048576).State == HardwareLimits.Possible, "RAM reservada requiere revisión, no diagnóstico de avería");
 Assert(HardwareLimits.Memory(null, 8UL * 1048576).State == HardwareLimits.Unknown, "RAM sin datos no se presume libre de límites");
-Assert(HardwareLimits.MemorySpeed("Intel(R) Core(TM) i7-9750H CPU", 3200, 2667).State == HardwareLimits.Info, "DDR4-2666 oficial: evitar falsa alerta de frecuencia");
-Assert(HardwareLimits.MemorySpeed("Intel(R) Core(TM) i7-9750H CPU", 3200, 2133).State == HardwareLimits.Possible, "Frecuencia inferior a referencia requiere revisión");
-Assert(PowerLimitReview.CanApplyBoost(new PowerLimitReading(Guid.NewGuid(), 100, 100, 0, 0, 0, 0)) && !PowerLimitReview.CanApplyBoost(new PowerLimitReading(Guid.NewGuid(), 80, 100, 0, 0, 0, 0)) && !PowerLimitReview.CanApplyBoost(new PowerLimitReading(Guid.NewGuid(), 100, 100, 0, 0, 1, 0)), "Turbo solo si deshabilitado y máximo AC al 100%");
-Assert(HardwareLimits.BoostMode("CPU", 0, true).State == HardwareLimits.Configured && HardwareLimits.BoostMode("CPU", null, true).State == HardwareLimits.Unknown, "Modo Turbo deshabilitado y datos desconocidos");
+Assert(HardwareLimits.MemorySpeed("Intel(R) Core(TM) i7-9750H CPU", 3200, 2667).State == HardwareLimits.Info,
+    "DDR4-2666 oficial: evitar falsa alerta de frecuencia");
+Assert(HardwareLimits.MemorySpeed("Intel(R) Core(TM) i7-9750H CPU", 3200, 2133).State == HardwareLimits.Possible,
+    "Frecuencia inferior a referencia requiere revisión");
+Assert(PowerLimitReview.CanApplyBoost(new PowerLimitReading(Guid.NewGuid(), 100, 100, 0, 0, 0, 0)) &&
+!PowerLimitReview.CanApplyBoost(new PowerLimitReading(Guid.NewGuid(), 80, 100, 0, 0, 0, 0)) &&
+    !PowerLimitReview.CanApplyBoost(new PowerLimitReading(Guid.NewGuid(), 100, 100, 0, 0, 1, 0)), "Turbo solo si deshabilitado y máximo AC al 100%");
+Assert(HardwareLimits.BoostMode("CPU", 0, true).State == HardwareLimits.Configured && HardwareLimits.BoostMode("CPU", null,
+    true).State == HardwareLimits.Unknown, "Modo Turbo deshabilitado y datos desconocidos");
 OptimizationTests.Run((ok, message) => Assert(ok, message));
 var accumulator = new MetricAccumulator("C:");
 accumulator.Add(100, 1);
 accumulator.Add(null, 1);
 accumulator.Add(10, 1);
 var acc = accumulator.Read();
-Assert(acc.Valid == 2 && acc.Missing == 1 && acc.Mean == 55 && acc.P95 == 100 && acc.LongestHighSeconds == 1, "Estadísticas de sesión conservan picos y faltantes");
+Assert(acc.Valid == 2 && acc.Missing == 1 && acc.Mean == 55 && acc.P95 == 100 && acc.LongestHighSeconds == 1,
+    "Estadísticas de sesión conservan picos y faltantes");
 var sustained = new MetricAccumulator("C:");
 var independent = new MetricAccumulator("C:");
 for (int sample = 0; sample < 35; sample++) { sustained.Add(99, 1, true); independent.Add(99, 1); }
-Assert(ContinuousMonitor.Assessment(sustained.Read()).Contains("/ revisar") && !ContinuousMonitor.Assessment(independent.Read()).Contains("/ revisar"), "Saturación requiere actividad y latencia simultáneas");
-var gpuFixture = GpuEngineProbe.Aggregate([("pid_1_luid_0x00000000_0x00000001_phys_0_eng_0_engtype_3D", 20), ("pid_2_luid_0x00000000_0x00000001_phys_0_eng_0_engtype_3D", 30), ("pid_3_luid_0x00000000_0x00000001_phys_0_eng_1_engtype_Copy", 10), ("pid_4_luid_0x00000000_0x00000002_phys_0_eng_0_engtype_3D", 75)], new Dictionary<string, uint> { { "luid_0x00000000_0x00000001", 0x8086 }, { "luid_0x00000000_0x00000002", 0x10de } });
+Assert(ContinuousMonitor.Assessment(sustained.Read()).Contains("/ revisar") &&
+    !ContinuousMonitor.Assessment(independent.Read()).Contains("/ revisar"), "Saturación requiere actividad y latencia simultáneas");
+var gpuFixture = GpuEngineProbe.Aggregate([("pid_1_luid_0x00000000_0x00000001_phys_0_eng_0_engtype_3D", 20),
+("pid_2_luid_0x00000000_0x00000001_phys_0_eng_0_engtype_3D", 30), ("pid_3_luid_0x00000000_0x00000001_phys_0_eng_1_engtype_Copy", 10),
+("pid_4_luid_0x00000000_0x00000002_phys_0_eng_0_engtype_3D", 75)], new Dictionary<string, uint> { { "luid_0x00000000_0x00000001", 0x8086 },
+    { "luid_0x00000000_0x00000002", 0x10de } });
 Assert(gpuFixture.Intel == 50 && gpuFixture.Nvidia == 75, "GPU por LUID y motor más activo; no sumar motores distintos");
 
 var monitorFolder = Path.Combine(Path.GetTempPath(), "ConfigMiPC-monitor-" + Guid.NewGuid().ToString("N"));
@@ -61,20 +78,26 @@ try
         Assert(continuousTest.Current()?.Samples > pausedCount, "Reanudar conserva la sesión y agrega muestras");
     }
     finally { await continuousTest.StopAsync().WaitAsync(TimeSpan.FromSeconds(15)); }
-    Assert(!continuousTest.IsRunning && continuousTest.Current()?.State == "Finalizado" && ContinuousMonitor.History(monitorDb).Length == 1, "Finalizar guarda sesión aislada e historial");
+    Assert(!continuousTest.IsRunning && continuousTest.Current()?.State == "Finalizado" && ContinuousMonitor.History(monitorDb).Length == 1,
+        "Finalizar guarda sesión aislada e historial");
 }
 finally { if (Directory.Exists(monitorFolder)) Directory.Delete(monitorFolder, true); }
 var metric = new MetricSeries("C:", [10, null, 100]);
 Assert(metric.Peak == 100 && metric.Average == 55 && new MetricSeries("D:", [null]).Average is null, "Picos y huecos no se convierten en cero");
-Assert(HardwareLimits.Maximum("CPU", 80, true).State == HardwareLimits.Configured && HardwareLimits.Maximum("CPU", 100, true).State == HardwareLimits.Clear, "Máximo configurado de CPU");
-Assert(!PowerLimitReview.CanApply(new PowerLimitReading(Guid.Empty, 80, 80, 0, 0)) && !PowerLimitReview.IsRestricted(null) && !PowerLimitReview.IsRestricted(100), "No ofrecer cambios sin plan válido o límite");
-Assert(DiagnosticProviders.Parse("advertencia") is null && DiagnosticProviders.Parse("CMPC:invalid") is null, "Salida ajena o inválida no invalida otros proveedores");
+Assert(HardwareLimits.Maximum("CPU", 80, true).State == HardwareLimits.Configured && HardwareLimits.Maximum("CPU", 100,
+    true).State == HardwareLimits.Clear, "Máximo configurado de CPU");
+Assert(!PowerLimitReview.CanApply(new PowerLimitReading(Guid.Empty, 80, 80, 0, 0)) && !PowerLimitReview.IsRestricted(null) &&
+    !PowerLimitReview.IsRestricted(100), "No ofrecer cambios sin plan válido o límite");
+Assert(DiagnosticProviders.Parse("advertencia") is null && DiagnosticProviders.Parse("CMPC:invalid") is null,
+    "Salida ajena o inválida no invalida otros proveedores");
 var parsedProvider = DiagnosticProviders.Parse("CMPC:{\"Name\":\"test\",\"Ok\":true,\"Rows\":[],\"Error\":null}");
 Assert(parsedProvider is { Ok: true, Rows.Length: 0 }, "Resultado individual JSON válido aunque no tenga filas");
-var partialProbe = await DiagnosticProviders.Batch(["quick", "missing"], "Check 'quick' { [pscustomobject]@{Value=42} }; Start-Sleep -Seconds 15", CancellationToken.None, 7);
+var partialProbe = await DiagnosticProviders.Batch(["quick", "missing"],
+    "Check 'quick' { [pscustomobject]@{Value=42} }; Start-Sleep -Seconds 15", CancellationToken.None, 7);
 Assert(partialProbe[0].Ok && partialProbe[0].Rows.Length == 1 && !partialProbe[1].Ok, "Conservar resultados previos al vencer plazo del proveedor");
 var general = await Task.Run(() => ComputerHealth.Capture(CancellationToken.None)).WaitAsync(TimeSpan.FromSeconds(100));
-Assert(general.Tiles.Length >= 8 && general.Limits is not null && general.Limits.Findings.Length >= 12, "Diagnóstico general completo tolera consultas parciales");
+Assert(general.Tiles.Length >= 8 && general.Limits is not null && general.Limits.Findings.Length >= 12,
+    "Diagnóstico general completo tolera consultas parciales");
 Assert(ModuleCatalog.All.Select(x => x.Id).SequenceEqual(Enumerable.Range(1, 24)), "24 módulos consecutivos");
 Assert(AuditService.Classify(".MP4").Category == "Videos", "Clasificación de video");
 Assert(!AuditService.Classify(".exe").Assessment.StartsWith("Revisar posible traslado"), "Ejecutable fuera del migrador");
@@ -82,19 +105,25 @@ Assert(ProgramService.InterpretList("Código: -1978335212\nNo packages found", "
 Assert(ProgramService.InterpretList("Código: 0\nGit Git.Git 2.50 winget", "Git.Git") == ProgramService.Presence.Installed, "Coincidencia exacta instalada");
 Assert(ProgramService.InterpretList("Código: 1\nError", "Git.Git") == ProgramService.Presence.Unknown, "Error no equivale a ausencia");
 var packageFixture = "Código: 0\nName     Id       Version    Available   Source\n--------------------------------------------------\nGit      Git.Git  2.50       2.51        winget\nBad      Git.G…   1.0        2.0         winget";
-Assert(PackageCenter.Parse(packageFixture, "winget").Length == 1 && PackageCenter.Parse(packageFixture, "winget")[0].Id == "Git.Git", "Inventario descarta IDs truncados");
+Assert(PackageCenter.Parse(packageFixture, "winget").Length == 1 && PackageCenter.Parse(packageFixture, "winget")[0].Id == "Git.Git",
+    "Inventario descarta IDs truncados");
 Assert(PackageCenter.Parse("Código: 1\n" + packageFixture, "winget").Length == 0, "Inventario fallido no genera acciones");
 Assert(PackageCenter.ActionFor(unchecked((int)0x800704C7)) == PackageCenter.FailureAction.Ask, "Cancelación solicita autorización para continuar");
 Assert(PackageCenter.ActionFor(unchecked((int)0x8A150105)) == PackageCenter.FailureAction.Stop, "Disco lleno detiene cola");
 Assert(PackageCenter.ActionFor(unchecked((int)0x8A150109)) == PackageCenter.FailureAction.Stop, "Reinicio detiene cola");
 Assert(PackageCenter.ActionFor(unchecked((int)0x8A150113)) == PackageCenter.FailureAction.Continue, "Paquete incompatible se puede omitir");
 var seven = ProgramService.Catalog.Single(p => p.Id == "7zip.7zip");
-Assert(PackageCenter.SupportsSilent(seven) && PackageCenter.Arguments(seven, false, @"D:\Programas\7zip.7zip", true).Contains("--silent") && !PackageCenter.Arguments(seven, false, null, true).Contains("--accept-package-agreements"), "Modo silencioso no acepta licencias");
+Assert(PackageCenter.SupportsSilent(seven) && PackageCenter.Arguments(seven, false, @"D:\Programas\7zip.7zip", true).Contains("--silent") &&
+    !PackageCenter.Arguments(seven, false, null, true).Contains("--accept-package-agreements"), "Modo silencioso no acepta licencias");
 var storeEntry = ProgramService.Catalog.Single(p => p.Name == "WhatsApp");
-Assert(PackageCenter.Arguments(storeEntry, false, null).Contains("msstore") && !PackageCenter.Arguments(storeEntry, false, null).Contains("--location") && PackageCenter.Arguments(storeEntry, false, null).Contains("--no-upgrade"), "Store respeta volumen y no actualiza al instalar");
-Assert(PackageCenter.Arguments(storeEntry, true, null)[0] == "upgrade" && !PackageCenter.Arguments(storeEntry, true, null).Contains("--no-upgrade") && !PackageCenter.Arguments(storeEntry, true, null).Contains("--all"), "Actualizar solo ID exacto");
+Assert(PackageCenter.Arguments(storeEntry, false, null).Contains("msstore") && !PackageCenter.Arguments(storeEntry, false,
+null).Contains("--location") && PackageCenter.Arguments(storeEntry, false, null).Contains("--no-upgrade"),
+    "Store respeta volumen y no actualiza al instalar");
+Assert(PackageCenter.Arguments(storeEntry, true, null)[0] == "upgrade" && !PackageCenter.Arguments(storeEntry, true,
+    null).Contains("--no-upgrade") && !PackageCenter.Arguments(storeEntry, true, null).Contains("--all"), "Actualizar solo ID exacto");
 Reject(() => PackageCenter.Key("otro", "Git.Git"), "Origen externo no autorizado");
-Assert(ProgramService.Catalog.Where(p => p.Id is not null).Select(p => PackageCenter.Key(p.Source, p.Id!)).Distinct().Count() == ProgramService.Catalog.Count(p => p.Id is not null), "Catálogo sin IDs duplicados por fuente");
+Assert(ProgramService.Catalog.Where(p => p.Id is not null).Select(p => PackageCenter.Key(p.Source,
+    p.Id!)).Distinct().Count() == ProgramService.Catalog.Count(p => p.Id is not null), "Catálogo sin IDs duplicados por fuente");
 Assert(ProgramService.ValidateId("Git.Git") == "Git.Git", "ID válido");
 Reject(() => ProgramService.ValidateId("--override"), "ID no permite opciones");
 Assert(RuleStore.Under(@"C:\Users\Test\Documents\a.pdf", @"C:\Users\Test\Documents"), "Subcarpeta reconocida");
@@ -105,17 +134,24 @@ var policy = new RuleSettings(3, [rule], []);
 Assert(RuleStore.Match(item, policy) == rule, "Regla coincide con extensión, tamaño y edad");
 Assert(RuleStore.Match(item, policy with { Exceptions = [new PersonalException(Guid.NewGuid(), rule.Folder, true, true)] }) is null, "Excepción prevalece");
 Reject(SafetyGate.RequireRetirement, "Retiro bloqueado al iniciar");
-Assert(GuardianHost.SpaceLevel(9.9, 30) == "CRÍTICO" && GuardianHost.SpaceLevel(10, 30) == "ALERTA" && GuardianHost.SpaceLevel(20, 30) == "PRECAUCIÓN" && GuardianHost.SpaceLevel(30, 30) == "NORMAL" && GuardianHost.SpaceLevel(40, 30) == "ÓPTIMO", "Umbrales exactos");
+Assert(GuardianHost.SpaceLevel(9.9, 30) == "CRÍTICO" && GuardianHost.SpaceLevel(10, 30) == "ALERTA" && GuardianHost.SpaceLevel(20,
+    30) == "PRECAUCIÓN" && GuardianHost.SpaceLevel(30, 30) == "NORMAL" && GuardianHost.SpaceLevel(40, 30) == "ÓPTIMO", "Umbrales exactos");
 Assert(GuardianHost.SpaceLevel(45, 50) == "PRECAUCIÓN" && GuardianHost.SpaceLevel(50, 50) == "ÓPTIMO", "Umbral personalizado coherente");
-Assert(GuardianHost.AdaptiveSpaceLevel(40L * 1073741824, 100L * 1073741824) == "ÓPTIMO" && GuardianHost.AdaptiveSpaceLevel(25L * 1073741824, 100L * 1073741824) == "PRECAUCIÓN" && GuardianHost.AdaptiveSpaceLevel(9L * 1073741824, 100L * 1073741824) == "CRÍTICO", "Reserva del sistema adaptativa 40%");
+Assert(GuardianHost.AdaptiveSpaceLevel(40L * 1073741824, 100L * 1073741824) == "ÓPTIMO" && GuardianHost.AdaptiveSpaceLevel(25L * 1073741824,
+100L * 1073741824) == "PRECAUCIÓN" && GuardianHost.AdaptiveSpaceLevel(9L * 1073741824, 100L * 1073741824) == "CRÍTICO",
+    "Reserva del sistema adaptativa 40%");
 var locationFixture = new GuardianApp("fixture", "Ejemplo", "1", @"C:\Apps\Ejemplo");
 Assert(ProgramLocations.Describe(locationFixture, @"C:\", @"D:\").Status == "Revisar C", "Unidad del sistema no es destino de programas");
-Assert(ProgramLocations.Describe(locationFixture with { Location = @"D:\Apps\Ejemplo" }, @"C:\", @"D:\").Status == "En unidad preferida", "Unidad secundaria reconocida");
+Assert(ProgramLocations.Describe(locationFixture with { Location = @"D:\Apps\Ejemplo" }, @"C:\", @"D:\").Status == "En unidad preferida",
+    "Unidad secundaria reconocida");
 Assert(ProgramLocations.Describe(locationFixture with { Location = "", ExecutableHint = "" }, @"C:\", @"D:\").Status == "Sin verificar", "No inventar rutas");
-Assert(ProgramLocations.Describe(locationFixture with { ExecutableHint = @"D:\Ejemplo.exe,0" }, @"C:\", @"D:\").Status == "Ubicación mixta", "Indicios contradictorios no confirman traslado");
+Assert(ProgramLocations.Describe(locationFixture with { ExecutableHint = @"D:\Ejemplo.exe,0" }, @"C:\", @"D:\").Status == "Ubicación mixta",
+    "Indicios contradictorios no confirman traslado");
 var diskNow = new GuardianDisk(DateTimeOffset.Now, @"C:\", "123", 20L * 1073741824, 100L * 1073741824);
-Assert(SystemStorageReview.Growth([diskNow with { Date = diskNow.Date.AddMinutes(-5), FreeBytes = 23L * 1073741824 }], diskNow) == 3L * 1073741824, "Pérdida rápida de espacio");
-Assert(SystemStorageReview.Growth([diskNow with { Date = diskNow.Date.AddHours(-1), FreeBytes = 90L * 1073741824 }], diskNow) == 0, "No atribuir crecimiento antiguo a ventana reciente");
+Assert(SystemStorageReview.Growth([diskNow with { Date = diskNow.Date.AddMinutes(-5), FreeBytes = 23L * 1073741824 }],
+    diskNow) == 3L * 1073741824, "Pérdida rápida de espacio");
+Assert(SystemStorageReview.Growth([diskNow with { Date = diskNow.Date.AddHours(-1), FreeBytes = 90L * 1073741824 }], diskNow) == 0,
+    "No atribuir crecimiento antiguo a ventana reciente");
 var growthItem = new FolderGrowthItem(@"C:\Apps\Ejemplo\Datos", 200, 1, 0, false, "");
 var growthBefore = new FolderGrowthSnapshot(DateTimeOffset.Now.AddMinutes(-5), "vol-a", @"C:\Apps\Ejemplo", [growthItem with { Bytes = 100 }], false);
 var growthAfter = growthBefore with { Date = DateTimeOffset.Now, Items = [growthItem] };
@@ -126,21 +162,27 @@ Assert(FolderGrowthReview.Difference(growthAfter with { Partial = true }, growth
 Assert(FolderGrowthReview.Association(growthItem.Path, [locationFixture]).Contains("Ejemplo"), "Indicio por ubicación registrada");
 Assert(FolderGrowthReview.Association(@"C:\Apps\EjemploOtro", [locationFixture]) == "Sin asociación registral", "No atribuir por prefijo de nombre");
 Assert(ApplicationDestinations.Catalog.Select(x => x.Id).Distinct().Count() == ApplicationDestinations.Catalog.Length, "Guías sin identidades duplicadas");
-Assert(ApplicationDestinations.Catalog.Where(x => x.Tool.Length > 0).Select(x => x.Tool).Order().SequenceEqual(new[] { "npm", "nuget-http", "pip", "uv" }), "Solo cachés compatibles admiten modificación en guías");
+Assert(ApplicationDestinations.Catalog.Where(x => x.Tool.Length > 0).Select(x => x.Tool).Order().SequenceEqual(new[] { "npm", "nuget-http",
+    "pip", "uv" }), "Solo cachés compatibles admiten modificación en guías");
 Assert(CacheService.Tools.Length == 5 && CacheService.Tools.Select(CacheService.Variable).Distinct().Count() == 5, "Lista cerrada de variables de usuario");
 var childTemp = new System.Diagnostics.ProcessStartInfo("winget.exe") { UseShellExecute = false };
 var previousTemp = Environment.GetEnvironmentVariable("TEMP", EnvironmentVariableTarget.Process);
 InstallerTemporary.SetChildEnvironment(childTemp, @"D:\ConfigMiPC-Temp-test");
-Assert(childTemp.Environment["TEMP"] == @"D:\ConfigMiPC-Temp-test" && childTemp.Environment["TMP"] == @"D:\ConfigMiPC-Temp-test", "Redirección limitada al proceso hijo");
+Assert(childTemp.Environment["TEMP"] == @"D:\ConfigMiPC-Temp-test" && childTemp.Environment["TMP"] == @"D:\ConfigMiPC-Temp-test",
+    "Redirección limitada al proceso hijo");
 Assert(Environment.GetEnvironmentVariable("TEMP", EnvironmentVariableTarget.Process) == previousTemp, "No altera entorno del proceso actual");
-Assert(InstallerTemporary.Apply(childTemp, false, "winget") is null && InstallerTemporary.Apply(childTemp, true, "msstore") is null, "Sin autorización o Microsoft Store no redirige");
+Assert(InstallerTemporary.Apply(childTemp, false, "winget") is null && InstallerTemporary.Apply(childTemp, true, "msstore") is null,
+    "Sin autorización o Microsoft Store no redirige");
 Reject(() => InstallerTemporary.SetChildEnvironment(childTemp, "relative"), "Rechazar ruta temporal relativa");
-Assert(!CacheService.SupportedVariable("TEMP") && !CacheService.SupportedVariable("TMP") && !CacheService.SupportedVariable("NUGET_PACKAGES"), "No modificar temporales globales ni paquetes");
+Assert(!CacheService.SupportedVariable("TEMP") && !CacheService.SupportedVariable("TMP") && !CacheService.SupportedVariable("NUGET_PACKAGES"),
+    "No modificar temporales globales ni paquetes");
 Assert(CacheService.SupportedVariable("NUGET_SCRATCH") && CacheService.Relative("nuget-scratch") == @"Temporales\NuGet", "Temporal específico y reversible");
-Assert(ApplicationDestinations.Catalog.Where(g => g.Tool.Length > 0).All(g => g.Relative == CacheService.Relative(g.Tool)), "Guías coinciden con configuración de cachés");
+Assert(ApplicationDestinations.Catalog.Where(g => g.Tool.Length > 0).All(g => g.Relative == CacheService.Relative(g.Tool)),
+    "Guías coinciden con configuración de cachés");
 var anomalyDate = DateTimeOffset.Now;
 var anomalyBefore = new StorageBaseline(anomalyDate.AddMinutes(-5), "vol-a", @"C:\Datos", [new StorageEntry(@"C:\Datos\anterior", true, false, false)], true);
-var anomalyAfter = anomalyBefore with { Date = anomalyDate, Entries = [new StorageEntry(@"C:\Datos\anterior", true, true, false), new StorageEntry(@"C:\Datos\nueva", true, false, false)] };
+var anomalyAfter = anomalyBefore with { Date = anomalyDate, Entries = [new StorageEntry(@"C:\Datos\anterior", true, true, false),
+    new StorageEntry(@"C:\Datos\nueva", true, false, false)] };
 Assert(StorageAnomalies.Compare(anomalyAfter, anomalyBefore).Length == 2, "Cambio oculto y carpeta nueva");
 Assert(StorageAnomalies.Compare(anomalyAfter, null).Length == 0, "Primera referencia no genera anomalías");
 Assert(StorageAnomalies.Compare(anomalyAfter with { Complete = false }, anomalyBefore).Length == 0, "Lectura incompleta no genera hallazgos");
@@ -151,11 +193,14 @@ Assert(DestinationVerification.Ids.Length == 11 && DestinationVerification.Ids.D
 Assert(DestinationVerification.Evaluate("cache:pip", "pip", @"D:\Cache\PIP", @"C:\cache", "a", "a", true).Alert, "Destino autorizado cambió");
 Assert(!DestinationVerification.Evaluate("cache:pip", "pip", @"D:\Cache\PIP", @"C:\cache", null, "a", true).Alert, "No presumir referencia");
 Assert(!DestinationVerification.Evaluate("cache:pip", "pip", @"D:\Cache\PIP", @"C:\cache", "a", "b", true).Alert, "Volumen diferente exige revisión");
-Assert(DestinationVerification.Evaluate("cache:pip", "pip", @"D:\Cache\PIP", @"D:\Cache\PIP", "a", "a", true).Status == "Configuración coincide", "Configuración válida sin inferir uso");
+Assert(DestinationVerification.Evaluate("cache:pip", "pip", @"D:\Cache\PIP", @"D:\Cache\PIP", "a", "a", true).Status == "Configuración coincide",
+    "Configuración válida sin inferir uso");
 Assert(DestinationVerification.Evaluate("cache:pip", "pip", @"D:\Cache\PIP", @"D:\Cache\PIP", "a", "a", false).Alert, "Carpeta no validada");
 var destinationFixture = new VolumeInfo(@"D:\", "Datos", "NTFS", "123", 100L * 1073741824, 90L * 1073741824, false);
-Assert(ApplicationDestinations.Destination(ApplicationDestinations.Find("ea"), destinationFixture) == @"D:\Juegos\EA Games", "Destino EA relativo al volumen preferido");
-Assert(ApplicationDestinations.Catalog.All(g => !System.IO.Path.IsPathRooted(g.Relative) && !g.Relative.Contains("..") && g.Source.StartsWith("https://")), "Rutas relativas y ayuda oficial HTTPS");
+Assert(ApplicationDestinations.Destination(ApplicationDestinations.Find("ea"), destinationFixture) == @"D:\Juegos\EA Games",
+    "Destino EA relativo al volumen preferido");
+Assert(ApplicationDestinations.Catalog.All(g => !System.IO.Path.IsPathRooted(g.Relative) && !g.Relative.Contains("..") &&
+    g.Source.StartsWith("https://")), "Rutas relativas y ayuda oficial HTTPS");
 Assert(ProgramService.ProposedFolder("Git.Git") is null, "Instalador usa destino nativo, no D");
 Assert(GuardianEvents.ProposedFolder(null) is null, "Sin destino no se propone traslado");
 var queue = new GuardianEvents();
@@ -168,7 +213,8 @@ queue.Restore(savedQueue, DateTimeOffset.UtcNow);
 Assert(queue.Count == 2048, "Recuperación de cola");
 queue.Restore([new("expired", DateTimeOffset.UtcNow.AddDays(-2))], DateTimeOffset.UtcNow);
 Assert(queue.Count == 0, "Descartar eventos caducados");
-Assert(ProgramService.MaintenanceArguments("upgrade", "Git.Git").SequenceEqual(new[] { "upgrade", "--id", "Git.Git", "--exact", "--source", "winget", "--interactive" }), "Actualización exacta interactiva");
+Assert(ProgramService.MaintenanceArguments("upgrade", "Git.Git").SequenceEqual(new[] { "upgrade", "--id", "Git.Git", "--exact", "--source",
+    "winget", "--interactive" }), "Actualización exacta interactiva");
 Reject(() => ProgramService.MaintenanceArguments("uninstall", "--all"), "No admite desinstalación masiva por ID");
 Reject(() => ProgramService.MaintenanceArguments("install", "Git.Git"), "Operación de mantenimiento restringida");
 Assert(BackupService.PersonalFolders.All(n => SetupService.Folders.Contains(n)), "Carpetas de respaldo secundario incluidas en estructura");
@@ -180,21 +226,28 @@ Assert(DownloadService.Routes.Length == 6 && DownloadService.Routes.Select(r => 
 Reject(() => DownloadService.Route("AppData"), "No admite redirigir AppData");
 Assert(DownloadService.Routes.All(r => SetupService.Folders.Contains(r.DestinationName)), "Destinos de carpetas incluidos en estructura");
 Assert(SetupService.Folders.Distinct().Count() == SetupService.Folders.Length, "Carpetas iniciales sin duplicados");
-Assert(GamingPreferences.Canonical("FC26Trial") == "FC26" && GamingPreferences.Canonical("PokeMMO") == "PokeMMO", "Perfiles Gaming independientes y Trial compatible");
+Assert(GamingPreferences.Canonical("FC26Trial") == "FC26" && GamingPreferences.Canonical("PokeMMO") == "PokeMMO",
+    "Perfiles Gaming independientes y Trial compatible");
 Reject(() => GamingPreferences.Canonical("otro"), "Juego desconocido rechazado");
 Assert(GamingReview.Recommend(90, 90, 85).Length == 4, "Recomendaciones por CPU, RAM y disco");
 Assert(GamingReview.Recommend(null, 30, 20).Any(x => x.Contains("incompleta")), "Medición desconocida no se interpreta como libre");
 Assert(GuardianTelemetry.Cpu(TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(10), 4) == 0.25, "CPU propia normalizada por procesadores lógicos");
 Assert(GuardianTelemetry.Cpu(TimeSpan.Zero, TimeSpan.Zero, 4) is null, "Intervalo inválido sin muestra");
-Assert(GamingPreferences.NormalizeSuggestions(new[] { "brave", "BRAVE", "Telegram", "explorer", "obs64" }).Length == 2, "Sugerencias Gaming limitadas y sin duplicados");
-Assert(GamingApplications.SameProcess(new("brave", 123, 456, 10), new("BRAVE", 123, 456, 20)) && !GamingApplications.SameProcess(new("brave", 123, 456, 10), new("brave", 123, 789, 10)), "Identidad de proceso independiente de RAM y resistente a reutilización PID");
+Assert(GamingPreferences.NormalizeSuggestions(new[] { "brave", "BRAVE", "Telegram", "explorer", "obs64" }).Length == 2,
+    "Sugerencias Gaming limitadas y sin duplicados");
+Assert(GamingApplications.SameProcess(new("brave", 123, 456, 10), new("BRAVE", 123, 456, 20)) && !GamingApplications.SameProcess(new("brave",
+    123, 456, 10), new("brave", 123, 789, 10)), "Identidad de proceso independiente de RAM y resistente a reutilización PID");
 var sampleTime = new DateTimeOffset(2026, 1, 1, 10, 0, 0, TimeSpan.Zero);
 var habits = GuardianHabits.Observe([], sampleTime, false, 20, 40, 10);
 Assert(GuardianHabits.Observe(habits, sampleTime.AddMinutes(5), false, 20, 40, 10).Length == 1, "Hábitos sin duplicar intervalo");
-Assert(GuardianHabits.Observe(habits, sampleTime.AddMinutes(30), true, null, null, null)[0].LowLoad == false, "Gaming no se considera horario de mantenimiento");
+Assert(GuardianHabits.Observe(habits, sampleTime.AddMinutes(30), true, null, null, null)[0].LowLoad == false,
+    "Gaming no se considera horario de mantenimiento");
 Assert(StartupImpact.Parse("<Events><Event><System><EventID>100</EventID></System><EventData><Data Name='BootTime'>12345</Data></EventData></Event></Events>").Single().Milliseconds == 12345, "Tiempo de arranque histórico");
-Assert(ResidueReport.Describe([new("Carpeta", @"C:\\App", "prueba", 1048576), new("Carpeta", @"C:\\App\\Cache", "prueba", 1048576)]).Contains("1 carpetas medidas"), "Residuos anidados no duplicados");
-Assert(GameCompatibility.MemoryResult(8UL * 1048576) == "Alcanza RAM mínima" && GameCompatibility.MemoryResult(12UL * 1048576) == "Alcanza RAM recomendada" && GameCompatibility.MemoryResult(null) == "No verificado", "Compatibilidad RAM sin adivinar datos ausentes");
+Assert(ResidueReport.Describe([new("Carpeta", @"C:\\App", "prueba", 1048576), new("Carpeta", @"C:\\App\\Cache", "prueba",
+    1048576)]).Contains("1 carpetas medidas"), "Residuos anidados no duplicados");
+Assert(GameCompatibility.MemoryResult(8UL * 1048576) == "Alcanza RAM mínima" &&
+GameCompatibility.MemoryResult(12UL * 1048576) == "Alcanza RAM recomendada" && GameCompatibility.MemoryResult(null) == "No verificado",
+    "Compatibilidad RAM sin adivinar datos ausentes");
 using (var self = System.Diagnostics.Process.GetCurrentProcess())
 {
     var identity = new GameIdentity(self.ProcessName, self.Id, self.StartTime.ToUniversalTime().Ticks);
@@ -206,48 +259,62 @@ using (var self = System.Diagnostics.Process.GetCurrentProcess())
 }
 var optionalAlert = new GuardianAlert(DateTimeOffset.Now, "Archivo", "Revisar", @"C:\\Users\\Test\\file.mp4", @"D:\\Videos", 123);
 var denied = new OptimizationRating("Recomendación", RecommendationPolicy.Key(optionalAlert), "No útil", DateTimeOffset.Now);
-Assert(RecommendationPolicy.Dismissed(optionalAlert, [denied]) && !RecommendationPolicy.Dismissed(optionalAlert with { Bytes = 456 }, [denied]), "Aprendizaje conserva rechazo solo para evidencia equivalente");
+Assert(RecommendationPolicy.Dismissed(optionalAlert, [denied]) && !RecommendationPolicy.Dismissed(optionalAlert with { Bytes = 456 }, [denied]),
+    "Aprendizaje conserva rechazo solo para evidencia equivalente");
 var modifiedAlert = optionalAlert with { ModifiedUtc = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc) };
 var sameEvidence = modifiedAlert with { Message = "Otro origen de detección" };
 Assert(RecommendationPolicy.Equivalent(modifiedAlert, sameEvidence), "Detecciones de archivo equivalentes no se duplican por origen");
-Assert(!RecommendationPolicy.Equivalent(modifiedAlert, modifiedAlert with { ModifiedUtc = modifiedAlert.ModifiedUtc!.Value.AddSeconds(1) }), "Cambio de fecha de modificación permite reevaluación");
+Assert(!RecommendationPolicy.Equivalent(modifiedAlert, modifiedAlert with { ModifiedUtc = modifiedAlert.ModifiedUtc!.Value.AddSeconds(1) }),
+    "Cambio de fecha de modificación permite reevaluación");
 Assert(!RecommendationPolicy.Equivalent(modifiedAlert, modifiedAlert with { Destination = @"D:\\Otros" }), "Cambio de destino permite reevaluación");
 var correctedHabit = GuardianHabits.Observe(habits, sampleTime.AddMinutes(5), true, null, null, null);
 Assert(correctedHabit.Length == 1 && correctedHabit[0].LowLoad == false, "Carga posterior invalida observación optimista del mismo intervalo");
 Assert(GuardianHabits.Observe(correctedHabit, sampleTime.AddMinutes(10), false, 20, 40, 10)[0].LowLoad == false, "No ocultar actividad intensa del intervalo");
 var criticalAlert = optionalAlert with { Kind = "Almacenamiento" };
-Assert(!RecommendationPolicy.Dismissed(criticalAlert, [denied with { Subject = RecommendationPolicy.Key(criticalAlert) }]), "No se ocultan avisos de almacenamiento");
-Assert(ResidueRecovery.EligibleName("cache.TMP") && !ResidueRecovery.EligibleName("document.docx") && !ResidueRecovery.EligibleName("settings.json"), "Retiro recuperable limitado a temporales");
+Assert(!RecommendationPolicy.Dismissed(criticalAlert, [denied with { Subject = RecommendationPolicy.Key(criticalAlert) }]),
+    "No se ocultan avisos de almacenamiento");
+Assert(ResidueRecovery.EligibleName("cache.TMP") && !ResidueRecovery.EligibleName("document.docx") &&
+    !ResidueRecovery.EligibleName("settings.json"), "Retiro recuperable limitado a temporales");
 Assert(!new GamingPreference("FC26", false, false, true).AdaptiveReview, "Muestreo automático Gaming desactivado de fábrica");
-Assert(NavigationLayout.Areas.Length == 6 && NavigationLayout.Areas.SelectMany(x => x.Routes).Select(x => x.Module).Distinct().Order().SequenceEqual(Enumerable.Range(1, 24)), "Seis áreas conservan acceso a los 24 módulos");
-Assert(NavigationLayout.Areas.SelectMany(x => x.Routes).Select(x => (x.Module, x.Section)).Distinct().Count() == NavigationLayout.Areas.Sum(x => x.Routes.Length), "Rutas de navegación no duplicadas");
-Assert(ResidueRecovery.CanReviewRestore("Copia verificada; retiro pendiente") && !ResidueRecovery.CanReviewRestore("Copia pendiente; origen conservado"), "Recuperación de interrupciones exige copia verificada y revalidación");
+Assert(NavigationLayout.Areas.Length == 6 && NavigationLayout.Areas.SelectMany(x => x.Routes).Select(x =>
+    x.Module).Distinct().Order().SequenceEqual(Enumerable.Range(1, 24)), "Seis áreas conservan acceso a los 24 módulos");
+Assert(NavigationLayout.Areas.SelectMany(x => x.Routes).Select(x => (x.Module, x.Section)).Distinct().Count() == NavigationLayout.Areas.Sum(x =>
+    x.Routes.Length), "Rutas de navegación no duplicadas");
+Assert(ResidueRecovery.CanReviewRestore("Copia verificada; retiro pendiente") &&
+    !ResidueRecovery.CanReviewRestore("Copia pendiente; origen conservado"), "Recuperación de interrupciones exige copia verificada y revalidación");
 var wizardCatalog = WizardProgress.CatalogKey(["a", "b"]);
 Assert(WizardProgress.Resume(new(wizardCatalog, 2), wizardCatalog, 3) == 2, "Asistente recupera grupo guardado");
 Assert(WizardProgress.Resume(new(wizardCatalog, 2), WizardProgress.CatalogKey(["b", "a"]), 3) == 0, "Catálogo cambiado reinicia posición sin borrar selección");
 Assert(WizardProgress.Resume(new(wizardCatalog, 9), wizardCatalog, 3) == 3, "Grupo guardado limitado al tamaño del catálogo");
 Assert(ResidueRecovery.EligibleName("old.temp") && !ResidueRecovery.EligibleName("old.log"), "Solo extensiones temporales acotadas");
 var baselineFile = new ReviewFile(@"C:\\App\\old.tmp", 100, DateTime.UtcNow, "identity", "volume", new string('A', 64));
-Assert(ResidueRecovery.MatchesBefore(baselineFile, [baselineFile]) && !ResidueRecovery.MatchesBefore(baselineFile with { Hash = new string('B', 64) }, [baselineFile]) && !ResidueRecovery.MatchesBefore(baselineFile, null), "Exigir evidencia individual íntegra anterior");
+Assert(ResidueRecovery.MatchesBefore(baselineFile, [baselineFile]) && !ResidueRecovery.MatchesBefore(baselineFile with { Hash = new string('B',
+    64) }, [baselineFile]) && !ResidueRecovery.MatchesBefore(baselineFile, null), "Exigir evidencia individual íntegra anterior");
 Assert(ResidueRecovery.AllowedFolder(@"C:\App\Temp", @"C:\App") && !ResidueRecovery.AllowedFolder(@"C:\App\Data", @"C:\App"), "Solo subcarpeta Temp directa");
 var beforePerf = new PerformanceReading(DateTimeOffset.Now.AddMinutes(-2), 80, 60, 20, [], []);
 var afterPerf = beforePerf with { Date = beforePerf.Date.AddMinutes(1), Cpu = 70 };
 var outcome = OptimizationOutcome.Evaluate("Cerrar aplicaciones secundarias", "CPU", beforePerf, afterPerf, true);
 Assert(outcome.Change == -10 && outcome.Verdict == "Carga menor observada", "Resultado medido sin afirmar causalidad");
 Reject(() => OptimizationOutcome.Evaluate("Cerrar aplicaciones secundarias", "CPU", beforePerf, afterPerf, false), "Comparación no equivalente rechazada");
-Reject(() => OptimizationOutcome.Evaluate("Cerrar aplicaciones secundarias", "CPU", beforePerf, afterPerf with { Cpu = null }, true), "Medición desconocida rechazada");
-Assert(OptimizationOutcome.Valid(outcome, DateTimeOffset.Now) && !OptimizationOutcome.Valid(outcome with { Change = 101 }, DateTimeOffset.Now), "Resultados aprendidos validables antes de importar");
+Reject(() => OptimizationOutcome.Evaluate("Cerrar aplicaciones secundarias", "CPU", beforePerf, afterPerf with { Cpu = null }, true),
+    "Medición desconocida rechazada");
+Assert(OptimizationOutcome.Valid(outcome, DateTimeOffset.Now) && !OptimizationOutcome.Valid(outcome with { Change = 101 }, DateTimeOffset.Now),
+    "Resultados aprendidos validables antes de importar");
 var modes = GuardianTelemetry.Add([], "Gaming", TimeSpan.FromMilliseconds(200), TimeSpan.FromSeconds(10), 4, 25 * 1048576);
 modes = GuardianTelemetry.Add(modes, "Gaming", TimeSpan.FromMilliseconds(400), TimeSpan.FromSeconds(20), 4, 30 * 1048576);
-Assert(modes.Length == 1 && Math.Abs(modes[0].AverageCpu!.Value - 0.5) < 0.001 && modes[0].PeakMB == 30 && modes[0].Samples == 2, "Consumo ponderado por tiempo y pico RAM por modo");
+Assert(modes.Length == 1 && Math.Abs(modes[0].AverageCpu!.Value - 0.5) < 0.001 && modes[0].PeakMB == 30 && modes[0].Samples == 2,
+    "Consumo ponderado por tiempo y pico RAM por modo");
 var sessionIdentity = new GameIdentity("FC26", 123, 456);
 Assert(!new GamingAuthorization(sessionIdentity, DateTimeOffset.Now).AdaptiveReview, "Autorizaciones anteriores no habilitan medición periódica");
 var manualAuth = new GamingAuthorization(sessionIdentity, DateTimeOffset.Now);
-Assert(!GamingReview.SamplingAllowed(null, false) && GamingReview.SamplingAllowed(manualAuth, false) && !GamingReview.SamplingAllowed(manualAuth, true) && GamingReview.SamplingAllowed(manualAuth with { AdaptiveReview = true }, true), "Muestreo periódico exige autorización específica, incluso en el servicio");
+Assert(!GamingReview.SamplingAllowed(null, false) && GamingReview.SamplingAllowed(manualAuth, false) && !GamingReview.SamplingAllowed(manualAuth,
+true) && GamingReview.SamplingAllowed(manualAuth with { AdaptiveReview = true }, true),
+    "Muestreo periódico exige autorización específica, incluso en el servicio");
 var closureApp = new GamingApplication("brave", 222, 333, 100);
 var pendingClosure = new GamingClosure(Guid.NewGuid(), sessionIdentity, closureApp, DateTimeOffset.Now.AddDays(-1), "Solicitud enviada; verificar estado");
 var reviewedClosure = pendingClosure with { Id = Guid.NewGuid(), Date = DateTimeOffset.Now, State = "Reapertura revisada por usuario" };
-Assert(GamingClosureJournal.ReviewOrder([reviewedClosure, pendingClosure])[0] == pendingClosure, "Recuperaciones pendientes tienen prioridad sobre historial reciente");
+Assert(GamingClosureJournal.ReviewOrder([reviewedClosure, pendingClosure])[0] == pendingClosure,
+    "Recuperaciones pendientes tienen prioridad sobre historial reciente");
 var folder = Path.Combine(Path.GetTempPath(), "ConfigMiPC-Smoke-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(folder);
 try
@@ -311,11 +378,13 @@ try
     OperationJournal.Set(second.Id, "Finalizada; revisar resultado", "Prueba", journalDb);
     Assert(OperationJournal.Read(journalDb).First().State == "Finalizada; revisar resultado", "Resultado persistido");
     var residue = new ResidueCandidate("Carpeta", @"C:\\Apps\\Example", "candidato", 100);
-    Assert(ResidueEvidence.Compare([residue], [residue], [new("other", "Otro", "1", @"C:\\Apps")]).Single().Evidence.StartsWith("Posible ubicación compartida"), "Dependencia compartida prevalece sobre evidencia anterior");
+    Assert(ResidueEvidence.Compare([residue], [residue], [new("other", "Otro", "1",
+        @"C:\\Apps")]).Single().Evidence.StartsWith("Posible ubicación compartida"), "Dependencia compartida prevalece sobre evidencia anterior");
     Assert(ResidueEvidence.Compare([residue], null, []).Single().Evidence.StartsWith("Sin inventario previo"), "Sin evidencia no inferir propiedad");
     var gameIdentity = new GameIdentity("FC26", 123, 456);
     var reading = new GamingReading(gameIdentity, DateTimeOffset.Now, 90, 90, 20, "Prueba", []);
-    Assert(GamingReview.PersistentPressure([reading, reading with { Date = reading.Date.AddSeconds(-10) }, reading with { Date = reading.Date.AddSeconds(-20) }], reading).StartsWith("Presión repetida"), "Gaming distingue presión repetida");
+    Assert(GamingReview.PersistentPressure([reading, reading with { Date = reading.Date.AddSeconds(-10) },
+        reading with { Date = reading.Date.AddSeconds(-20) }], reading).StartsWith("Presión repetida"), "Gaming distingue presión repetida");
     var legacy = Path.Combine(folder, "legacy.json");
     File.WriteAllText(legacy, "{\"Level\":3}");
     var dbpath = Path.Combine(folder, "isolated.db");
@@ -327,7 +396,8 @@ try
     db.Write<GamingChange?>("gaming-change", null);
     Assert(db.Read<GamingChange>("gaming-change") is null, "Restauración Gaming: nulo persistido legible");
     db.WriteBatch(new Dictionary<string, string> { { "wizard-selected", "[\"winget:Git.Git\"]" }, { "gaming-preferences", "[]" } });
-    Assert(db.Read<string[]>("wizard-selected")!.Length == 1 && db.Read<GamingPreference[]>("gaming-preferences")!.Length == 0, "Importación conjunta de preferencias");
+    Assert(db.Read<string[]>("wizard-selected")!.Length == 1 && db.Read<GamingPreference[]>("gaming-preferences")!.Length == 0,
+        "Importación conjunta de preferencias");
     db.Append(DateTimeOffset.UtcNow, new HistoryItem(DateTimeOffset.Now, "Prueba", "Evento", "OK"));
     Assert(new LocalDatabase(dbpath).Events<HistoryItem>().Single().State == "OK", "Historial SQLite persistente");
     var source = Path.Combine(folder, "source.txt");

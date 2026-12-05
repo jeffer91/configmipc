@@ -30,10 +30,14 @@ public sealed partial class MainWindow
         bool advancedMode = false;
         var summary = new TextBlock { Margin = new Thickness(0, 6, 0, 8), TextWrapping = TextWrapping.Wrap };
         var filter = new TextBox { MinWidth = 220, Margin = new Thickness(0, 4, 0, 6) };
-        var mode = new ComboBox { ItemsSource = new[] { "Todos", "Pendientes", "Instalados", "Actualizaciones", "Revisar", "Guiados / web" }, SelectedIndex = 0, Margin = new Thickness(0, 4, 0, 6) };
-        var details = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 180, MinHeight = 55, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        var silentMode = new CheckBox { Content = "Instalación silenciosa en paquetes compatibles (mantiene permisos y licencias)", IsChecked = true, Margin = new Thickness(0, 4, 0, 4) };
-        var secondaryTemp = new CheckBox { Content = "Usar unidad secundaria para temporales de instaladores WinGet", IsChecked = InstallerTemporary.Available(), Margin = new Thickness(0, 4, 0, 4) };
+        var mode = new ComboBox { ItemsSource = new[] { "Todos", "Pendientes", "Instalados", "Actualizaciones", "Revisar", "Guiados / web" },
+            SelectedIndex = 0, Margin = new Thickness(0, 4, 0, 6) };
+        var details = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 180, MinHeight = 55,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        var silentMode = new CheckBox { Content = "Instalación silenciosa en paquetes compatibles (mantiene permisos y licencias)",
+            IsChecked = true, Margin = new Thickness(0, 4, 0, 4) };
+        var secondaryTemp = new CheckBox { Content = "Usar unidad secundaria para temporales de instaladores WinGet",
+            IsChecked = InstallerTemporary.Available(), Margin = new Thickness(0, 4, 0, 4) };
         var storeState = new TextBlock { Text = "Microsoft Store: destino sin comprobar", TextWrapping = TextWrapping.Wrap };
         var saved = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         try
@@ -52,7 +56,8 @@ public sealed partial class MainWindow
                     r.Panel.Visibility = wizardRows.Skip(page * 5).Take(5).Contains(r) ? Visibility.Visible : Visibility.Collapsed;
                     continue;
                 }
-                var match = string.IsNullOrWhiteSpace(filter.Text) || (r.Entry.Name + " " + r.Entry.Id + " " + r.Entry.Category + " " + r.Entry.Method).Contains(filter.Text.Trim(), StringComparison.OrdinalIgnoreCase);
+                var match = string.IsNullOrWhiteSpace(filter.Text) || (r.Entry.Name + " " + r.Entry.Id + " " + r.Entry.Category + " " +
+                    r.Entry.Method).Contains(filter.Text.Trim(), StringComparison.OrdinalIgnoreCase);
                 bool visible = mode.SelectedIndex switch
                 {
                     1 => r.Code == "missing",
@@ -75,7 +80,8 @@ public sealed partial class MainWindow
             r.Pick.Margin = new Thickness(0, 0, 12, 0);
             r.Pick.IsEnabled = e.Id is not null;
             r.Code = e.Id is null ? "guided" : "unknown";
-            r.State.Text = e.Id is null ? "Abrir sitio oficial; no automatizado" : saved.TryGetValue(Key(e), out var old) ? "Anterior: " + old : "Sin comprobar";
+            r.State.Text = e.Id is null ? "Abrir sitio oficial; no automatizado" : saved.TryGetValue(Key(e), out var old) ? "Anterior: " +
+                old : "Sin comprobar";
             DockPanel.SetDock(r.Pick, Dock.Left);
             r.Panel.Children.Add(r.Pick);
             if (e.Id is null)
@@ -104,7 +110,8 @@ public sealed partial class MainWindow
         {
             LocalDatabase.Default.Write("program-results", saved);
         }
-        bool Consent() => System.Windows.MessageBox.Show(this, "¿Autorizar consultas a los catálogos WinGet y Microsoft Store? Se aceptan los términos de las fuentes para consultar paquetes; no se aceptan licencias de aplicaciones automáticamente.", "Fuentes de programas", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
+        bool Consent() => System.Windows.MessageBox.Show(this,
+            "¿Autorizar consultas a los catálogos WinGet y Microsoft Store? Se aceptan los términos de las fuentes para consultar paquetes; no se aceptan licencias de aplicaciones automáticamente.", "Fuentes de programas", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
         foreach (var e in ProgramService.Catalog)
             AddRow(e);
         try
@@ -136,7 +143,8 @@ public sealed partial class MainWindow
                 var ups = PackageCenter.Parse(upgrades, source);
                 details.Text = source + "\n" + installed + "\nActualizaciones:\n" + upgrades;
                 foreach (var item in ins.Concat(ups).DistinctBy(x => PackageCenter.Key(x.Source, x.Id)))
-                    AddRow(new(item.Name, item.Id, "https://" + (source == "msstore" ? "apps.microsoft.com/detail/" + item.Id : "github.com/microsoft/winget-pkgs"), source == "msstore" ? "Microsoft Store" : "WinGet", source, "Detectados"));
+                    AddRow(new(item.Name, item.Id, "https://" + (source == "msstore" ? "apps.microsoft.com/detail/" +
+                        item.Id : "github.com/microsoft/winget-pkgs"), source == "msstore" ? "Microsoft Store" : "WinGet", source, "Detectados"));
                 var map = ins.Select(x => PackageCenter.Key(x.Source, x.Id)).ToHashSet();
                 var updates = ups.Select(x => PackageCenter.Key(x.Source, x.Id)).ToHashSet();
                 foreach (var r in rows.Where(r => r.Entry.Id is not null && r.Entry.Source == source))
@@ -145,7 +153,8 @@ public sealed partial class MainWindow
                     if (updates.Contains(key))
                         Set(r, "upgrade", "Actualización disponible");
                     else if (map.Contains(key))
-                        Set(r, "installed", PackageCenter.Success(upgrades) || PackageCenter.Absent(upgrades) ? "Instalado · sin actualización detectada" : "Instalado · actualización sin comprobar");
+                        Set(r, "installed", PackageCenter.Success(upgrades) ||
+                            PackageCenter.Absent(upgrades) ? "Instalado · sin actualización detectada" : "Instalado · actualización sin comprobar");
                     else if (PackageCenter.Success(installed) || PackageCenter.Absent(installed))
                         Set(r, "missing", "No localizado · comprobar antes de instalar");
                     else
@@ -159,7 +168,8 @@ public sealed partial class MainWindow
         {
             if (!Consent())
                 return false;
-            var chosen = (scope ?? rows.ToArray()).Where(r => r.Entry.Id is not null && (all || r.Pick.IsChecked == true) && (!upgrade || r.Code == "upgrade")).ToArray();
+            var chosen = (scope ?? rows.ToArray()).Where(r => r.Entry.Id is not null && (all || r.Pick.IsChecked == true) && (!upgrade ||
+                r.Code == "upgrade")).ToArray();
             var useSilent = silentMode.IsChecked == true;
             var useSecondaryTemp = secondaryTemp.IsChecked == true;
             if (chosen.Length == 0)
@@ -282,8 +292,10 @@ public sealed partial class MainWindow
                         }
                         Set(r, "unknown", upgrade ? "Actualizando..." : "Descargando / instalando; atiende permisos si aparecen");
                         ReportProgress(done, chosen.Length, (upgrade ? "Actualizando " : "Instalando ") + e.Name);
-                        var result = await PackageCenter.Execute(e, upgrade, !upgrade && e.Source == "winget" ? ProgramService.ProposedFolder(e.Id!) : null, useSilent, useSecondaryTemp);
-                        details.Text = e.Name + "\n" + result.Description + "\nRegistro: " + result.Log + "\nRegistros WinGet: " + PackageCenter.WingetLogFolder;
+                        var result = await PackageCenter.Execute(e, upgrade, !upgrade &&
+                            e.Source == "winget" ? ProgramService.ProposedFolder(e.Id!) : null, useSilent, useSecondaryTemp);
+                        details.Text = e.Name + "\n" + result.Description + "\nRegistro: " + result.Log + "\nRegistros WinGet: " +
+                            PackageCenter.WingetLogFolder;
                         LocalHistory.Add("Programas", Key(e), result.Description + " | " + result.Log);
                         if (result.Code != 0)
                         {
@@ -293,7 +305,9 @@ public sealed partial class MainWindow
                             var action = PackageCenter.ActionFor(result.Code);
                             if (action == PackageCenter.FailureAction.Ask)
                             {
-                                if (System.Windows.MessageBox.Show(this, e.Name + ": " + result.Description + "\n¿Omitir este paquete y continuar con los siguientes? No se reintentará automáticamente.", "Instalación cancelada", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                                if (System.Windows.MessageBox.Show(this, e.Name + ": " + result.Description +
+"\n¿Omitir este paquete y continuar con los siguientes? No se reintentará automáticamente.", "Instalación cancelada", MessageBoxButton.YesNo,
+                                    MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
                                     break;
                             }
                             else if (action == PackageCenter.FailureAction.Stop)
@@ -365,7 +379,8 @@ public sealed partial class MainWindow
             wizardButtons.Visibility = end ? Visibility.Collapsed : Visibility.Visible;
             report.Visibility = end ? Visibility.Visible : Visibility.Collapsed;
             if (end)
-                report.Text = string.Join(Environment.NewLine, wizardRows.Select(r => r.Entry.Name + ": " + (choices.TryGetValue(r, out var label) ? label : r.Entry.Id is null ? "Manual/web; sin verificar" : remembered.Contains(Key(r.Entry)) ? "Selección guardada" : "Sin selección guardada") + " · " + r.State.Text));
+                report.Text = string.Join(Environment.NewLine, wizardRows.Select(r => r.Entry.Name + ": " + (choices.TryGetValue(r,
+                    out var label) ? label : r.Entry.Id is null ? "Manual/web; sin verificar" : remembered.Contains(Key(r.Entry)) ? "Selección guardada" : "Sin selección guardada") + " · " + r.State.Text));
             Refresh();
         }
         async Task SaveAndAdvance()
@@ -397,7 +412,9 @@ public sealed partial class MainWindow
         void WizardAsync(string label, Func<Task> action)
         {
             var b = new Button { Content = label, Margin = new Thickness(0, 4, 0, 4), HorizontalAlignment = HorizontalAlignment.Left };
-            b.Click += async (_, _) => { if (OperationActive) return; wizardButtons.IsEnabled = false; wizardSwitch.IsEnabled = false; list.IsEnabled = false; try { await action(); } catch (Exception ex) { status.Text = ex.Message; } finally { wizardButtons.IsEnabled = true; wizardSwitch.IsEnabled = true; list.IsEnabled = true; } };
+            b.Click += async (_, _) => { if (OperationActive) return; wizardButtons.IsEnabled = false; wizardSwitch.IsEnabled = false;
+list.IsEnabled = false; try { await action(); } catch (Exception ex) { status.Text = ex.Message; } finally { wizardButtons.IsEnabled = true;
+                wizardSwitch.IsEnabled = true; list.IsEnabled = true; } };
             wizardButtons.Children.Add(b);
         }
         AddText("Marca los programas que quieres instalar. Los accesos web y manuales se abren desde su sitio oficial. Ningún programa se instala sin confirmación.");
@@ -415,7 +432,8 @@ public sealed partial class MainWindow
                 if (await RunQueue(false, false, Group()))
                     await SaveAndAdvance();
             }
-            else if (System.Windows.MessageBox.Show(this, "¿Continuar sin instalar programas de este grupo?", "Confirmar", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
+            else if (System.Windows.MessageBox.Show(this, "¿Continuar sin instalar programas de este grupo?", "Confirmar",
+                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
                 await SaveAndAdvance();
         });
         var extras = new Expander { Header = "Otras opciones de este grupo", Margin = new Thickness(0, 6, 0, 8) };
@@ -423,7 +441,9 @@ public sealed partial class MainWindow
         void Extra(string label, Func<Task> action)
         {
             var button = new Button { Content = label, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 3, 0, 3) };
-            button.Click += async (_, _) => { if (OperationActive) return; wizardButtons.IsEnabled = false; extras.IsEnabled = false; list.IsEnabled = false; try { await action(); } catch (Exception ex) { status.Text = ex.Message; } finally { wizardButtons.IsEnabled = true; extras.IsEnabled = true; list.IsEnabled = true; } };
+            button.Click += async (_, _) => { if (OperationActive) return; wizardButtons.IsEnabled = false; extras.IsEnabled = false;
+list.IsEnabled = false; try { await action(); } catch (Exception ex) { status.Text = ex.Message; } finally { wizardButtons.IsEnabled = true;
+                extras.IsEnabled = true; list.IsEnabled = true; } };
             extraActions.Children.Add(button);
         }
         Extra("Comprobar programas del grupo", async () =>
@@ -443,7 +463,8 @@ public sealed partial class MainWindow
         });
         Extra("Guardar selección sin instalar", async () =>
         {
-            if (page < pages && System.Windows.MessageBox.Show(this, "¿Guardar la selección y continuar sin instalar?", "Confirmar", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
+            if (page < pages && System.Windows.MessageBox.Show(this, "¿Guardar la selección y continuar sin instalar?", "Confirmar",
+                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
                 await SaveAndAdvance();
         });
         Extra("Volver al grupo anterior", async () =>
@@ -451,7 +472,8 @@ public sealed partial class MainWindow
             if (page <= 0 || advancedMode)
                 return;
             bool stored = false;
-            await RunDiagnostic("Guardando posición...", token => { token.ThrowIfCancellationRequested(); WizardProgress.Save(catalogKey, page - 1, remembered); stored = true; return Task.CompletedTask; });
+            await RunDiagnostic("Guardando posición...", token => { token.ThrowIfCancellationRequested(); WizardProgress.Save(catalogKey,
+                page - 1, remembered); stored = true; return Task.CompletedTask; });
             if (stored)
             {
                 page--;
@@ -463,7 +485,8 @@ public sealed partial class MainWindow
             if (advancedMode)
                 return;
             bool stored = false;
-            await RunDiagnostic("Guardando posición...", token => { token.ThrowIfCancellationRequested(); WizardProgress.Save(catalogKey, 0, remembered); stored = true; return Task.CompletedTask; });
+            await RunDiagnostic("Guardando posición...", token => { token.ThrowIfCancellationRequested(); WizardProgress.Save(catalogKey, 0,
+                remembered); stored = true; return Task.CompletedTask; });
             if (stored)
             {
                 page = 0;
@@ -476,11 +499,14 @@ public sealed partial class MainWindow
         AddText("Las actualizaciones se limitan a los paquetes confirmados y autorizados. Se aplazan si se detectan juegos conocidos, OBS, batería baja o carga elevada; la selección se conserva.");
         AddText("Destino: programas tradicionales en el destino nativo del instalador (preferencia C:); paquetes Store en el volumen administrado por Windows.");
         content.Children.Add(storeState);
-        AddAsyncButton("Comprobar volumen Microsoft Store", async () => await RunDiagnostic("Consultando volumen Store...", async t => storeState.Text = "Microsoft Store: " + await PackageCenter.StoreVolume(t)));
+        AddAsyncButton("Comprobar volumen Microsoft Store", async () => await RunDiagnostic("Consultando volumen Store...", async t =>
+            storeState.Text = "Microsoft Store: " + await PackageCenter.StoreVolume(t)));
         AddAsyncButton("Configurar Store en unidad de Windows", async () =>
         {
             var root = Path.GetPathRoot(Environment.SystemDirectory)!;
-            if (System.Windows.MessageBox.Show(this, "¿Cambiar el volumen predeterminado de paquetes para todo Windows a " + root + "? No se trasladan aplicaciones existentes. Puede requerir permisos o registrar el volumen desde Configuración.", "Confirmar", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (System.Windows.MessageBox.Show(this, "¿Cambiar el volumen predeterminado de paquetes para todo Windows a " + root +
+"? No se trasladan aplicaciones existentes. Puede requerir permisos o registrar el volumen desde Configuración.", "Confirmar",
+                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
             await RunDiagnostic("Configurando volumen Store...", async t =>
             {
@@ -490,14 +516,17 @@ public sealed partial class MainWindow
                     throw new IOException("No se confirmó la unidad preferida.");
             });
         });
-        AddButton("Abrir configuración de almacenamiento (verificar unidad de Windows)", () => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:savelocations") { UseShellExecute = true }));
-        AddButton("Abrir biblioteca de Microsoft Store / actualizaciones", () => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-windows-store://downloadsandupdates") { UseShellExecute = true }));
+        AddButton("Abrir configuración de almacenamiento (verificar unidad de Windows)", () =>
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:savelocations") { UseShellExecute = true }));
+        AddButton("Abrir biblioteca de Microsoft Store / actualizaciones", () =>
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-windows-store://downloadsandupdates") { UseShellExecute = true }));
         AddText("Buscar en catálogo / filtrar estado", 17, true);
         content.Children.Add(filter);
         content.Children.Add(mode);
         filter.TextChanged += (_, _) => Refresh();
         mode.SelectionChanged += (_, _) => Refresh();
-        AddAsyncButton("Detectar instalados, pendientes y actualizaciones", async () => { if (Consent()) await RunDiagnostic("Inventario de programas...", Scan); });
+        AddAsyncButton("Detectar instalados, pendientes y actualizaciones", async () =>
+            { if (Consent()) await RunDiagnostic("Inventario de programas...", Scan); });
         void Select(Func<PackageItem, bool> pred)
         {
             foreach (var r in rows)
@@ -529,11 +558,19 @@ public sealed partial class MainWindow
             if (scanned)
                 await RunQueue(true, true);
         });
-        AddButton("Seleccionar incidencias para reintentar", () => Select(r => r.Entry.Id is not null && (r.Code == "error" || (saved.TryGetValue(Key(r.Entry), out var v) && v.StartsWith("Error:")))));
-        AddButton("Recuperar selección de instalación pendiente", () => { var pending = LocalDatabase.Default.Read<string[]>("install-remaining") ?? []; Select(r => r.Entry.Id is not null && pending.Contains(Key(r.Entry))); });
-        AddButton("Recuperar selección de actualización pendiente", () => { var pending = LocalDatabase.Default.Read<string[]>("upgrade-remaining") ?? []; Select(r => r.Entry.Id is not null && pending.Contains(Key(r.Entry))); });
-        AddButton("Abrir registros de ConfigMiPC", () => { Directory.CreateDirectory(PackageCenter.LogFolder); System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(PackageCenter.LogFolder) { UseShellExecute = true }); });
-        AddButton("Abrir registros nativos de WinGet", () => { if (!Directory.Exists(PackageCenter.WingetLogFolder)) throw new IOException("No hay registros en la ruta predeterminada. Consulta winget --info."); System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(PackageCenter.WingetLogFolder) { UseShellExecute = true }); });
+        AddButton("Seleccionar incidencias para reintentar", () => Select(r => r.Entry.Id is not null && (r.Code == "error" ||
+            (saved.TryGetValue(Key(r.Entry), out var v) && v.StartsWith("Error:")))));
+        AddButton("Recuperar selección de instalación pendiente", () =>
+{ var pending = LocalDatabase.Default.Read<string[]>("install-remaining") ?? []; Select(r => r.Entry.Id is not null &&
+            pending.Contains(Key(r.Entry))); });
+        AddButton("Recuperar selección de actualización pendiente", () =>
+{ var pending = LocalDatabase.Default.Read<string[]>("upgrade-remaining") ?? []; Select(r => r.Entry.Id is not null &&
+            pending.Contains(Key(r.Entry))); });
+        AddButton("Abrir registros de ConfigMiPC", () => { Directory.CreateDirectory(PackageCenter.LogFolder);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(PackageCenter.LogFolder) { UseShellExecute = true }); });
+        AddButton("Abrir registros nativos de WinGet", () =>
+{ if (!Directory.Exists(PackageCenter.WingetLogFolder)) throw new IOException("No hay registros en la ruta predeterminada. Consulta winget --info.");
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(PackageCenter.WingetLogFolder) { UseShellExecute = true }); });
         AddText("Para cancelar, utiliza el control de operación de la barra inferior; el instalador activo termina normalmente.");
         content.Children.Add(summary);
         AddText("Buscar nuevos programas en WinGet y Microsoft Store", 19, true);
@@ -546,7 +583,8 @@ public sealed partial class MainWindow
         {
             if (!Consent())
                 return;
-            await RunDiagnostic("Buscando paquetes...", async t => { var src = (string)sourcePicker.SelectedItem; var raw = await PackageCenter.Search(query.Text, src, t); details.Text = raw; found.ItemsSource = PackageCenter.Parse(raw, src); });
+            await RunDiagnostic("Buscando paquetes...", async t => { var src = (string)sourcePicker.SelectedItem;
+                var raw = await PackageCenter.Search(query.Text, src, t); details.Text = raw; found.ItemsSource = PackageCenter.Parse(raw, src); });
         });
         AddAsyncButton("Revisar ficha y añadir resultado seleccionado", async () =>
         {
@@ -557,14 +595,16 @@ public sealed partial class MainWindow
             }
             if (!Consent())
                 return;
-            var entry = new ProgramEntry(item.Name, item.Id, item.Source == "msstore" ? "https://apps.microsoft.com/detail/" + item.Id : "https://github.com/microsoft/winget-pkgs", item.Source == "msstore" ? "Microsoft Store" : "WinGet", item.Source, "Añadidos");
+            var entry = new ProgramEntry(item.Name, item.Id, item.Source == "msstore" ? "https://apps.microsoft.com/detail/" +
+                item.Id : "https://github.com/microsoft/winget-pkgs", item.Source == "msstore" ? "Microsoft Store" : "WinGet", item.Source, "Añadidos");
             await RunDiagnostic("Comprobando ficha...", async t =>
             {
                 var raw = await PackageCenter.Show(entry, t);
                 details.Text = raw;
                 if (!PackageCenter.Success(raw))
                     throw new IOException("Ficha no disponible.");
-                if (System.Windows.MessageBox.Show(this, raw + "\n¿Añadir este paquete al catálogo?", "Confirmar editor y fuente", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+                if (System.Windows.MessageBox.Show(this, raw + "\n¿Añadir este paquete al catálogo?", "Confirmar editor y fuente",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
                     return;
                 var extra = (LocalDatabase.Default.Read<ProgramEntry[]>("extra-programs-v2") ?? []).Append(entry).DistinctBy(e => Key(e)).Take(200).ToArray();
                 LocalDatabase.Default.Write("extra-programs-v2", extra);
@@ -583,8 +623,11 @@ public sealed partial class MainWindow
         }
         content.Children.Add(advancedPanel);
         advancedPanel.Visibility = Visibility.Collapsed;
-        wizardSwitch.Checked += (_, _) => { if (diagnostic is not null) { wizardSwitch.IsChecked = false; return; } advancedMode = true; extras.Visibility = Visibility.Collapsed; advancedPanel.Visibility = Visibility.Visible; pageLabel.Visibility = Visibility.Collapsed; wizardButtons.Visibility = Visibility.Collapsed; report.Visibility = Visibility.Collapsed; Refresh(); };
-        wizardSwitch.Unchecked += (_, _) => { advancedMode = false; extras.Visibility = Visibility.Visible; advancedPanel.Visibility = Visibility.Collapsed; pageLabel.Visibility = Visibility.Visible; ShowPage(); };
+        wizardSwitch.Checked += (_, _) => { if (diagnostic is not null) { wizardSwitch.IsChecked = false; return; } advancedMode = true;
+extras.Visibility = Visibility.Collapsed; advancedPanel.Visibility = Visibility.Visible; pageLabel.Visibility = Visibility.Collapsed;
+            wizardButtons.Visibility = Visibility.Collapsed; report.Visibility = Visibility.Collapsed; Refresh(); };
+        wizardSwitch.Unchecked += (_, _) => { advancedMode = false; extras.Visibility = Visibility.Visible;
+            advancedPanel.Visibility = Visibility.Collapsed; pageLabel.Visibility = Visibility.Visible; ShowPage(); };
         ShowPage();
     }
 }
