@@ -44,10 +44,12 @@ public sealed partial class MainWindow
         var shell = new StackPanel { Background = Dash("#F3F6FA", "#111827") };
         content.Children.Add(shell);
         var header = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 4) };
-        var stamp = new TextBlock { FontSize = 11, Foreground = muted, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        var stamp = new TextBlock { FontSize = 11, Foreground = muted, VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis };
         header.Children.Add(stamp);
         shell.Children.Add(header);
-        var cards = new System.Windows.Controls.Primitives.UniformGrid { Columns = 4, ToolTip = "Verde: normal observado · Rojo: problema por revisar · Neutro: sin evidencia suficiente." };
+        var cards = new System.Windows.Controls.Primitives.UniformGrid { Columns = 4,
+            ToolTip = "Verde: normal observado · Rojo: problema por revisar · Neutro: sin evidencia suficiente." };
         shell.Children.Add(cards);
         var fields = new Dictionary<string, (TextBlock Value, TextBlock State)>();
         foreach (var name in new[] { "CPU", "RAM", "Disco C", "Disco D", "GPU NVIDIA", "GPU Intel", "CPU GHz", "Restricciones" })
@@ -64,21 +66,26 @@ public sealed partial class MainWindow
             var state = new TextBlock { FontSize = 10, Foreground = muted, TextTrimming = TextTrimming.CharacterEllipsis };
             Grid.SetRow(state, 2);
             grid.Children.Add(state);
-            var tile = new Border { Height = 62, Background = surface, BorderBrush = border, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(7), Padding = new Thickness(7, 3, 7, 3), Margin = new Thickness(0, 0, 4, 4), Child = grid };
+            var tile = new Border { Height = 62, Background = surface, BorderBrush = border, BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(7), Padding = new Thickness(7, 3, 7, 3), Margin = new Thickness(0, 0, 4, 4), Child = grid };
             cards.Children.Add(tile);
             fields[name] = (value, state);
         }
         // RC14: una sola línea de optimización inteligente bajo las tarjetas.
         var optimizationRow = new DockPanel { Margin = new Thickness(0, 0, 4, 2), LastChildFill = true };
-        var optimizationTile = new Border { Background = surface, BorderBrush = border, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(7), Padding = new Thickness(7, 2, 4, 2), Margin = new Thickness(0, 0, 4, 2), Child = optimizationRow };
+        var optimizationTile = new Border { Background = surface, BorderBrush = border, BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(7), Padding = new Thickness(7, 2, 4, 2), Margin = new Thickness(0, 0, 4, 2), Child = optimizationRow };
         shell.Children.Add(optimizationTile);
-        var optimizeButton = new Button { Content = "Optimizar todo", FontSize = 11, MinHeight = 22, Padding = new Thickness(9, 1, 9, 1), Margin = new Thickness(4, 0, 0, 0), Background = Brush("#1D4ED8"), Foreground = Brushes.White, FontWeight = FontWeights.SemiBold };
-        var optimizeDetails = new Button { Content = "Ver", FontSize = 11, MinHeight = 22, Padding = new Thickness(9, 1, 9, 1), Margin = new Thickness(4, 0, 0, 0), ToolTip = "Ajustes comprobados, permisos y restauración" };
+        var optimizeButton = new Button { Content = "Optimizar todo", FontSize = 11, MinHeight = 22, Padding = new Thickness(9, 1, 9, 1),
+            Margin = new Thickness(4, 0, 0, 0), Background = Brush("#1D4ED8"), Foreground = Brushes.White, FontWeight = FontWeights.SemiBold };
+        var optimizeDetails = new Button { Content = "Ver", FontSize = 11, MinHeight = 22, Padding = new Thickness(9, 1, 9, 1),
+            Margin = new Thickness(4, 0, 0, 0), ToolTip = "Ajustes comprobados, permisos y restauración" };
         DockPanel.SetDock(optimizeDetails, Dock.Right);
         optimizationRow.Children.Add(optimizeDetails);
         DockPanel.SetDock(optimizeButton, Dock.Right);
         optimizationRow.Children.Add(optimizeButton);
-        var optimizationText = new TextBlock { FontSize = 11, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = muted };
+        var optimizationText = new TextBlock { FontSize = 11, VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis, Foreground = muted };
         optimizationRow.Children.Add(optimizationText);
         int optimizationAge = 0;
         void RefreshOptimization()
@@ -88,11 +95,13 @@ public sealed partial class MainWindow
             {
                 var o = OptimizationRuntime.Default.Summary();
                 string mark = o.Fix > 0 ? "✕" : o.Correct > 0 ? "✓" : "•";
-                optimizationText.Text = $"{mark} Optimización · {o.Text} · automática: {(o.Automatic ? "activa" : "no")}" + (o.ActiveChanges > 0 ? $" · {o.ActiveChanges} restaurables" : "");
+                optimizationText.Text = $"{mark} Optimización · {o.Text} · automática: {(o.Automatic ? "activa" : "no")}" +
+                    (o.ActiveChanges > 0 ? $" · {o.ActiveChanges} restaurables" : "");
                 optimizationText.Foreground = o.Fix > 0 ? Dash("#B91C1C", "#F87171") : o.Correct > 0 ? Dash("#15803D", "#4ADE80") : muted;
                 optimizationText.ToolTip = o.LastRun is { } last ? $"Última ejecución {last.LocalDateTime:g}: {o.LastResult}" : "Sin ejecuciones todavía.";
             }
-            catch (Exception ex) { optimizationText.Text = "• Optimización · no se pudo leer la energía"; optimizationText.ToolTip = ex.Message; optimizationText.Foreground = muted; }
+            catch (Exception ex) { optimizationText.Text = "• Optimización · no se pudo leer la energía"; optimizationText.ToolTip = ex.Message;
+                optimizationText.Foreground = muted; }
         }
         optimizeButton.Click += async (_, _) => { try { await OptimizeAll(RefreshOptimization); } catch (Exception ex) { status.Text = ex.Message; } };
         optimizeDetails.Click += (_, _) => NavigateRoute(new("Optimización inteligente", 15, "limits"));
@@ -107,14 +116,19 @@ public sealed partial class MainWindow
             parent.Children.Add(b);
             return b;
         }
-        var intervalPicker = new ComboBox { ItemsSource = new[] { 1, 2, 5, 10 }, SelectedIndex = 1, Width = 46, Margin = new Thickness(0, 0, 4, 3), ToolTip = "Intervalo entre muestras en segundos" };
+        var intervalPicker = new ComboBox { ItemsSource = new[] { 1, 2, 5, 10 }, SelectedIndex = 1, Width = 46, Margin = new Thickness(0, 0, 4,
+            3), ToolTip = "Intervalo entre muestras en segundos" };
         monitorBar.Children.Add(intervalPicker);
-        monitorBar.Children.Add(new TextBlock { Text = "s", Foreground = muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0) });
-        var durationPicker = new ComboBox { ItemsSource = new MonitorDuration[] { new("Continuo", null), new("30 s", 30), new("5 min", 300), new("15 min", 900), new("30 min", 1800), new("1 h", 3600) }, DisplayMemberPath = "Label", SelectedIndex = 0, Width = 85, Margin = new Thickness(0, 0, 4, 3) };
+        monitorBar.Children.Add(new TextBlock { Text = "s", Foreground = muted, VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 5, 0) });
+        var durationPicker = new ComboBox { ItemsSource = new MonitorDuration[] { new("Continuo", null), new("30 s", 30), new("5 min", 300),
+new("15 min", 900), new("30 min", 1800), new("1 h", 3600) }, DisplayMemberPath = "Label", SelectedIndex = 0, Width = 85,
+            Margin = new Thickness(0, 0, 4, 3) };
         monitorBar.Children.Add(durationPicker);
         var toggle = ActionButton(monitorBar, "Activar en vivo", () => { });
         var pause = ActionButton(monitorBar, "Pausar", () => { });
-        var monitorLabel = new TextBlock { Foreground = muted, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        var monitorLabel = new TextBlock { Foreground = muted, FontSize = 11, VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis };
         monitorBar.Children.Add(monitorLabel);
         var chart = new Canvas { Width = 480, Height = 45, Background = surface, ClipToBounds = true };
         var view = new Viewbox { Height = 48, Stretch = Stretch.Fill, Child = chart };
@@ -123,7 +137,8 @@ public sealed partial class MainWindow
             chart.Children.Add(new System.Windows.Shapes.Line { X1 = 0, X2 = 480, Y1 = i * 15, Y2 = i * 15, Stroke = border, StrokeThickness = 0.6 });
         var line = new System.Windows.Shapes.Path { Stroke = fg, StrokeThickness = 1.5 };
         chart.Children.Add(line);
-        var graphSelect = new ComboBox { ItemsSource = new[] { "CPU", "RAM", "C:", "D:", "GPU Intel", "GPU NVIDIA motor" }, SelectedIndex = 2, Width = 92, FontSize = 11, Margin = new Thickness(4, 0, 4, 0) };
+        var graphSelect = new ComboBox { ItemsSource = new[] { "CPU", "RAM", "C:", "D:", "GPU Intel", "GPU NVIDIA motor" }, SelectedIndex = 2,
+            Width = 92, FontSize = 11, Margin = new Thickness(4, 0, 4, 0) };
         monitorBar.Children.Add(graphSelect);
         var chartLabel = new TextBlock { FontSize = 10, Foreground = muted, TextTrimming = TextTrimming.CharacterEllipsis };
         shell.Children.Add(chartLabel);
@@ -159,7 +174,8 @@ public sealed partial class MainWindow
                 Set(name, "—", "Sin verificar", 0);
                 return;
             }
-            int verdict = t.State == ComputerHealth.Normal ? 1 : t.State == ComputerHealth.Critical || t.State == ComputerHealth.Review && name is not ("CPU" or "RAM" or "Disco C" or "Disco D" or "GPU NVIDIA" or "GPU Intel") ? -1 : 0;
+            int verdict = t.State == ComputerHealth.Normal ? 1 : t.State == ComputerHealth.Critical || t.State == ComputerHealth.Review &&
+                name is not ("CPU" or "RAM" or "Disco C" or "Disco D" or "GPU NVIDIA" or "GPU Intel") ? -1 : 0;
             Set(name, t.Value, t.State == ComputerHealth.Unknown ? "Sin verificar" : t.State, verdict);
         }
         void Refresh()
@@ -171,7 +187,8 @@ public sealed partial class MainWindow
             pause.IsEnabled = running;
             intervalPicker.IsEnabled = durationPicker.IsEnabled = !running;
             stamp.Text = health is null ? "Diagnóstico general: pendiente" : $"Diagnóstico general: {health.Date.LocalDateTime:g}";
-            foreach (var (name, key, oldName) in new[] { ("CPU", "CPU", "Procesador"), ("RAM", "RAM", "Memoria RAM"), ("Disco C", "C:", "Actividad C:"), ("Disco D", "D:", "Actividad D:") })
+            foreach (var (name, key, oldName) in new[] { ("CPU", "CPU", "Procesador"), ("RAM", "RAM", "Memoria RAM"), ("Disco C", "C:",
+                "Actividad C:"), ("Disco D", "D:", "Actividad D:") })
             {
                 var metric = session?.Metrics.FirstOrDefault(x => x.Name == key);
                 if (metric is not { Valid: > 0 })
@@ -211,7 +228,8 @@ public sealed partial class MainWindow
             {
                 int found = limits.Findings.Count(x => x.State == HardwareLimits.Configured);
                 int pending = limits.Findings.Count(x => x.State is HardwareLimits.Possible or HardwareLimits.Unknown);
-                Set("Restricciones", found > 0 ? $"{found} detectadas" : pending > 0 ? "Por verificar" : "Sin hallazgos", pending > 0 ? $"{pending} por revisar" : "Según diagnóstico", found > 0 ? -1 : pending > 0 ? 0 : 1);
+                Set("Restricciones", found > 0 ? $"{found} detectadas" : pending > 0 ? "Por verificar" : "Sin hallazgos",
+                    pending > 0 ? $"{pending} por revisar" : "Según diagnóstico", found > 0 ? -1 : pending > 0 ? 0 : 1);
             }
             else
                 Set("Restricciones", "—", "Sin verificar", 0);
@@ -275,17 +293,23 @@ public sealed partial class MainWindow
     private void ShowMonitorStatistics()
     {
         var snapshot = continuous.Current();
-        var dialog = new Window { Owner = this, Title = "Estadísticas de monitorización", Width = 760, Height = 440, MinWidth = 560, MinHeight = 300, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Brush("#F3F6FA") };
+        var dialog = new Window { Owner = this, Title = "Estadísticas de monitorización", Width = 760, Height = 440, MinWidth = 560,
+            MinHeight = 300, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Brush("#F3F6FA") };
         var panel = new DockPanel { Margin = new Thickness(10) };
         var note = new TextBlock { Text = "Estadísticas acumuladas. P95/mediana aproximados en porcentajes. E/S total no identifica unidad; GPU por motor más activo; NVIDIA también usa sensor del controlador.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
         DockPanel.SetDock(note, Dock.Top);
         panel.Children.Add(note);
         var tabs = new TabControl();
         panel.Children.Add(tabs);
-        var table = MakeGrid(snapshot?.Metrics ?? [], [("Indicador", "Name"), ("Válidas", "Valid"), ("Faltantes", "Missing"), ("Mínimo", "Min"), ("Media", "Mean"), ("Máximo", "Max"), ("Mediana", "Median"), ("P95", "P95"), ("Picos", "HighSamples"), ("Tramo alto (s)", "LongestHighSeconds"), ("Saturación + latencia (s)", "LongestCorrelatedSeconds")]);
+        var table = MakeGrid(snapshot?.Metrics ?? [], [("Indicador", "Name"), ("Válidas", "Valid"), ("Faltantes", "Missing"), ("Mínimo", "Min"),
+("Media", "Mean"), ("Máximo", "Max"), ("Mediana", "Median"), ("P95", "P95"), ("Picos", "HighSamples"), ("Tramo alto (s)", "LongestHighSeconds"),
+            ("Saturación + latencia (s)", "LongestCorrelatedSeconds")]);
         table.MaxHeight = double.PositiveInfinity;
         tabs.Items.Add(new TabItem { Header = "Estadísticas", Content = table });
-        var processText = new TextBox { IsReadOnly = true, AcceptsReturn = true, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, TextWrapping = TextWrapping.Wrap, Text = snapshot is null ? "Sin datos" : string.Join(Environment.NewLine, snapshot.Recent.Where(x => x.Processes is { Length: > 0 }).Reverse().Select(x => x.Date.ToString("g") + Environment.NewLine + string.Join(Environment.NewLine, x.Processes!) + Environment.NewLine)) };
+        var processText = new TextBox { IsReadOnly = true, AcceptsReturn = true, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+TextWrapping = TextWrapping.Wrap, Text = snapshot is null ? "Sin datos" : string.Join(Environment.NewLine, snapshot.Recent.Where(x =>
+x.Processes is { Length: > 0 }).Reverse().Select(x => x.Date.ToString("g") + Environment.NewLine + string.Join(Environment.NewLine,
+            x.Processes!) + Environment.NewLine)) };
         tabs.Items.Add(new TabItem { Header = "Procesos por intervalo", Content = processText });
         dialog.Content = panel;
         dialog.ShowDialog();

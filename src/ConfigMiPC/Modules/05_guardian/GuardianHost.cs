@@ -17,7 +17,8 @@ internal sealed class GuardianHost : IDisposable
     private Forms.Timer? timer;
     private GuardianState state = new();
     private DateTimeOffset nextSpace = DateTimeOffset.MinValue;
-    private DateTimeOffset nextDisk = DateTimeOffset.MinValue, nextApps = DateTimeOffset.MinValue, nextAudit = DateTimeOffset.MinValue, nextWatch = DateTimeOffset.MinValue;
+    private DateTimeOffset nextDisk = DateTimeOffset.MinValue, nextApps = DateTimeOffset.MinValue, nextAudit = DateTimeOffset.MinValue,
+        nextWatch = DateTimeOffset.MinValue;
     private int dirty = 1, highCpuSamples;
     private TimeSpan? previousCpu;
     private readonly Stopwatch sessionClock = Stopwatch.StartNew();
@@ -89,7 +90,8 @@ internal sealed class GuardianHost : IDisposable
             timer.Start();
             _ = Tick();
         }
-        catch (Exception ex) { try { state.Error = ex.Message; state.Status = "No iniciado"; state.Heartbeat = DateTimeOffset.MinValue; if (ownsMutex) GuardianStore.SaveState(state); } catch { } shutdown(1); }
+        catch (Exception ex) { try { state.Error = ex.Message; state.Status = "No iniciado"; state.Heartbeat = DateTimeOffset.MinValue;
+            if (ownsMutex) GuardianStore.SaveState(state); } catch { } shutdown(1); }
     }
     private void Safe(Action action)
     {
@@ -263,7 +265,8 @@ internal sealed class GuardianHost : IDisposable
             state.DiskBusyPercent = disk;
             var cpu = quiet ? null : await PerformanceService.Cpu(stop.Token, 250);
             var memory = quiet ? null : PerformanceService.MemoryLoad();
-            mode = game is not null && !recording ? "Gaming" : quiet ? "Multimedia/pausa" : cpu is < 10 && memory is < 80 && disk is < 10 ? "Reposo" : cpu.HasValue && memory.HasValue && disk.HasValue ? "Trabajo normal" : "Mixto/no confirmado";
+            mode = game is not null && !recording ? "Gaming" : quiet ? "Multimedia/pausa" : cpu is < 10 && memory is < 80 &&
+                disk is < 10 ? "Reposo" : cpu.HasValue && memory.HasValue && disk.HasValue ? "Trabajo normal" : "Mixto/no confirmado";
             state.Habits = GuardianHabits.Observe(state.Habits, now, quiet, cpu, memory, disk);
             highCpuSamples = cpu is >= 85 ? Math.Min(3, highCpuSamples + 1) : 0;
             if (busy || profile.Name is "Gaming" or "Multimedia" || PerformanceService.LowBattery() || highCpuSamples >= 1 || memory is >= 85 || disk is >= 80)
@@ -318,19 +321,23 @@ internal sealed class GuardianHost : IDisposable
                             target = PreferredPaths.Target().Root;
                         }
                         catch { }
-                        foreach (var a in found.Where(a => !old.TryGetValue(a.Key, out var b) || b.Version != a.Version || b.Location != a.Location || b.ExecutableHint != a.ExecutableHint).Take(30))
+                        foreach (var a in found.Where(a => !old.TryGetValue(a.Key, out var b) || b.Version != a.Version ||
+                            b.Location != a.Location || b.ExecutableHint != a.ExecutableHint).Take(30))
                         {
                             var row = ProgramLocations.Describe(a, Path.GetPathRoot(Environment.SystemDirectory)!, target);
-                            if ((cycleFeedback ??= OptimizationFeedback.Read()).Any(x => x.Category == "Ubicación de programa" && x.Subject == ProgramLocations.PreferenceKey(row) && x.Verdict == "Útil"))
+                            if ((cycleFeedback ??= OptimizationFeedback.Read()).Any(x => x.Category == "Ubicación de programa" &&
+                                x.Subject == ProgramLocations.PreferenceKey(row) && x.Verdict == "Útil"))
                                 continue;
-                            Add("Programas", $"Instalación o cambio registrado: {a.Name} {a.Version}. {row.Status}: {row.Location}. {row.Advice}", row.Location);
+                            Add("Programas", $"Instalación o cambio registrado: {a.Name} {a.Version}. {row.Status}: {row.Location}. {row.Advice}",
+                                row.Location);
                         }
                     }
                     if (state.Apps is not null)
                     {
                         var currentKeys = found.Select(a => a.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
                         foreach (var removed in state.Apps.Where(a => !currentKeys.Contains(a.Key)).Take(30))
-                            Add("Desinstalación posible", $"Ya no se encuentra {removed.Name} en el inventario. ¿Quieres revisar posibles residuos? No se eliminará nada automáticamente.", removed.Location);
+                            Add("Desinstalación posible",
+                                $"Ya no se encuentra {removed.Name} en el inventario. ¿Quieres revisar posibles residuos? No se eliminará nada automáticamente.", removed.Location);
                     }
                     state.Apps = found;
                     state.LastInventory = DateTimeOffset.Now;
@@ -374,7 +381,8 @@ internal sealed class GuardianHost : IDisposable
                     state.LastAnomalyAttempt = now;
                     var review = await Task.Run(() => StorageAnomalies.Capture(stop.Token, YieldToUserOrGame), stop.Token);
                     if (review.Findings.Length > 0)
-                        Add("Cambios de almacenamiento", $"{review.Findings.Length} observaciones de carpetas o atributos (detalle limitado). Consulta la revisión; no implica malware.");
+                        Add("Cambios de almacenamiento",
+                            $"{review.Findings.Length} observaciones de carpetas o atributos (detalle limitado). Consulta la revisión; no implica malware.");
                 }
                 var intervalDue = state.LastAudit is null || state.LastAudit.Value.LocalDateTime.Date < now.LocalDateTime.Date;
                 if (!YieldToUserOrGame() && now >= nextAudit && intervalDue && cpu is < 50 && memory is < 80 && disk is < 50)
@@ -390,7 +398,9 @@ internal sealed class GuardianHost : IDisposable
             if (s.Notifications && state.NotificationPending && !Busy() && profile.Name is not ("Gaming" or "Multimedia"))
             {
                 var ratings = cycleFeedback ??= OptimizationFeedback.Read();
-                var latest = state.Alerts.Where(a => RecommendationPolicy.Visible(a, ruleSettings, ratings)).OrderByDescending(a => a.Kind == "Almacenamiento" || a.Kind == "Gaming" && a.Message.Contains("pendiente", StringComparison.OrdinalIgnoreCase)).ThenByDescending(a => a.Date).FirstOrDefault();
+                var latest = state.Alerts.Where(a => RecommendationPolicy.Visible(a, ruleSettings, ratings)).OrderByDescending(a =>
+a.Kind == "Almacenamiento" || a.Kind == "Gaming" && a.Message.Contains("pendiente", StringComparison.OrdinalIgnoreCase)).ThenByDescending(a =>
+                    a.Date).FirstOrDefault();
                 if (latest is not null)
                     Notify("ConfigMiPC Guardian", latest.Message);
                 state.NotificationPending = false;
@@ -415,7 +425,8 @@ internal sealed class GuardianHost : IDisposable
                     if (previousCpu is TimeSpan prior)
                     {
                         state.GuardianCpuPercent = GuardianTelemetry.Cpu(total - prior, elapsed - previousSampleElapsed, Environment.ProcessorCount);
-                        state.GuardianModes = GuardianTelemetry.Add(state.GuardianModes, mixedMode ? "Mixto/no confirmado" : intervalMode ?? "Mixto/no confirmado", total - prior, elapsed - previousSampleElapsed, Environment.ProcessorCount, self.WorkingSet64);
+                        state.GuardianModes = GuardianTelemetry.Add(state.GuardianModes, mixedMode ? "Mixto/no confirmado" : intervalMode ??
+                            "Mixto/no confirmado", total - prior, elapsed - previousSampleElapsed, Environment.ProcessorCount, self.WorkingSet64);
                     }
                     intervalMode = mode;
                     mixedMode = false;
@@ -442,7 +453,8 @@ internal sealed class GuardianHost : IDisposable
         if (string.IsNullOrWhiteSpace(location) || !Path.IsPathFullyQualified(location))
             return "Ubicación sin confirmar.";
         var root = Path.GetPathRoot(location);
-        return string.Equals(root, Path.GetPathRoot(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase) ? "En unidad del sistema; revisar traslado mediante método oficial si es compatible." : "Fuera del sistema; verificar unidad preferida. No trasladar directamente.";
+        return string.Equals(root, Path.GetPathRoot(Environment.SystemDirectory),
+            StringComparison.OrdinalIgnoreCase) ? "En unidad del sistema; revisar traslado mediante método oficial si es compatible." : "Fuera del sistema; verificar unidad preferida. No trasladar directamente.";
     }
     private void ReviewRoutes()
     {
@@ -526,14 +538,17 @@ internal sealed class GuardianHost : IDisposable
     }
     private void Reconcile(AuditResult r, GuardianSettings s, RuleSettings policy)
     {
-        var valid = r.Largest.Where(x => !RuleStore.Excluded(x.Path, policy) && policy.Level != 1 && (RuleStore.Match(x, policy) is not null || x.Bytes >= Math.Clamp(s.MinimumFileMB, 10, 10000) * 1048576L) &&
+        var valid = r.Largest.Where(x => !RuleStore.Excluded(x.Path, policy) && policy.Level != 1 && (RuleStore.Match(x, policy) is not null ||
+            x.Bytes >= Math.Clamp(s.MinimumFileMB, 10, 10000) * 1048576L) &&
             x.Assessment.StartsWith("Revisar posible traslado", StringComparison.Ordinal)).ToDictionary(x => x.Path, StringComparer.OrdinalIgnoreCase);
-        var previous = state.Files?.GroupBy(x => x.Path, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var previous = state.Files?.GroupBy(x => x.Path, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(),
+            StringComparer.OrdinalIgnoreCase);
         var next = new Dictionary<string, AuditItem>(StringComparer.OrdinalIgnoreCase);
         if (previous is not null)
             foreach (var (path, item) in valid)
             {
-                if (pending.TryGetValue(path, out var candidate) && candidate.Bytes == item.Bytes && candidate.Modified == item.Modified && item.Modified.ToUniversalTime() < DateTime.UtcNow.AddMinutes(-2))
+                if (pending.TryGetValue(path, out var candidate) && candidate.Bytes == item.Bytes && candidate.Modified == item.Modified &&
+                    item.Modified.ToUniversalTime() < DateTime.UtcNow.AddMinutes(-2))
                 {
                     Recommend(item, policy, "Archivo nuevo en la muestra o modificado");
                 }
@@ -541,7 +556,8 @@ internal sealed class GuardianHost : IDisposable
                     next[path] = item;
             }
         pending = next;
-        if (!r.Limited && !state.AuditPartial && state.AuditedBytes is long prior && lastAuditedRoots is not null && r.Roots.SequenceEqual(lastAuditedRoots, StringComparer.OrdinalIgnoreCase) && r.Bytes - prior >= 1073741824L)
+        if (!r.Limited && !state.AuditPartial && state.AuditedBytes is long prior && lastAuditedRoots is not null &&
+            r.Roots.SequenceEqual(lastAuditedRoots, StringComparer.OrdinalIgnoreCase) && r.Bytes - prior >= 1073741824L)
             Add("Crecimiento", "El alcance personal auditado creció al menos 1 GB lógico respecto a la última medición.");
         lastAuditedRoots = r.Roots;
         state.LastAuditRoots = r.Roots;
@@ -578,7 +594,8 @@ internal sealed class GuardianHost : IDisposable
             FileSystemWatcher? w = null;
             try
             {
-                w = new FileSystemWatcher(root) { IncludeSubdirectories = true, NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size };
+                w = new FileSystemWatcher(root) { IncludeSubdirectories = true,
+                    NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size };
                 w.Created += (_, e) => { fileEvents.Created(e.FullPath); fileEvents.Signal(e.FullPath); Interlocked.Exchange(ref dirty, 1); };
                 w.Changed += (_, e) => { fileEvents.Signal(e.FullPath); Interlocked.Exchange(ref dirty, 1); };
                 w.Deleted += (_, _) => Interlocked.Exchange(ref dirty, 1);
@@ -587,7 +604,8 @@ internal sealed class GuardianHost : IDisposable
                 w.EnableRaisingEvents = true;
                 watchers.Add(w);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { w?.Dispose(); Add("Vigilancia", "No se pudo vigilar una ubicación; se usará auditoría periódica.", root); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { w?.Dispose(); Add("Vigilancia",
+                "No se pudo vigilar una ubicación; se usará auditoría periódica.", root); }
         }
     }
     private void ClearWatchers()
