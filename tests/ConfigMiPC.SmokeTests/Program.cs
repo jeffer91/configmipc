@@ -506,5 +506,8 @@ Assert(ExecutableIdentity.CommitFromInformationalVersion(null) is null
     && ExecutableIdentity.CommitFromInformationalVersion("1.0.0-rc.14") is null
     && ExecutableIdentity.CommitFromInformationalVersion("1.0+" + identityFixture + "0") is null,
     "Actualización: rechaza versión ausente o commit de longitud incorrecta");
+Assert(new[] { typeof(GuardianStore), typeof(SystemStorageReview), typeof(ProgramService),
+    typeof(OptimizationRuntime), typeof(GamingSession), typeof(LocalHistory) }.All(type => type.Assembly == coreAssembly),
+    "Arquitectura: seis grupos funcionales del backend pertenecen a Core");
 PersistenceCompatibilityTests.Run(Assert);
 Console.WriteLine("Pruebas de humo completadas.");

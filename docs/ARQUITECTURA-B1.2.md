@@ -93,3 +93,72 @@ CI 152 aprobada antes del commit.
 6. GuardianTray se extrae a la carpeta GuardianTray del ejecutable. Conserva icono, textos del menú, acciones, mensajes y duración de los avisos. GuardianHost sigue administrando el mutex, la cancelación, el contexto de sincronización y Forms.Timer. No se cambia aún el motor ni el temporizador; la separación definitiva requiere trasladar el conjunto de servicios del que depende.
 
 Pruebas nuevas: persistencia del escritor en SQLite temporal, identidad de ensamblados, bandeja en el frontend y extracción de commit válida/inválida. No se prueba una modificación del registro ni se activa Guardian en la máquina del usuario. Publicación pausada hasta el cierre de B2.
+
+## Séptimo lote — migración conjunta por seis grupos funcionales
+
+CI 153 aprobada antes de este commit. La revisión de los 56 archivos restantes identificó tres que requieren modificaciones específicas antes de migrar: GuardianHost (Forms.Timer y GuardianTray), UpdateService (identidad del ensamblado ejecutable) y PortableUpdater (depende de UpdateService). Los otros 53 se trasladan juntos para conservar el conjunto de dependencias cruzadas de LocalHistory, reglas, Gaming, rendimiento, optimización, almacenamiento, programas y restauración. No se cambia ningún blob ni namespace de los 53 archivos.
+
+- Features/Archivos: 11 archivos.
+- Guardian: 6 archivos.
+- Features/Ajustes: 5 archivos.
+- Features/Programas: 12 archivos.
+- Features/Rendimiento: 10 archivos.
+- Features/Gaming: 9 archivos.
+
+Inventario exacto:
+
+- src/ConfigMiPC/Modules/04_almacenamiento/FolderGrowthReview.cs → src/ConfigMiPC.Core/Features/Archivos/FolderGrowthReview.cs (edfe3f1a5705)
+- src/ConfigMiPC/Modules/04_almacenamiento/StorageAnomalies.cs → src/ConfigMiPC.Core/Features/Archivos/StorageAnomalies.cs (049c3c05b7ee)
+- src/ConfigMiPC/Modules/04_almacenamiento/SystemStorageReview.cs → src/ConfigMiPC.Core/Features/Archivos/SystemStorageReview.cs (930205c7a8c4)
+- src/ConfigMiPC/Modules/05_guardian/GuardianEvents.cs → src/ConfigMiPC.Core/Guardian/GuardianEvents.cs (424777f6791c)
+- src/ConfigMiPC/Modules/05_guardian/GuardianInventory.cs → src/ConfigMiPC.Core/Guardian/GuardianInventory.cs (5b648b08ce94)
+- src/ConfigMiPC/Modules/05_guardian/GuardianStore.cs → src/ConfigMiPC.Core/Guardian/GuardianStore.cs (910a4ccb1e58)
+- src/ConfigMiPC/Modules/05_guardian/GuardianUsage.cs → src/ConfigMiPC.Core/Guardian/GuardianUsage.cs (727756c5171e)
+- src/ConfigMiPC/Modules/05_guardian/RecommendationPolicy.cs → src/ConfigMiPC.Core/Guardian/RecommendationPolicy.cs (dbb823569074)
+- src/ConfigMiPC/Modules/05_guardian/UsagePreferences.cs → src/ConfigMiPC.Core/Guardian/UsagePreferences.cs (70b3c4c68cd8)
+- src/ConfigMiPC/Modules/06_auditoria/AuditService.cs → src/ConfigMiPC.Core/Features/Archivos/AuditService.cs (d56c8fdffea4)
+- src/ConfigMiPC/Modules/07_migrador/MigrationService.cs → src/ConfigMiPC.Core/Features/Archivos/MigrationService.cs (70428d399e50)
+- src/ConfigMiPC/Modules/08_reglas/RuleStore.cs → src/ConfigMiPC.Core/Features/Ajustes/RuleStore.cs (e686453ec15b)
+- src/ConfigMiPC/Modules/10_programas/ApplicationDestinations.cs → src/ConfigMiPC.Core/Features/Programas/ApplicationDestinations.cs (5a61290e54dc)
+- src/ConfigMiPC/Modules/10_programas/DestinationVerification.cs → src/ConfigMiPC.Core/Features/Programas/DestinationVerification.cs (ff5d976e8a0c)
+- src/ConfigMiPC/Modules/10_programas/PackageCenter.cs → src/ConfigMiPC.Core/Features/Programas/PackageCenter.cs (f97bb286a8d1)
+- src/ConfigMiPC/Modules/10_programas/ProgramLocations.cs → src/ConfigMiPC.Core/Features/Programas/ProgramLocations.cs (cac6ee886261)
+- src/ConfigMiPC/Modules/10_programas/ProgramService.cs → src/ConfigMiPC.Core/Features/Programas/ProgramService.cs (58edb005d69b)
+- src/ConfigMiPC/Modules/10_programas/ResidueEvidence.cs → src/ConfigMiPC.Core/Features/Programas/ResidueEvidence.cs (511e26d907ca)
+- src/ConfigMiPC/Modules/10_programas/ResidueRecovery.cs → src/ConfigMiPC.Core/Features/Programas/ResidueRecovery.cs (fa2b4fbf0afb)
+- src/ConfigMiPC/Modules/10_programas/ResidueReport.cs → src/ConfigMiPC.Core/Features/Programas/ResidueReport.cs (5e905204cf0c)
+- src/ConfigMiPC/Modules/10_programas/ResidueRetirement.cs → src/ConfigMiPC.Core/Features/Programas/ResidueRetirement.cs (8e5d1413e766)
+- src/ConfigMiPC/Modules/10_programas/ResidueReview.cs → src/ConfigMiPC.Core/Features/Programas/ResidueReview.cs (9573f3ddfd34)
+- src/ConfigMiPC/Modules/10_programas/UninstallReview.cs → src/ConfigMiPC.Core/Features/Programas/UninstallReview.cs (6877175a2f0f)
+- src/ConfigMiPC/Modules/10_programas/UpdateActivityGate.cs → src/ConfigMiPC.Core/Features/Programas/UpdateActivityGate.cs (719e1cada953)
+- src/ConfigMiPC/Modules/11_descargas/DownloadService.cs → src/ConfigMiPC.Core/Features/Archivos/DownloadService.cs (1653429c4a8b)
+- src/ConfigMiPC/Modules/12_cache/CacheInventory.cs → src/ConfigMiPC.Core/Features/Archivos/CacheInventory.cs (cfb94125029a)
+- src/ConfigMiPC/Modules/12_cache/CacheService.cs → src/ConfigMiPC.Core/Features/Archivos/CacheService.cs (a08ac80b50cd)
+- src/ConfigMiPC/Modules/12_cache/InstallerTemporary.cs → src/ConfigMiPC.Core/Features/Archivos/InstallerTemporary.cs (3c13dda86d60)
+- src/ConfigMiPC/Modules/13_limpieza/CleanupService.cs → src/ConfigMiPC.Core/Features/Archivos/CleanupService.cs (09fe17b562a6)
+- src/ConfigMiPC/Modules/14_duplicados/DuplicateService.cs → src/ConfigMiPC.Core/Features/Archivos/DuplicateService.cs (8976bb41e8af)
+- src/ConfigMiPC/Modules/15_rendimiento/ComputerHealth.cs → src/ConfigMiPC.Core/Features/Rendimiento/ComputerHealth.cs (ac755f11d7b2)
+- src/ConfigMiPC/Modules/15_rendimiento/ContinuousMonitor.cs → src/ConfigMiPC.Core/Features/Rendimiento/ContinuousMonitor.cs (006bc56ab059)
+- src/ConfigMiPC/Modules/15_rendimiento/DiagnosticProviders.cs → src/ConfigMiPC.Core/Features/Rendimiento/DiagnosticProviders.cs (52279c12cab9)
+- src/ConfigMiPC/Modules/15_rendimiento/HardwareLimits.cs → src/ConfigMiPC.Core/Features/Rendimiento/HardwareLimits.cs (6787bacea991)
+- src/ConfigMiPC/Modules/15_rendimiento/OptimizationEngine.cs → src/ConfigMiPC.Core/Features/Rendimiento/OptimizationEngine.cs (b38e9662073e)
+- src/ConfigMiPC/Modules/15_rendimiento/OptimizationOutcome.cs → src/ConfigMiPC.Core/Features/Rendimiento/OptimizationOutcome.cs (0ff2c43cdb2f)
+- src/ConfigMiPC/Modules/15_rendimiento/OptimizationRuntime.cs → src/ConfigMiPC.Core/Features/Rendimiento/OptimizationRuntime.cs (1eb35f87733c)
+- src/ConfigMiPC/Modules/15_rendimiento/PerformanceReview.cs → src/ConfigMiPC.Core/Features/Rendimiento/PerformanceReview.cs (49ab8c65f0fe)
+- src/ConfigMiPC/Modules/15_rendimiento/PerformanceService.cs → src/ConfigMiPC.Core/Features/Rendimiento/PerformanceService.cs (b63a8ed63892)
+- src/ConfigMiPC/Modules/15_rendimiento/PowerLimitReview.cs → src/ConfigMiPC.Core/Features/Rendimiento/PowerLimitReview.cs (099cde4f4d2e)
+- src/ConfigMiPC/Modules/16_perfiles/GameCompatibility.cs → src/ConfigMiPC.Core/Features/Gaming/GameCompatibility.cs (ad325a7cf0bd)
+- src/ConfigMiPC/Modules/16_perfiles/GamingActivation.cs → src/ConfigMiPC.Core/Features/Gaming/GamingActivation.cs (247c14b86aee)
+- src/ConfigMiPC/Modules/16_perfiles/GamingApplications.cs → src/ConfigMiPC.Core/Features/Gaming/GamingApplications.cs (6a9be2d0f968)
+- src/ConfigMiPC/Modules/16_perfiles/GamingClosureJournal.cs → src/ConfigMiPC.Core/Features/Gaming/GamingClosureJournal.cs (d6afe08113e2)
+- src/ConfigMiPC/Modules/16_perfiles/GamingPreferences.cs → src/ConfigMiPC.Core/Features/Gaming/GamingPreferences.cs (a5cdad51aad4)
+- src/ConfigMiPC/Modules/16_perfiles/GamingReview.cs → src/ConfigMiPC.Core/Features/Gaming/GamingReview.cs (85b8e54a6a18)
+- src/ConfigMiPC/Modules/16_perfiles/GamingSession.cs → src/ConfigMiPC.Core/Features/Gaming/GamingSession.cs (46a52c111126)
+- src/ConfigMiPC/Modules/16_perfiles/GamingTuning.cs → src/ConfigMiPC.Core/Features/Gaming/GamingTuning.cs (370dee6a8de5)
+- src/ConfigMiPC/Modules/16_perfiles/ProfileService.cs → src/ConfigMiPC.Core/Features/Gaming/ProfileService.cs (886bf0d5ebed)
+- src/ConfigMiPC/Modules/20_respaldos/BackupService.cs → src/ConfigMiPC.Core/Features/Ajustes/BackupService.cs (0641a9431c52)
+- src/ConfigMiPC/Modules/21_historial/LocalHistory.cs → src/ConfigMiPC.Core/Features/Ajustes/LocalHistory.cs (9a79f6806467)
+- src/ConfigMiPC/Modules/22_restauracion/PreferenceArchive.cs → src/ConfigMiPC.Core/Features/Ajustes/PreferenceArchive.cs (fd20c8731fb9)
+- src/ConfigMiPC/Modules/22_restauracion/SettingsRecovery.cs → src/ConfigMiPC.Core/Features/Ajustes/SettingsRecovery.cs (a4c859575806)
+
+Se utiliza una sola migración atómica por dependencia, en vez de seis commits que podrían dejar referencias incompletas. Las seis áreas quedan organizadas de forma provisional conforme a la arquitectura destino; B1.3 aún requiere fachadas, revisión final de áreas y namespaces. Se amplía la prueba de arquitectura para seis tipos representativos. La prueba de compatibilidad busca HardwareReview en el ejecutable y en el ensamblado de GuardianSettings; los contratos externos recorren ambos proyectos. La CI mantiene el lote Modules con los tres archivos restantes. No se cambia la política de distribución ni el comportamiento de las operaciones. Queda pendiente verificar CI, separar GuardianEngine y trasladar el actualizador conservando identidad de versión/commit del ejecutable.
