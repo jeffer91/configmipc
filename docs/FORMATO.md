@@ -42,3 +42,7 @@ Este documento fija la política; los comandos aún no se han ejecutado ni se af
 Para reducir ciclos, la CI prepara tres lotes simultáneos: Core, Modules e interfaz/pruebas. Cada uno ejecuta el formateador oficial de espacios de .NET, verifica que el formato sea estable y compila/ejecuta las pruebas sobre su checkout temporal. El resultado contiene solo archivos C# modificados y un manifiesto con el commit de origen, blob anterior y SHA-256. No hay pushes automáticos: los cambios se revisan y se incorporan en main tras aprobar la CI.
 
 La preparación de un lote no equivale a aplicarlo al repositorio. Al incorporar los archivos se comprobarán la identidad del blob original, los contenidos y los cambios exclusivamente de formato. Las líneas extensas y el orden de usings se revisarán posteriormente; no se aplica el formateador de estilo sin limitar sus reglas.
+
+## Corrección del checkout inicial
+
+CI 125: build aprobado, tres trabajos de formato detenidos antes de modificar C# por detectar un checkout no limpio. Los dos lanzadores CMD aún tenían CRLF almacenado en los blobs originales. Se normalizan exclusivamente esos dos blobs a LF en el índice; .gitattributes conserva CRLF en el directorio de trabajo. Se mantiene la comprobación de checkout limpio y se amplía su diagnóstico. Los grupos de formato usan el inventario explícito de C# de Git. El resultado debe confirmarse en CI; no se declara formateado ningún lote todavía.

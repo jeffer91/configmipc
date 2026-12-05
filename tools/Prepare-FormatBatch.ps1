@@ -20,20 +20,27 @@ function Format-Group([string]$ProjectPath, [string[]]$IncludePaths) {
 }
 # Work only in a disposable clean checkout. Never commit or push from this script.
 $before = @(git status --porcelain --untracked-files=no)
-if ($LASTEXITCODE -ne 0 -or $before.Count -ne 0) { throw 'Se requiere un checkout limpio' }
+if ($LASTEXITCODE -ne 0) { throw 'No se pudo consultar el estado de Git' }
+if ($before.Count -ne 0) {
+    $before | ForEach-Object { Write-Host "Checkout modificado: $_" }
+    git ls-files --eol -- | Where-Object { $_ -match 'i/crlf|i/mixed' } | ForEach-Object { Write-Host "Finales de linea: $_" }
+    throw 'Se requiere un checkout limpio'
+}
+$trackedCs = @(git ls-files -- '*.cs')
+if ($LASTEXITCODE -ne 0) { throw 'No se pudo inventariar C#' }
 $allowed = @()
 switch ($Group) {
     'core' {
-        $allowed = @(git ls-files -- 'src/ConfigMiPC/Core/*.cs')
+        $allowed = @($trackedCs | Where-Object { $_ -like 'src/ConfigMiPC/Core/*' })
         Format-Group $project @($allowed | ForEach-Object { Join-Path $root $_ })
     }
     'modules' {
-        $allowed = @(git ls-files -- 'src/ConfigMiPC/Modules/*.cs')
+        $allowed = @($trackedCs | Where-Object { $_ -like 'src/ConfigMiPC/Modules/*' })
         Format-Group $project @($allowed | ForEach-Object { Join-Path $root $_ })
     }
     'ui-tests' {
-        $ui = @(git ls-files -- 'src/ConfigMiPC/*.cs' | Where-Object { $_ -notmatch '^src/ConfigMiPC/(Core|Modules)/' })
-        $testFiles = @(git ls-files -- 'tests/ConfigMiPC.SmokeTests/*.cs')
+        $ui = @($trackedCs | Where-Object { $_ -like 'src/ConfigMiPC/*' -and $_ -notmatch '^src/ConfigMiPC/(Core|Modules)/' })
+        $testFiles = @($trackedCs | Where-Object { $_ -like 'tests/ConfigMiPC.SmokeTests/*' })
         $allowed = @($ui + $testFiles)
         Format-Group $project @($ui | ForEach-Object { Join-Path $root $_ })
         Format-Group $tests @($testFiles | ForEach-Object { Join-Path $root $_ })
