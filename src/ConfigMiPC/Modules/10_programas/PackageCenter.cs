@@ -143,7 +143,15 @@ internal static class PackageCenter
         var args = Arguments(p, upgrade, folder, silent);
         Directory.CreateDirectory(LogFolder);
         var log = Path.Combine(LogFolder, DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N") + ".txt");
-        File.WriteAllText(log, $"{DateTimeOffset.Now:O}\nPaquete: {p.Name} / {p.Id}\nFuente: {p.Source}\nModo: {(silent ? "silencioso" : "interactivo")}\nDestino solicitado: {folder ?? "administrado por el proveedor"}\nArgumentos: {string.Join(" | ", args)}\nRegistro nativo: {WingetLogFolder}\n");
+File.WriteAllText(
+            log,
+            $"{DateTimeOffset.Now:O}\n" +
+            $"Paquete: {p.Name} / {p.Id}\n" +
+            $"Fuente: {p.Source}\n" +
+            $"Modo: {(silent ? "silencioso" : "interactivo")}\n" +
+            $"Destino solicitado: {folder ?? "administrado por el proveedor"}\n" +
+            $"Argumentos: {string.Join(" | ", args)}\n" +
+            $"Registro nativo: {WingetLogFolder}\n");
         var psi = new ProcessStartInfo(path) { UseShellExecute = false, CreateNoWindow = silent, RedirectStandardOutput = silent,
             RedirectStandardError = silent };
         if (silent)
@@ -190,8 +198,10 @@ internal static class PackageCenter
                 throw new IOException("Unidad preferida inválida.");
             var volume = MigrationNative.VolumeId(root);
             // Existing registered package volumes only; Windows Settings creates a missing volume.
-            script += "$v=Get-AppxVolume | Where-Object { $_.PackageStorePath -and $_.PackageStorePath.StartsWith('" + setRoot +
-                "',[StringComparison]::OrdinalIgnoreCase) -and -not $_.IsOffline }; if (@($v).Count -ne 1) { throw 'Configura primero la unidad en Almacenamiento de Windows' }; Set-AppxDefaultVolume -Volume $v; ";
+script += "$v=Get-AppxVolume | Where-Object { $_.PackageStorePath -and $_.PackageStorePath.StartsWith('" + setRoot +
+                "',[StringComparison]::OrdinalIgnoreCase) -and -not $_.IsOffline }; " +
+                "if (@($v).Count -ne 1) { throw 'Configura primero la unidad en Almacenamiento de Windows' }; " +
+                "Set-AppxDefaultVolume -Volume $v; ";
             if (MigrationNative.VolumeId(root) != volume)
                 throw new IOException("Cambió la unidad.");
         }
