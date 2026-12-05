@@ -44,20 +44,25 @@ internal static class PackageCenter
         }
         return rows.DistinctBy(r => Key(r.Source, r.Id)).ToArray();
     }
-    private static Task<string> Read(string source, CancellationToken token, params string[] args) => ProgramService.ReadCommand([.. args, "--source", Source(source), "--accept-source-agreements", "--disable-interactivity"], token);
+    private static Task<string> Read(string source, CancellationToken token, params string[] args) => ProgramService.ReadCommand([.. args,
+        "--source", Source(source), "--accept-source-agreements", "--disable-interactivity"], token);
     internal static Task<string> Search(string query, string source, CancellationToken token)
     {
         if (string.IsNullOrWhiteSpace(query) || query.Length > 200 || query.StartsWith("-"))
             throw new ArgumentException("Introduce un nombre válido.");
         return Read(source, token, "search", "--query", query, "--count", "50");
     }
-    internal static Task<string> List(string source, bool upgrades, CancellationToken token) => upgrades ? Read(source, token, "list", "--upgrade-available") : Read(source, token, "list");
-    internal static Task<string> Exact(ProgramEntry p, CancellationToken token) => Read(p.Source, token, "list", "--id", ProgramService.ValidateId(p.Id!), "--exact");
-    internal static Task<string> Show(ProgramEntry p, CancellationToken token) => Read(p.Source, token, "show", "--id", ProgramService.ValidateId(p.Id!), "--exact");
+    internal static Task<string> List(string source, bool upgrades, CancellationToken token) => upgrades ? Read(source, token, "list",
+        "--upgrade-available") : Read(source, token, "list");
+    internal static Task<string> Exact(ProgramEntry p, CancellationToken token) => Read(p.Source, token, "list", "--id",
+        ProgramService.ValidateId(p.Id!), "--exact");
+    internal static Task<string> Show(ProgramEntry p, CancellationToken token) => Read(p.Source, token, "show", "--id",
+        ProgramService.ValidateId(p.Id!), "--exact");
     internal static ProgramService.Presence Detect(string output, ProgramEntry p) => ProgramService.InterpretList(output, p.Id!);
     internal static string[] Arguments(ProgramEntry p, bool upgrade, string? folder, bool silent = false)
     {
-        var args = new List<string> { upgrade ? "upgrade" : "install", "--id", ProgramService.ValidateId(p.Id!), "--exact", "--source", Source(p.Source), "--accept-source-agreements", silent ? "--silent" : "--interactive", "--verbose-logs" };
+        var args = new List<string> { upgrade ? "upgrade" : "install", "--id", ProgramService.ValidateId(p.Id!), "--exact", "--source",
+            Source(p.Source), "--accept-source-agreements", silent ? "--silent" : "--interactive", "--verbose-logs" };
         if (silent)
             args.Add("--disable-interactivity");
         if (!upgrade)
@@ -79,7 +84,8 @@ internal static class PackageCenter
     {
         Continue, Ask, Stop
     }
-    internal static bool SupportsSilent(ProgramEntry p) => p.Source == "winget" && p.Id is ("7zip.7zip" or "Git.Git" or "Microsoft.VisualStudioCode" or "VideoLAN.VLC");
+    internal static bool SupportsSilent(ProgramEntry p) => p.Source == "winget" &&
+        p.Id is ("7zip.7zip" or "Git.Git" or "Microsoft.VisualStudioCode" or "VideoLAN.VLC");
     internal static string Describe(int code)
     {
         var message = unchecked((uint)code) switch
@@ -106,7 +112,8 @@ internal static class PackageCenter
         _ => FailureAction.Stop
     };
     internal static string LogFolder => Path.Combine(LocalDatabase.DataFolder, "program-logs");
-    internal static string WingetLogFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Packages", "Microsoft.DesktopAppInstaller_8wekyb3d8bbwe", "LocalState", "DiagOutputDir");
+    internal static string WingetLogFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Packages",
+        "Microsoft.DesktopAppInstaller_8wekyb3d8bbwe", "LocalState", "DiagOutputDir");
     private static async Task<string> Tail(StreamReader reader)
     {
         var buf = new char[4096];
@@ -137,7 +144,8 @@ internal static class PackageCenter
         Directory.CreateDirectory(LogFolder);
         var log = Path.Combine(LogFolder, DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N") + ".txt");
         File.WriteAllText(log, $"{DateTimeOffset.Now:O}\nPaquete: {p.Name} / {p.Id}\nFuente: {p.Source}\nModo: {(silent ? "silencioso" : "interactivo")}\nDestino solicitado: {folder ?? "administrado por el proveedor"}\nArgumentos: {string.Join(" | ", args)}\nRegistro nativo: {WingetLogFolder}\n");
-        var psi = new ProcessStartInfo(path) { UseShellExecute = false, CreateNoWindow = silent, RedirectStandardOutput = silent, RedirectStandardError = silent };
+        var psi = new ProcessStartInfo(path) { UseShellExecute = false, CreateNoWindow = silent, RedirectStandardOutput = silent,
+            RedirectStandardError = silent };
         if (silent)
         {
             psi.StandardOutputEncoding = Encoding.UTF8;
@@ -146,7 +154,8 @@ internal static class PackageCenter
         foreach (var a in args)
             psi.ArgumentList.Add(a);
         var temporary = InstallerTemporary.Apply(psi, secondaryTemporary, p.Source);
-        File.AppendAllText(log, temporary is null ? "Temporales: entorno habitual del proveedor.\n" : "TEMP/TMP del proceso WinGet: " + temporary + "\nNo garantiza que el instalador respete las variables; se conservan los archivos.\n");
+        File.AppendAllText(log, temporary is null ? "Temporales: entorno habitual del proveedor.\n" : "TEMP/TMP del proceso WinGet: " +
+            temporary + "\nNo garantiza que el instalador respete las variables; se conservan los archivos.\n");
         using var process = Process.Start(psi) ?? throw new IOException("No se pudo iniciar WinGet. Registro: " + log);
         Task<string>? stdout = silent ? Tail(process.StandardOutput) : null, stderr = silent ? Tail(process.StandardError) : null;
         await process.WaitForExitAsync();
@@ -156,16 +165,19 @@ internal static class PackageCenter
         {
             try
             {
-                File.AppendAllText(log, "\nSalida:\n" + await stdout!.WaitAsync(TimeSpan.FromSeconds(5)) + "\nErrores:\n" + await stderr!.WaitAsync(TimeSpan.FromSeconds(5)));
+                File.AppendAllText(log, "\nSalida:\n" + await stdout!.WaitAsync(TimeSpan.FromSeconds(5)) + "\nErrores:\n" +
+                    await stderr!.WaitAsync(TimeSpan.FromSeconds(5)));
             }
-            catch (TimeoutException) { throw new IOException("El instalador terminó pero la salida sigue abierta. Revisa antes de continuar. Registro: " + log); }
+            catch (TimeoutException) { throw new IOException("El instalador terminó pero la salida sigue abierta. Revisa antes de continuar. Registro: " +
+                log); }
         }
         return new(code, log, silent);
     }
     internal static string Location(ProgramEntry p, CancellationToken token)
     {
         // ARP names are hints, not proof of the location of every component.
-        var matches = GuardianInventory.Read(token).Where(x => string.Equals(x.Name, p.Name, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(x.Location)).Select(x => x.Location).Distinct().ToArray();
+        var matches = GuardianInventory.Read(token).Where(x => string.Equals(x.Name, p.Name, StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(x.Location)).Select(x => x.Location).Distinct().ToArray();
         return matches.Length == 1 ? "Ubicación declarada: " + matches[0] : "Ubicación no confirmada";
     }
     internal static async Task<string> StoreVolume(CancellationToken token, string? setRoot = null)
@@ -178,12 +190,14 @@ internal static class PackageCenter
                 throw new IOException("Unidad preferida inválida.");
             var volume = MigrationNative.VolumeId(root);
             // Existing registered package volumes only; Windows Settings creates a missing volume.
-            script += "$v=Get-AppxVolume | Where-Object { $_.PackageStorePath -and $_.PackageStorePath.StartsWith('" + setRoot + "',[StringComparison]::OrdinalIgnoreCase) -and -not $_.IsOffline }; if (@($v).Count -ne 1) { throw 'Configura primero la unidad en Almacenamiento de Windows' }; Set-AppxDefaultVolume -Volume $v; ";
+            script += "$v=Get-AppxVolume | Where-Object { $_.PackageStorePath -and $_.PackageStorePath.StartsWith('" + setRoot +
+                "',[StringComparison]::OrdinalIgnoreCase) -and -not $_.IsOffline }; if (@($v).Count -ne 1) { throw 'Configura primero la unidad en Almacenamiento de Windows' }; Set-AppxDefaultVolume -Volume $v; ";
             if (MigrationNative.VolumeId(root) != volume)
                 throw new IOException("Cambió la unidad.");
         }
         script += "(Get-AppxDefaultVolume).PackageStorePath";
-        var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe")) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0",
+            "powershell.exe")) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var a in new[] { "-NoProfile", "-NonInteractive", "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(script)) })
             psi.ArgumentList.Add(a);
         using var p = Process.Start(psi) ?? throw new IOException("No se pudo consultar Appx.");
@@ -200,6 +214,7 @@ internal static class PackageCenter
                 throw new IOException("Volumen Store no confirmado: " + error);
             return value;
         }
-        catch (OperationCanceledException) { try { if (!p.HasExited) p.Kill(true); } catch { } if (token.IsCancellationRequested) throw; throw new TimeoutException("La consulta Appx excedió 20 segundos; revisa Almacenamiento de Windows."); }
+        catch (OperationCanceledException) { try { if (!p.HasExited) p.Kill(true); } catch { } if (token.IsCancellationRequested) throw;
+            throw new TimeoutException("La consulta Appx excedió 20 segundos; revisa Almacenamiento de Windows."); }
     }
 }
