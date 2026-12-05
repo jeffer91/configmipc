@@ -122,19 +122,15 @@ jobs:
           path: artifacts/
           if-no-files-found: error
 
-  # B1.0: immutable recovery reference, independent of binary publication.
-  # Idempotent: never move or delete an existing tag.
+  # B1.0: verify recovery references with read-only permissions.
   record-baseline:
     needs: build
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: windows-latest
     permissions:
-      contents: write
-    concurrency:
-      group: configmipc-base-rc14
-      cancel-in-progress: false
+      contents: read
     steps:
-      - name: Verificar y registrar etiqueta base-rc14
+      - name: Verificar referencia original RC14
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -143,17 +139,19 @@ jobs:
           $base = 'b375d3a1b59b91fdd50741be642d3a8f021f2d71'
           $published = gh api "repos/$env:GH_REPO/git/ref/tags/build-$base" --jq '.object.sha'
           if ($LASTEXITCODE -ne 0 -or $published -ne $base) { throw 'No se confirmó la referencia original RC14.' }
-          $endpoint = "repos/$env:GH_REPO/git/ref/tags/base-rc14"
-          $existing = gh api $endpoint --jq '.object.sha' 2>$null
-          if ($LASTEXITCODE -ne 0) {
-            gh api --method POST "repos/$env:GH_REPO/git/refs" -f ref=refs/tags/base-rc14 -f "sha=$base" --silent
-            if ($LASTEXITCODE -ne 0) { throw 'No se pudo crear base-rc14; no se modificará ninguna referencia existente.' }
-          } elseif ($existing -ne $base) {
-            throw 'base-rc14 apunta a otro commit; no se sobrescribirá.'
+          Write-Host "Referencia de publicación RC14 verificada: $published"
+          # Query matching refs: an empty array means the alias does not exist.
+          # Unlike a failed single-ref request, an API error must fail verification.
+          $refs = gh api "repos/$env:GH_REPO/git/matching-refs/tags/base-rc14"
+          if ($LASTEXITCODE -ne 0) { throw 'No se pudo consultar la etiqueta de recuperación.' }
+          $alias = @($refs | ConvertFrom-Json | Where-Object { $_.ref -eq 'refs/tags/base-rc14' })
+          if ($alias.Count -eq 0) {
+            Write-Host '::warning::base-rc14 pendiente de creación manual; se verificó la etiqueta publicada original.'
+          } elseif ($alias.Count -ne 1 -or $alias[0].object.type -ne 'commit' -or $alias[0].object.sha -ne $base) {
+            throw 'base-rc14 no apunta directamente al commit original; no se modificará.'
+          } else {
+            Write-Host "base-rc14 verificada: $base"
           }
-          $verified = gh api $endpoint --jq '.object.sha'
-          if ($LASTEXITCODE -ne 0 -or $verified -ne $base) { throw 'No se confirmó la etiqueta de respaldo.' }
-          Write-Host "base-rc14 verificada: $verified"
 
   distribute:
     needs: build

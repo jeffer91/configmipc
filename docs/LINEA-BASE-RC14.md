@@ -8,7 +8,7 @@ Rama de trabajo: `main`. No se crean ramas adicionales.
 - Versión: `1.0.0-rc.14`.
 - Commit: `b375d3a1b59b91fdd50741be642d3a8f021f2d71`.
 - Etiqueta publicada y verificada: `build-b375d3a1b59b91fdd50741be642d3a8f021f2d71`.
-- Etiqueta de recuperación prevista: `base-rc14`. El trabajo `record-baseline` de CI la crea y verifica tras un build aprobado, sin sobrescribir referencias ni publicar ejecutables.
+- Etiqueta de recuperación prevista: `base-rc14`. La CI 121 confirmó el commit original pero la API rechazó crear el alias (HTTP 403). El trabajo `record-baseline` ahora usa permisos de solo lectura, verifica la etiqueta publicada y verifica el alias si existe; no crea, mueve ni elimina referencias. El alias permanece pendiente de creación manual por el propietario.
 - [CI original n.º 115](https://github.com/jeffer91/configmipc/actions/runs/47232943091).
 - [Paquete RC14 publicado](https://github.com/jeffer91/configmipc/releases/tag/build-b375d3a1b59b91fdd50741be642d3a8f021f2d71).
 
@@ -64,4 +64,16 @@ El lanzador Git busca el paquete del commit exacto: durante la pausa, un checkou
 Antes de ejecutar una versión reestructurada sobre el PC, registrar al menos tres arranques normales de RC14 con Guardian inicialmente desactivado, indicando fecha, método, equipo, condiciones y mediana. Medir Guardian en reposo, con ventana cerrada, durante una sesión de duración documentada: CPU promedio normalizada por procesadores lógicos, RAM de trabajo y pico. Si se mide Gaming, registrar juego y condiciones. Repetir las mismas condiciones en B1.9 y B2.12.
 No inferir esas mediciones de los logs de CI. Los objetivos del plan son CPU media <= 0,5 % (<= 0,2 % jugando), RAM <= 50 MB y arranque de B2 no más lento que RC14 + 0,5 s.
 
-B1.0 aún no se declara cerrado: falta confirmar la etiqueta en CI y registrar la línea base física.
+## Crear el alias de recuperación (propietario del repositorio)
+
+Desde el repositorio local, sin cambiar de rama:
+
+```powershell
+git fetch origin --tags
+git tag base-rc14 b375d3a1b59b91fdd50741be642d3a8f021f2d71
+git push origin refs/tags/base-rc14
+```
+
+Si la etiqueta ya existe, no usar `-f`: verificar `git rev-parse base-rc14` y comparar con el SHA original antes de continuar. No se crea ninguna rama ni Release. Si no se dispone del permiso, conservar la etiqueta publicada existente y registrar el alias como pendiente.
+
+B1.0 aún no se declara cerrado: falta confirmar el alias de recuperación y registrar la línea base física.
