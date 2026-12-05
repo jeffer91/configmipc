@@ -27,10 +27,12 @@ public sealed partial class MainWindow
             planPanel.Children.Clear();
             var plan = MigrationService.Preview(path.Text);
             planPanel.Children.Add(new TextBlock { Text = $"Origen: {plan.Source}\nDestino: {plan.Destination}\nTamaño: {plan.Bytes / 1048576d:N2} MB\nLa primera operación conserva el original.", TextWrapping = TextWrapping.Wrap });
-            var copy = new Button { Content = "Autorizar copia verificada", Margin = new Thickness(0, 8, 0, 8), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(10) };
+            var copy = new Button { Content = "Autorizar copia verificada", Margin = new Thickness(0, 8, 0, 8),
+                HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(10) };
             copy.Click += async (_, _) =>
             {
-                if (System.Windows.MessageBox.Show(this, "¿Crear únicamente esta copia? No se eliminará el original.", "Autorizar copia", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                if (System.Windows.MessageBox.Show(this, "¿Crear únicamente esta copia? No se eliminará el original.", "Autorizar copia",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                     return;
                 copy.IsEnabled = false;
                 try
@@ -38,7 +40,8 @@ public sealed partial class MainWindow
                     await RunDiagnostic("Copiando y verificando SHA-256...", async token =>
                     {
                         var r = await Task.Run(() => MigrationService.CopyVerified(plan, token), token);
-                        planPanel.Children.Add(new TextBlock { Text = "Copia verificada. Registro: " + r.Id + ". Revisa la bandeja de traslados antes de autorizar el retiro.", TextWrapping = TextWrapping.Wrap });
+                        planPanel.Children.Add(new TextBlock { Text = "Copia verificada. Registro: " + r.Id +
+                            ". Revisa la bandeja de traslados antes de autorizar el retiro.", TextWrapping = TextWrapping.Wrap });
                     });
                 }
                 catch (Exception ex) { status.Text = "No completado: " + ex.Message; }
@@ -81,7 +84,8 @@ public sealed partial class MainWindow
     {
         AddText("Centro de recuperación", 22, true);
         AddText("Elige qué necesitas recuperar. No se realizan cambios al abrir una herramienta.");
-        var choice = new ComboBox { ItemsSource = new[] { "Archivos trasladados", "Temporales residuales", "Rutas de descargas y cachés" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 260 };
+        var choice = new ComboBox { ItemsSource = new[] { "Archivos trasladados", "Temporales residuales", "Rutas de descargas y cachés" },
+            SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 260 };
         content.Children.Add(choice);
         var panel = new StackPanel();
         content.Children.Add(panel);
@@ -107,7 +111,8 @@ public sealed partial class MainWindow
                 }
             }
             catch (Exception ex) { OverviewText(panel, "No se pudo consultar: " + ex.Message); }
-            finally { while (content.Children.Count > start) { var child = content.Children[start]; content.Children.RemoveAt(start); panel.Children.Add(child); } }
+            finally { while (content.Children.Count > start) { var child = content.Children[start]; content.Children.RemoveAt(start);
+                panel.Children.Add(child); } }
         }
         choice.SelectionChanged += (_, _) => ShowRecovery();
         ShowRecovery();
@@ -118,7 +123,8 @@ public sealed partial class MainWindow
     private void MigrationRecords(bool restore)
     {
         var rows = MigrationService.Records();
-        var grid = MakeGrid(rows, [("Fecha", "Date"), ("Estado", "Stage"), ("Origen", "Source"), ("Destino", "Destination"), ("MB", "SizeMB"), ("Detalle", "Detail")]);
+        var grid = MakeGrid(rows, [("Fecha", "Date"), ("Estado", "Stage"), ("Origen", "Source"), ("Destino", "Destination"), ("MB", "SizeMB"),
+            ("Detalle", "Detail")]);
         content.Children.Add(grid);
         AddButton("Actualizar registro", Render);
         AddAsyncButton(restore ? "Recuperar archivo seleccionado" : "Autorizar retiro del original seleccionado", async () =>
@@ -129,7 +135,8 @@ public sealed partial class MainWindow
                 return;
             }
             var prompt = restore ? $"¿Recuperar {r.Source} sin sobrescribir y conservando {r.Destination}?" : $"¿Retirar definitivamente el original {r.Source}? Se comprobará nuevamente la copia {r.Destination} y el contenido. No es un respaldo independiente.";
-            if (System.Windows.MessageBox.Show(this, prompt, "Autorización específica", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (System.Windows.MessageBox.Show(this, prompt, "Autorización específica", MessageBoxButton.YesNo, MessageBoxImage.Warning,
+                MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
             await RunDiagnostic(restore ? "Recuperando copia..." : "Revalidando original y copia...", async token =>
             {
