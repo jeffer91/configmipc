@@ -9,14 +9,27 @@ Set-Location -LiteralPath $root
 $project = 'src/ConfigMiPC/ConfigMiPC.csproj'
 $tests = 'tests/ConfigMiPC.SmokeTests/ConfigMiPC.SmokeTests.csproj'
 
-function Format-Group([string]$ProjectPath, [string[]]$IncludePaths) {
-    if ($IncludePaths.Count -eq 0) { throw "No hay archivos en $Group" }
-    & dotnet restore $ProjectPath
-    if ($LASTEXITCODE -ne 0) { throw 'Restore fallido' }
-    & dotnet format whitespace $ProjectPath --no-restore --include @IncludePaths --verbosity minimal
-    if ($LASTEXITCODE -ne 0) { throw 'Formato fallido' }
-    & dotnet format whitespace $ProjectPath --no-restore --include @IncludePaths --verify-no-changes --verbosity minimal
-    if ($LASTEXITCODE -ne 0) { throw 'El formato no es estable' }
+function Format-Project([string]$ProjectPath) {
+    # Check the formatter on a disposable deliberately unformatted source file.
+    # No path filter: Windows absolute-path matching returned zero changes in CI 126.
+    $probe = Join-Path (Split-Path -Parent $ProjectPath) ('FormatProbe_' + [guid]::NewGuid().ToString('N') + '.cs')
+    $probeText = 'namespace ConfigMiPC.FormatProbe; internal static class Probe{internal static int Sum(int a,int b)=>a+b;}'
+    try {
+        [IO.File]::WriteAllText((Join-Path $root $probe), $probeText)
+        & dotnet restore $ProjectPath
+        if ($LASTEXITCODE -ne 0) { throw 'Restore fallido' }
+        & dotnet format whitespace $ProjectPath --no-restore --verbosity normal
+        if ($LASTEXITCODE -ne 0) { throw 'Formato fallido' }
+        $after = [IO.File]::ReadAllText((Join-Path $root $probe))
+        if ($after -eq $probeText -or $after -notmatch 'int a, int b') {
+            throw 'El formateador no modifico correctamente el archivo de control'
+        }
+        Write-Host "FORMAT_PROBE_OK $ProjectPath"
+        & dotnet format whitespace $ProjectPath --no-restore --verify-no-changes --verbosity normal
+        if ($LASTEXITCODE -ne 0) { throw 'El formato no es estable' }
+    } finally {
+        if (Test-Path -LiteralPath $probe) { Remove-Item -LiteralPath $probe -Force }
+    }
 }
 # Work only in a disposable clean checkout. Never commit or push from this script.
 $before = @(git status --porcelain --untracked-files=no)
@@ -32,25 +45,38 @@ $allowed = @()
 switch ($Group) {
     'core' {
         $allowed = @($trackedCs | Where-Object { $_ -like 'src/ConfigMiPC/Core/*' })
-        Format-Group $project @($allowed | ForEach-Object { Join-Path $root $_ })
     }
     'modules' {
         $allowed = @($trackedCs | Where-Object { $_ -like 'src/ConfigMiPC/Modules/*' })
-        Format-Group $project @($allowed | ForEach-Object { Join-Path $root $_ })
     }
     'ui-tests' {
         $ui = @($trackedCs | Where-Object { $_ -like 'src/ConfigMiPC/*' -and $_ -notmatch '^src/ConfigMiPC/(Core|Modules)/' })
         $testFiles = @($trackedCs | Where-Object { $_ -like 'tests/ConfigMiPC.SmokeTests/*' })
         $allowed = @($ui + $testFiles)
-        Format-Group $project @($ui | ForEach-Object { Join-Path $root $_ })
-        Format-Group $tests @($testFiles | ForEach-Object { Join-Path $root $_ })
     }
 }
-$changed = @(git diff --name-only --)
+if ($allowed.Count -eq 0) { throw "No hay archivos en $Group" }
+Format-Project $project
+if ($Group -eq 'ui-tests') { Format-Project $tests }
+$allChanges = @(git diff --name-only --)
 if ($LASTEXITCODE -ne 0) { throw 'No se pudo leer el diff' }
+# Only tracked C# files may have changed. The checkout was clean before formatting.
+foreach ($path in $allChanges) {
+    if ($path -notin $trackedCs) { throw "Cambio inesperado fuera de C#: $path" }
+}
+# Each disposable checkout exports one disjoint group. Restore only formatter
+# edits outside that group, never user edits (the initial clean check is mandatory).
+$outside = @($allChanges | Where-Object { $_ -notin $allowed })
+if ($outside.Count -gt 0) {
+    & git restore --source=HEAD --worktree -- @outside
+    if ($LASTEXITCODE -ne 0) { throw 'No se pudieron aislar los archivos del lote' }
+}
+$changed = @(git diff --name-only --)
+if ($LASTEXITCODE -ne 0) { throw 'No se pudo leer el diff del lote' }
 foreach ($path in $changed) {
     if ($path -notin $allowed) { throw "Archivo fuera del lote: $path" }
 }
+Write-Host "FORMATTED_FILES $Group : $($changed.Count) de $($allowed.Count)"
 # Git diff --ignore-all-space does not cover changes inside string literals.
 # Roslyn whitespace formatting is the only source transformation permitted here.
 # Compile and run the original contract tests on the formatted working tree.
