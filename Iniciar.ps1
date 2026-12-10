@@ -138,12 +138,24 @@ try {
                 }
                 $project = Join-Path $root 'src/ConfigMiPC/ConfigMiPC.csproj'
                 Write-Host 'Compilando localmente con .NET 10 (candidato de desarrollo, no una Release verificada por CI)...'
-                & $dotnet.Source publish $project -c Release -r win-x64 --self-contained true '-p:PublishSingleFile=true' '-p:IncludeNativeLibrariesForSelfExtract=true' '-p:DebugType=None' '-p:DebugSymbols=false' "-p:SourceRevisionId=$commit" -o $newApp
-                if ($LASTEXITCODE -ne 0) { throw 'Falló la compilación local; consulta el error de .NET anterior.' }
+                # Wait for the dotnet process itself, not its build-server descendants.
+                $arguments = @('publish', ('"{0}"' -f $project), '-c', 'Release', '-r', 'win-x64',
+                    '--self-contained', 'true', '--disable-build-servers', '-p:PublishSingleFile=true',
+                    '-p:IncludeNativeLibrariesForSelfExtract=true', '-p:DebugType=None', '-p:DebugSymbols=false',
+                    "-p:SourceRevisionId=$commit", '-o', ('"{0}"' -f $newApp))
+                $build = Start-Process -FilePath $dotnet.Source -ArgumentList $arguments -NoNewWindow -PassThru
+                try {
+                    while (-not $build.WaitForExit(15000)) {
+                        Write-Host "Compilacion en curso (PID $($build.Id)); .NET aun no ha terminado."
+                    }
+                    if ($build.ExitCode -ne 0) { throw "Fallo la compilacion local (codigo $($build.ExitCode))." }
+                } finally { $build.Dispose() }
+                Write-Host '[1/4] Compilacion finalizada. Comprobando identidad y estado del repositorio...'
                 $builtCommit = Read-GitCommit $root
                 if ($builtCommit -ne $commit) { throw 'El commit cambió durante la compilación.' }
                 $changes = @(& git -C $root status --porcelain --untracked-files=normal)
                 if ($LASTEXITCODE -ne 0 -or $changes.Count -gt 0) { throw 'El repositorio cambió durante la compilación.' }
+                Write-Host '[2/4] Calculando integridad del ejecutable local...'
                 Assert-LocalFolder $newApp
                 $builtExe = Join-Path $newApp 'ConfigMiPC.exe'
                 if (-not (Test-Path -LiteralPath $builtExe -PathType Leaf)) { throw 'No se generó ConfigMiPC.exe.' }
@@ -152,6 +164,7 @@ try {
                 $source = 'local'
             }
         }
+        Write-Host '[3/4] Verificando manifiesto e instalando candidato...'
         Assert-LocalFolder $newApp
         $newExe = Join-Path $newApp 'ConfigMiPC.exe'
         $manifest = Join-Path $newApp 'SHA256.txt'
@@ -192,7 +205,11 @@ try {
     if (-not (Test-Path -LiteralPath $bundle)) { New-Item -ItemType Directory -Path $bundle | Out-Null }
     Assert-LocalFolder $bundle
     $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = $bundle
-    Start-Process -FilePath $exe -WorkingDirectory $app
+    Write-Host '[4/4] Abriendo ConfigMiPC...'
+    $startedApp = Start-Process -FilePath $exe -WorkingDirectory $app -PassThru
+    try {
+        Write-Host "Proceso iniciado (PID $($startedApp.Id))."
+    } finally { $startedApp.Dispose() }
 } catch {
     Write-Host $_.Exception.Message -ForegroundColor Red
     exit 1
