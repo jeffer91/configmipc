@@ -79,6 +79,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'El lanzador NPM no identificó HEAD' }
           powershell.exe -NoLogo -NoProfile -ExecutionPolicy RemoteSigned -File Iniciar.ps1 -VerifyGit
           if ($LASTEXITCODE -ne 0) { throw 'El lanzador directo no identificó HEAD' }
+          npm start -- -VerifyProcessExit
+          if ($LASTEXITCODE -ne 0) { throw 'El lanzador no recuperó los códigos de salida nativos' }
       - name: Verificar ejecutable y hash
         shell: pwsh
         run: |

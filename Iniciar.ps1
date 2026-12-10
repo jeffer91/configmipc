@@ -1,5 +1,5 @@
 ﻿[CmdletBinding()]
-param([switch]$VerifyGit)
+param([switch]$VerifyGit, [switch]$VerifyProcessExit)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $root = $PSScriptRoot
@@ -21,6 +21,28 @@ function Read-GitCommit([string]$Folder) {
         throw "Git devolvio una identidad inesperada de HEAD (longitud $($value.Length)). Ejecuta git rev-parse HEAD."
     }
     return $value
+}
+
+function Invoke-BuildProcess([string]$File, [string[]]$Arguments) {
+    # Keep the process handle open before waiting: Windows PowerShell 5.1
+    # can otherwise return a null ExitCode for Start-Process -PassThru.
+    $info = New-Object System.Diagnostics.ProcessStartInfo
+    $info.FileName = $File
+    $info.Arguments = ($Arguments -join ' ')
+    $info.UseShellExecute = $false
+    $process = New-Object System.Diagnostics.Process
+    $process.StartInfo = $info
+    try {
+        if (-not $process.Start()) { throw 'No se pudo iniciar el proceso de compilacion.' }
+        $null = $process.Handle
+        while (-not $process.WaitForExit(15000)) {
+            Write-Host "Compilacion en curso (PID $($process.Id)); .NET aun no ha terminado."
+        }
+        $process.WaitForExit()
+        $code = $process.ExitCode
+        if ($null -eq $code) { throw 'No se pudo confirmar el codigo de salida del proceso.' }
+        return [int]$code
+    } finally { $process.Dispose() }
 }
 
 function Assert-LocalFolder([string]$Path) {
@@ -53,6 +75,13 @@ try {
     if (-not [Environment]::Is64BitOperatingSystem) { throw 'ConfigMiPC requiere Windows de 64 bits.' }
     if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64' -or $env:PROCESSOR_ARCHITEW6432 -eq 'ARM64') {
         throw 'Esta distribución está preparada para Windows x64, no ARM64.'
+    }
+    if ($VerifyProcessExit) {
+        $ok = Invoke-BuildProcess $env:ComSpec @('/d', '/c', 'exit 0')
+        $failure = Invoke-BuildProcess $env:ComSpec @('/d', '/c', 'exit 7')
+        if ($ok -ne 0 -or $failure -ne 7) { throw "Prueba de codigo de salida fallida: $ok / $failure" }
+        Write-Host 'PASS: codigos de salida 0 y 7 comprobados.'
+        exit 0
     }
     $commit = Read-GitCommit $root
     if ($VerifyGit) {
@@ -143,13 +172,8 @@ try {
                     '--self-contained', 'true', '--disable-build-servers', '-p:PublishSingleFile=true',
                     '-p:IncludeNativeLibrariesForSelfExtract=true', '-p:DebugType=None', '-p:DebugSymbols=false',
                     "-p:SourceRevisionId=$commit", '-o', ('"{0}"' -f $newApp))
-                $build = Start-Process -FilePath $dotnet.Source -ArgumentList $arguments -NoNewWindow -PassThru
-                try {
-                    while (-not $build.WaitForExit(15000)) {
-                        Write-Host "Compilacion en curso (PID $($build.Id)); .NET aun no ha terminado."
-                    }
-                    if ($build.ExitCode -ne 0) { throw "Fallo la compilacion local (codigo $($build.ExitCode))." }
-                } finally { $build.Dispose() }
+                $buildCode = Invoke-BuildProcess $dotnet.Source $arguments
+                if ($buildCode -ne 0) { throw "Fallo la compilacion local (codigo $buildCode)." }
                 Write-Host '[1/4] Compilacion finalizada. Comprobando identidad y estado del repositorio...'
                 $builtCommit = Read-GitCommit $root
                 if ($builtCommit -ne $commit) { throw 'El commit cambió durante la compilación.' }
