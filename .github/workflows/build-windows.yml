@@ -70,6 +70,15 @@ jobs:
           $errors = $null
           [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $pwd 'Iniciar.ps1'), [ref]$tokens, [ref]$errors)
           if ($errors.Count -gt 0) { $errors | Out-String | Write-Error; exit 1 }
+      - name: Comprobar lanzador desde NPM y Git en PowerShell 5.1
+        shell: powershell
+        run: |
+          npm ci --ignore-scripts
+          if ($LASTEXITCODE -ne 0) { throw 'npm ci falló' }
+          npm start -- -VerifyGit
+          if ($LASTEXITCODE -ne 0) { throw 'El lanzador NPM no identificó HEAD' }
+          powershell.exe -NoLogo -NoProfile -ExecutionPolicy RemoteSigned -File Iniciar.ps1 -VerifyGit
+          if ($LASTEXITCODE -ne 0) { throw 'El lanzador directo no identificó HEAD' }
       - name: Verificar ejecutable y hash
         shell: pwsh
         run: |
