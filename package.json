@@ -1,0 +1,9 @@
+{
+  "name": "configmipc",
+  "version": "1.0.0-rc.14",
+  "private": true,
+  "description": "Lanzador NPM de ConfigMiPC para Windows (.NET 10).",
+  "scripts": {
+    "start": "powershell.exe -NoLogo -NoProfile -ExecutionPolicy RemoteSigned -File Iniciar.ps1"
+  }
+}

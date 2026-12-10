@@ -26,3 +26,5 @@ profile.json
 
 .configmipc-runtime/
 ejecutable/
+
+node_modules/
