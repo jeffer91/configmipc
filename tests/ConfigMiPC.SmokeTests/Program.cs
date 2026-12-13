@@ -10,6 +10,58 @@ Assert(!BuildChannel.IsDevelopment && !BuildChannel.Marked([]) &&
     !BuildChannel.Marked([new System.Reflection.AssemblyMetadataAttribute(BuildChannel.MetadataKey, "false")]) &&
     BuildChannel.Marked([new System.Reflection.AssemblyMetadataAttribute(BuildChannel.MetadataKey, "true")]),
     "Solo la compilación de npm start se marca como desarrollo");
+{
+    // Disco C: real read-only measurement on a disposable folder.
+    var diskRoot = Path.Combine(Path.GetTempPath(), "ConfigMiPC-disk-" + Guid.NewGuid().ToString("N"));
+    try
+    {
+        Directory.CreateDirectory(Path.Combine(diskRoot, "a", "b"));
+        File.WriteAllBytes(Path.Combine(diskRoot, "small.txt"), new byte[1000]);
+        File.WriteAllBytes(Path.Combine(diskRoot, "a", "one.bin"), new byte[1048576]);
+        using (var big = new FileStream(Path.Combine(diskRoot, "a", "b", "big.iso"), FileMode.CreateNew))
+            big.SetLength(150L * 1048576);
+        var measured = SystemDiskAnalyzer.Measure(diskRoot, CancellationToken.None);
+        Assert(measured.Files == 3 && measured.Bytes == 1000 + 1048576 + 150L * 1048576 && !measured.Partial &&
+            measured.FolderSizes[Path.Combine(diskRoot, "a")].Bytes == 1048576 + 150L * 1048576 &&
+            measured.LargestFiles.Single().Path == Path.Combine(diskRoot, "a", "b", "big.iso"),
+            "Disco C: medición completa de tamaños, carpetas y archivos grandes");
+    }
+    finally { Directory.Delete(diskRoot, true); }
+    // Recommendations on a synthetic layout (paths only, nothing on disk).
+    const long G = 1073741824;
+    var fake = @"C:\FakeDisk";
+    string F(params string[] parts) => Path.Combine([fake, .. parts]);
+    var local = F("Users", "me", "AppData", "Local");
+    var layout = new DiskLayout(fake, F("Windows"), F("Program Files"), F("Program Files (x86)"), F("ProgramData"), F("Users", "me"), local,
+        F("Users", "me", "AppData", "Roaming"), Path.Combine(local, "Temp") + "\\", [("Descargas", F("Users", "me", "Downloads"))]);
+    var sizes = new Dictionary<string, DiskSize>(StringComparer.OrdinalIgnoreCase);
+    void Put(string path, long bytes) => sizes[path] = new(path, bytes, 1);
+    Put(F("Program Files", "Steam"), 5 * G);
+    Put(F("Program Files", "Common Files"), 2 * G);
+    Put(F("Users", "me", "Downloads"), 3 * G);
+    Put(Path.Combine(local, "npm-cache"), 1 * G);
+    Put(Path.Combine(local, "Temp"), 2 * G);
+    Put(Path.Combine(local, "Microsoft"), 3 * G);
+    Put(Path.Combine(local, "Microsoft", "Edge"), 1 * G);
+    Put(F("Windows"), 20 * G);
+    Put(F("Windows", "WinSxS"), 8 * G);
+    var fakeMeasure = new DiskMeasurement(fake, 50 * G, 10, 10, 0, 0, 0, false, 1, sizes, [new(F("hiberfil.sys"), 6 * G, 1)]);
+    var advice = SystemDiskAnalyzer.Build(fakeMeasure, layout, 100 * G, 10 * G, DateTimeOffset.Now);
+    DiskRecommendation? Find(string title) => advice.Recommendations.FirstOrDefault(r => r.Title == title);
+    Assert(Find("Juegos y lanzador: Steam") is { Action: SystemDiskAnalyzer.Move, Tool: "programas" } &&
+        Find("Carpeta personal: Descargas") is { Action: SystemDiskAnalyzer.Move, Tool: "carpetas" } &&
+        Find("Caché de desarrollo: npm-cache") is { Action: SystemDiskAnalyzer.Move, Tool: "caches" } &&
+        Find("Temporales de tu usuario") is { Action: SystemDiskAnalyzer.Clean, Tool: "limpieza" } &&
+        Find("Archivo de hibernación") is { Action: SystemDiskAnalyzer.Optimize } &&
+        Find("Componentes de Windows (WinSxS)") is { Action: SystemDiskAnalyzer.Keep } &&
+        advice.Recommendations.All(r => !r.Title.Contains("Common Files")) && advice.Recommendations[0].Action == SystemDiskAnalyzer.Move,
+        "Disco C: clasifica qué mover, limpiar, optimizar y no tocar");
+    Assert(Find("Datos y caché del navegador: Edge")?.Bytes == 1 * G && Find("Datos de aplicación: Microsoft")?.Bytes == 2 * G &&
+        Find("Windows")?.Bytes == 12 * G && advice.RecoverableBytes == (5 + 3 + 1 + 2 + 1 + 6) * G && advice.ShortfallBytes == 30 * G,
+        "Disco C: no cuenta dos veces carpetas anidadas y calcula la meta del 40 %");
+    Assert(SystemDiskAnalyzer.GoalShortfall(100, 1000) == 300 && SystemDiskAnalyzer.GoalShortfall(500, 1000) == 0 &&
+        SystemDiskAnalyzer.GoalShortfall(0, 0) == 0, "Disco C: espacio que falta para la meta");
+}
 var nativeWatch = System.Diagnostics.Stopwatch.StartNew();
 var native = await Task.Run(() => NativeHardware.Read(CancellationToken.None)).WaitAsync(TimeSpan.FromSeconds(15));
 Assert(native.Contains("PROCESADOR") && native.Contains("MEMORIA") && native.Contains("UNIDADES") && native.Contains("WINDOWS"),
@@ -289,8 +341,10 @@ Assert(!RecommendationPolicy.Dismissed(criticalAlert, [denied with { Subject = R
 Assert(ResidueRecovery.EligibleName("cache.TMP") && !ResidueRecovery.EligibleName("document.docx") &&
     !ResidueRecovery.EligibleName("settings.json"), "Retiro recuperable limitado a temporales");
 Assert(!new GamingPreference("FC26", false, false, true).AdaptiveReview, "Muestreo automático Gaming desactivado de fábrica");
-Assert(NavigationLayout.Areas.Length == 6 && NavigationLayout.Areas.SelectMany(x => x.Routes).Select(x =>
-    x.Module).Distinct().Order().SequenceEqual(Enumerable.Range(1, 24)), "Seis áreas conservan acceso a los 24 módulos");
+Assert(NavigationLayout.Areas.Length == 7 && NavigationLayout.Areas.SelectMany(x => x.Routes).Select(x =>
+    x.Module).Distinct().Order().SequenceEqual(Enumerable.Range(1, 24)), "Siete áreas conservan acceso a los 24 módulos");
+Assert(NavigationLayout.Areas[1].Label == "Disco C" && NavigationLayout.AreaFor(4, "analysis").Label == "Disco C" &&
+    NavigationLayout.AreaFor(4).Label == "Archivos", "Disco C tiene su pestaña y Almacenamiento sigue en Archivos");
 Assert(NavigationLayout.Areas.SelectMany(x => x.Routes).Select(x => (x.Module, x.Section)).Distinct().Count() == NavigationLayout.Areas.Sum(x =>
     x.Routes.Length), "Rutas de navegación no duplicadas");
 Assert(ResidueRecovery.CanReviewRestore("Copia verificada; retiro pendiente") &&

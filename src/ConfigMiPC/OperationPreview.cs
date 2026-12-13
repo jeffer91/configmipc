@@ -50,6 +50,12 @@ public sealed partial class MainWindow
                     foreach (var item in OperationJournal.Read().Take(3))
                         OverviewText(previewPanel, item.Label + " · " + item.State);
                     break;
+                case "Disco C":
+                    var disk = SystemDiskAnalyzer.Last();
+                    OverviewText(previewPanel, disk is null ? "Sin análisis del disco C" : $"Último análisis {date(disk.Date)} · " +
+                        $"{disk.Recommendations.Count(r => r.Action == SystemDiskAnalyzer.Move)} elementos para mover · " +
+                        $"hasta {disk.RecoverableBytes / 1073741824d:N1} GB recuperables");
+                    break;
                 case "Programas":
                     OverviewText(previewPanel, "Último inventario: " + date(state.LastInventory));
                     OverviewText(previewPanel, "Programas observados: " + (state.Apps?.Length.ToString() ?? "Sin inventario"));

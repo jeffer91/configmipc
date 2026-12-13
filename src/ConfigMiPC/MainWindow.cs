@@ -66,6 +66,7 @@ FontWeight = FontWeights.SemiBold, Padding = new Thickness(12, 6, 4, 6), Vertica
             var glyph = area.Label switch
             {
                 "Inicio" => "\uE80F",
+                "Disco C" => "\uEDA2",
                 "Programas" => "\uE7F4",
                 "Archivos" => "\uE8B7",
                 "Rendimiento" => "\uE9D9",
@@ -220,7 +221,7 @@ status.Text = "Hay una operación activa. Cancela la consulta o termina el insta
         choosingRoute = true;
         try
         {
-            guardianSection = route.Module is 1 or 5 or 15 ? route.Section : "";
+            guardianSection = route.Module is 1 or 4 or 5 or 15 ? route.Section : "";
             if (menu.SelectedIndex == route.Module - 1)
                 Render();
             else
@@ -276,7 +277,7 @@ r.Module == module && r.Section == guardianSection), MinWidth = 220, MaxWidth = 
         AddWorkspaceNavigation(module.Id, heading);
         heading.Children.Add(label);
         content.Children.Add(heading);
-        if (module.Id != 1 && (module.Id != 5 || guardianSection == ""))
+        if (module.Id != 1 && (module.Id is not (4 or 5) || guardianSection == ""))
             AddText(module.Scope);
         try
         {
@@ -384,7 +385,10 @@ r.Module == module && r.Section == guardianSection), MinWidth = 220, MaxWidth = 
                     SetupView();
                     break;
                 case 4:
-                    Storage();
+                    if (guardianSection == "analysis")
+                        SystemDiskWorkspace();
+                    else
+                        Storage();
                     break;
                 default:
                     AddText("Pendiente de implementación", 19, true);
