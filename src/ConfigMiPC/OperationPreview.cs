@@ -51,10 +51,10 @@ public sealed partial class MainWindow
                         OverviewText(previewPanel, item.Label + " · " + item.State);
                     break;
                 case "Disco C":
-                    var disk = SystemDiskAnalyzer.Last();
-                    OverviewText(previewPanel, disk is null ? "Sin análisis del disco C" : $"Último análisis {date(disk.Date)} · " +
-                        $"{disk.Recommendations.Count(r => r.Action == SystemDiskAnalyzer.Move)} elementos para mover · " +
-                        $"hasta {disk.RecoverableBytes / 1073741824d:N1} GB recuperables");
+                    var analysis = SystemDiskAnalyzer.Last();
+                    OverviewText(previewPanel, analysis is null ? "Sin análisis del disco C" : $"Último análisis {date(analysis.Date)} · " +
+                        $"{analysis.Recommendations.Count(r => r.Action == SystemDiskAnalyzer.Move)} elementos para mover · " +
+                        $"hasta {analysis.RecoverableBytes / 1073741824d:N1} GB recuperables");
                     break;
                 case "Programas":
                     OverviewText(previewPanel, "Último inventario: " + date(state.LastInventory));

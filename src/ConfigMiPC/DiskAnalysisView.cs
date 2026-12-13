@@ -19,6 +19,10 @@ public sealed partial class MainWindow
         var summary = new TextBox { IsReadOnly = true, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0),
             TextWrapping = TextWrapping.Wrap, FontSize = 14, Foreground = Brush("#172033"), Margin = new Thickness(0, 0, 0, 6) };
         content.Children.Add(summary);
+        // Created before the button: the analysis callback fills them.
+        var grids = new List<(DataGrid Grid, string[] Actions, Expander Panel, string Header)>();
+        var folders = MakeGrid(Array.Empty<DiskSize>(), [("Carpeta", "Path"), ("GB", "GB"), ("Archivos", "Files")]);
+        var files = MakeGrid(Array.Empty<DiskSize>(), [("Archivo", "Path"), ("GB", "GB")]);
         AddAsyncButton("Analizar disco C (solo lectura)", async () =>
         {
             var progress = new Progress<string>(stage => ReportProgress(0, 0, stage));
@@ -42,7 +46,6 @@ public sealed partial class MainWindow
             ("Revisar antes de decidir", [SystemDiskAnalyzer.Review], "Datos de aplicaciones y carpetas cuyo origen debes confirmar."),
             ("No tocar", [SystemDiskAnalyzer.Keep], "Windows y dependencias que deben quedarse en C.")
         };
-        var grids = new List<(DataGrid Grid, string[] Actions, Expander Panel, string Header)>();
         foreach (var (header, actions, hint) in groups)
         {
             var panel = new StackPanel();
@@ -59,7 +62,6 @@ public sealed partial class MainWindow
         }
 
         var foldersPanel = new StackPanel();
-        var folders = MakeGrid(Array.Empty<DiskSize>(), [("Carpeta", "Path"), ("GB", "GB"), ("Archivos", "Files")]);
         folders.MouseDoubleClick += (_, _) => RevealPath((folders.SelectedItem as DiskSize)?.Path);
         foldersPanel.Children.Add(new TextBlock { Text = "Hasta tres niveles desde la raíz. Doble clic para abrir en el Explorador.",
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 2) });
@@ -67,7 +69,6 @@ public sealed partial class MainWindow
         content.Children.Add(new Expander { Header = "Carpetas más grandes", Content = foldersPanel, Margin = new Thickness(0, 4, 0, 4) });
 
         var filesPanel = new StackPanel();
-        var files = MakeGrid(Array.Empty<DiskSize>(), [("Archivo", "Path"), ("GB", "GB")]);
         files.MouseDoubleClick += (_, _) => RevealPath((files.SelectedItem as DiskSize)?.Path);
         filesPanel.Children.Add(new TextBlock { Text = "Archivos de 100 MB o más. Los tuyos se pueden mover con Archivos > Traslados.",
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 2) });
