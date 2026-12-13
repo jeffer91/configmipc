@@ -48,6 +48,8 @@ internal static class PortableUpdater
     }
     internal static async Task<PreparedUpdate> Prepare(ReleaseCheck release, IProgress<(long Done, long Total)>? progress, CancellationToken token, IProgress<string>? stages = null)
     {
+        if (BuildChannel.IsDevelopment)
+            throw new IOException(BuildChannel.UpdateMessage);
         if (!release.Different || !UpdateService.ValidTag(release.Tag) || !UpdateService.ValidDigest(release.Digest) || release.AssetBytes <= 0 || release.AssetBytes > 512L * 1048576)
             throw new IOException("Publicación no válida para actualizar.");
         NoGuardianOrOtherProcess();

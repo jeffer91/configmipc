@@ -83,6 +83,11 @@ public sealed partial class MainWindow
     }
     private async Task InstallUpdate(ReleaseCheck release)
     {
+        if (ConfigMiPC.Core.BuildChannel.IsDevelopment)
+        {
+            status.Text = ConfigMiPC.Core.BuildChannel.UpdateMessage;
+            return;
+        }
         if (diagnostic is not null || externalOperation)
         {
             status.Text = "Termina la operación actual antes de actualizar.";

@@ -2,8 +2,13 @@
   "name": "configmipc",
   "version": "1.0.0-rc.14",
   "private": true,
-  "description": "Lanzador NPM de ConfigMiPC para Windows (.NET 10).",
+  "description": "Inicio de ConfigMiPC para desarrollo en Windows (.NET 10).",
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
-    "start": "powershell.exe -NoLogo -NoProfile -ExecutionPolicy RemoteSigned -File Iniciar.ps1"
+    "start": "node scripts/start.cjs",
+    "verify": "node scripts/start.cjs --verify-ui",
+    "portable": "powershell.exe -NoLogo -NoProfile -ExecutionPolicy RemoteSigned -File Iniciar.ps1"
   }
 }

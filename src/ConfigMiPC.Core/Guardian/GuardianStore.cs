@@ -142,6 +142,8 @@ internal static class GuardianStore
     internal static void SaveSettings(GuardianSettings s) => LocalDatabase.Default.Write("guardian-settings", s);
     internal static string Executable()
     {
+        if (BuildChannel.IsDevelopment)
+            throw new InvalidOperationException(BuildChannel.GuardianMessage);
         var exe = Environment.ProcessPath ?? throw new InvalidOperationException("Ejecutable no disponible.");
         if (!string.Equals(Path.GetFileName(exe), "ConfigMiPC.exe", StringComparison.OrdinalIgnoreCase) || !File.Exists(exe))
             throw new InvalidOperationException("Abre ConfigMiPC.exe publicado para habilitar Guardian.");

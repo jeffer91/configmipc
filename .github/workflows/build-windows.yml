@@ -70,17 +70,37 @@ jobs:
           $errors = $null
           [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $pwd 'Iniciar.ps1'), [ref]$tokens, [ref]$errors)
           if ($errors.Count -gt 0) { $errors | Out-String | Write-Error; exit 1 }
-      - name: Comprobar lanzador desde NPM y Git en PowerShell 5.1
+      - name: Comprobar lanzador portable desde NPM y Git en PowerShell 5.1
         shell: powershell
         run: |
           npm ci --ignore-scripts
           if ($LASTEXITCODE -ne 0) { throw 'npm ci falló' }
-          npm start -- -VerifyGit
-          if ($LASTEXITCODE -ne 0) { throw 'El lanzador NPM no identificó HEAD' }
+          npm run portable -- -VerifyGit
+          if ($LASTEXITCODE -ne 0) { throw 'El lanzador NPM portable no identificó HEAD' }
           powershell.exe -NoLogo -NoProfile -ExecutionPolicy RemoteSigned -File Iniciar.ps1 -VerifyGit
           if ($LASTEXITCODE -ne 0) { throw 'El lanzador directo no identificó HEAD' }
-          npm start -- -VerifyProcessExit
+          npm run portable -- -VerifyProcessExit
           if ($LASTEXITCODE -ne 0) { throw 'El lanzador no recuperó los códigos de salida nativos' }
+      - name: Abrir con npm start (desarrollo) y recorrer pantallas
+        shell: powershell
+        run: |
+          npm run verify
+          if ($LASTEXITCODE -ne 0) { throw 'npm start no compiló o no abrió la aplicación' }
+          $info = Get-Content -Raw 'src/ConfigMiPC/obj/Debug/net10.0-windows/ConfigMiPC.AssemblyInfo.cs'
+          if ($info -notmatch 'AssemblyMetadata(Attribute)?\("ConfigMiPC\.Development", "true"\)') { throw 'La compilación de npm start no quedó marcada como desarrollo' }
+          # Segunda ejecución: incremental, debe volver a abrir sin errores de archivo en uso.
+          npm run verify
+          if ($LASTEXITCODE -ne 0) { throw 'La segunda ejecución de npm start falló' }
+      - name: Confirmar que la publicación no es de desarrollo
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem -Path src/ConfigMiPC/obj/Release -Recurse -Filter ConfigMiPC.AssemblyInfo.cs)
+          if ($files.Count -eq 0) { throw 'No se encontró la información de ensamblado de Release' }
+          foreach ($f in $files) {
+            $info = Get-Content -Raw $f.FullName
+            if ($info -notmatch 'AssemblyMetadata(Attribute)?\("ConfigMiPC\.Development", "false"\)') { throw "Publicación sin marca de producción: $($f.FullName)" }
+          }
+          Write-Host "PASS: $($files.Count) compilaciones Release marcadas como producción"
       - name: Verificar ejecutable y hash
         shell: pwsh
         run: |

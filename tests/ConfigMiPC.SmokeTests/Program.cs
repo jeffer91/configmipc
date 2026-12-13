@@ -6,6 +6,10 @@ using ConfigMiPC.Modules;
 static void Assert(bool ok, string message) { if (!ok) throw new Exception(message); Console.WriteLine("PASS: " + message); }
 static void Reject(Action work, string message) { try { work(); } catch (Exception) { Console.WriteLine("PASS: " + message); return;
     } throw new Exception(message); }
+Assert(!BuildChannel.IsDevelopment && !BuildChannel.Marked([]) &&
+    !BuildChannel.Marked([new System.Reflection.AssemblyMetadataAttribute(BuildChannel.MetadataKey, "false")]) &&
+    BuildChannel.Marked([new System.Reflection.AssemblyMetadataAttribute(BuildChannel.MetadataKey, "true")]),
+    "Solo la compilación de npm start se marca como desarrollo");
 var nativeWatch = System.Diagnostics.Stopwatch.StartNew();
 var native = await Task.Run(() => NativeHardware.Read(CancellationToken.None)).WaitAsync(TimeSpan.FromSeconds(15));
 Assert(native.Contains("PROCESADOR") && native.Contains("MEMORIA") && native.Contains("UNIDADES") && native.Contains("WINDOWS"),

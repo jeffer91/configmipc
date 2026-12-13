@@ -23,7 +23,7 @@ public sealed partial class MainWindow : Window
         Margin = new Thickness(12, 4, 12, 4), TextWrapping = TextWrapping.Wrap };
     public MainWindow()
     {
-        Title = "ConfigMiPC · Centro de control";
+        Title = "ConfigMiPC · Centro de control" + (BuildChannel.IsDevelopment ? " (desarrollo)" : "");
         Width = 1140;
         Height = 760;
         MinWidth = 850;

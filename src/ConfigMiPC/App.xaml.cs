@@ -58,7 +58,8 @@ public partial class App : System.Windows.Application
         MainWindow.Show();
         try
         {
-            if (GuardianStore.Settings().Enabled)
+            // A development build must not start Guardian from src/ConfigMiPC/bin: it would lock the next `npm start` build.
+            if (!ConfigMiPC.Core.BuildChannel.IsDevelopment && GuardianStore.Settings().Enabled)
                 GuardianStore.Launch(true);
         }
         catch (Exception ex) { System.Diagnostics.Trace.WriteLine("Guardian: " + ex.Message); }
