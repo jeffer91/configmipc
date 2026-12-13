@@ -295,6 +295,11 @@ internal static class SystemDiskAnalyzer
                         "«Dónde se guarda el contenido nuevo» a D.", "apps-windows", 1 * GB);
                     continue;
                 }
+                if (FixedPrograms.TryGetValue(name, out var fixedProgram))
+                {
+                    Add(fixedProgram.Action, "Programa: " + name, program.Path, program.Bytes, fixedProgram.How, "", 500 * MB);
+                    continue;
+                }
                 var launcher = Launchers.FirstOrDefault(l => name.Contains(l.Key, StringComparison.OrdinalIgnoreCase));
                 if (launcher.Key is not null)
                     Add(Move, "Juegos y lanzador: " + name, program.Path, program.Bytes, launcher.Value, "programas", 500 * MB);
@@ -392,6 +397,58 @@ internal static class SystemDiskAnalyzer
         return list.OrderBy(r => Array.IndexOf(Order, r.Action)).ThenByDescending(r => r.Bytes).ToArray();
     }
 
+    internal static string Report(SystemDiskAnalysis a, VolumeInfo? now = null)
+    {
+        const double G = 1073741824d;
+        var b = new System.Text.StringBuilder();
+        void Line(string text = "") => b.Append(text).Append("\r\n");
+        string Gb(long bytes) => (bytes / G).ToString("N2") + " GB";
+        Line("ConfigMiPC · Informe del disco C");
+        Line("Generado: " + DateTimeOffset.Now.ToString("g"));
+        Line(new string('=', 72));
+        Line($"Análisis: {a.Date:g} · {a.Seconds:N0} s · {(a.Partial ? "PARCIAL (repite el análisis para completarlo)" : "completo")}");
+        var total = now?.TotalBytes ?? a.TotalBytes;
+        var free = now?.FreeBytes ?? a.FreeBytes;
+        if (total > 0)
+        {
+            Line($"Unidad {a.Root} · {Gb(total)} en total · {Gb(free)} libres ({100d * free / total:N0} %) · estado " +
+                SystemStorageReview.Level(free, total));
+            var shortfall = GoalShortfall(free, total);
+            Line(shortfall > 0 ? $"Meta: 40 % libre. Faltan {Gb(shortfall)}." : "Meta de 40 % libre cumplida.");
+        }
+        Line($"Medido: {Gb(a.MeasuredBytes)} en {a.Files:N0} archivos y {a.Folders:N0} carpetas · {a.Skipped:N0} carpetas sin acceso · " +
+            $"{a.Linked:N0} enlaces no seguidos · {a.CloudOnly:N0} archivos solo en la nube (no ocupan C).");
+        Line($"Mover, limpiar y optimizar lo recomendado liberaría hasta {Gb(a.RecoverableBytes)}.");
+        foreach (var (title, actions) in new (string, string[])[] { ("QUÉ MOVER A D", new[] { Move }),
+            ("QUÉ LIMPIAR U OPTIMIZAR", new[] { Clean, Optimize }), ("REVISAR ANTES DE DECIDIR", new[] { Review }), ("NO TOCAR", new[] { Keep }) })
+        {
+            var rows = a.Recommendations.Where(r => actions.Contains(r.Action)).ToArray();
+            Line();
+            Line($"== {title} · {rows.Length} · {Gb(rows.Sum(r => r.Bytes))} ==");
+            if (rows.Length == 0)
+                Line("   (nada)");
+            int n = 0;
+            foreach (var r in rows)
+            {
+                Line($"{++n,2}. [{r.Action}] {r.Title} — {Gb(r.Bytes)}");
+                Line("    Ruta: " + r.Path);
+                Line("    Cómo: " + r.How);
+            }
+        }
+        Line();
+        Line("== CARPETAS MÁS GRANDES (hasta tres niveles) ==");
+        foreach (var f in a.LargestFolders)
+            Line($"{Gb(f.Bytes),12}  {f.Files,9:N0} archivos  {f.Path}");
+        Line();
+        Line("== ARCHIVOS MÁS GRANDES (100 MB o más) ==");
+        foreach (var f in a.LargestFiles)
+            Line($"{Gb(f.Bytes),12}  {f.Path}");
+        Line();
+        Line("Notas: tamaños lógicos leídos de los metadatos; no se abrió, movió ni borró ningún archivo. WinSxS y otras carpetas de " +
+            "Windows comparten archivos (enlaces físicos) y aparentan ocupar más. Las carpetas sin acceso no se suman.");
+        return b.ToString();
+    }
+
     private static readonly string[] Order = [Move, Clean, Optimize, Review, Keep];
     private static readonly HashSet<string> SystemPrograms = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -399,6 +456,19 @@ internal static class SystemDiskAnalyzer
         "Windows NT", "Windows Photo Viewer", "Windows Portable Devices", "Windows Security", "Windows Sidebar", "WindowsPowerShell",
         "Internet Explorer", "Microsoft Update Health Tools", "ModifiableWindowsApps", "Reference Assemblies", "MSBuild", "dotnet",
         "Windows Kits", "Microsoft SDKs", "Microsoft.NET", "Uninstall Information", "PCHealthCheck", "WindowsApps"
+    };
+    // Programs that cannot simply be reinstalled on D.
+    private static readonly Dictionary<string, (string Action, string How)> FixedPrograms = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Microsoft"] = (Keep, "Componentes de Windows (Edge, WebView2, Copilot). Se actualizan solos y no se pueden mover."),
+        ["Microsoft Office"] = (Review, "Office no permite elegir la unidad al instalarse; se queda en C salvo con la Herramienta de " +
+            "implementación de Office (avanzado)."),
+        ["Microsoft Visual Studio"] = (Review, "Solo al reinstalar: el instalador de Visual Studio permite elegir D para el IDE, la " +
+            "caché de descargas y los componentes compartidos."),
+        ["NVIDIA Corporation"] = (Keep, "Controladores de video y su software; deben quedarse en C."),
+        ["Intel"] = (Keep, "Controladores y su software; deben quedarse en C."),
+        ["AMD"] = (Keep, "Controladores y su software; deben quedarse en C."),
+        ["Realtek"] = (Keep, "Controladores de audio o red; deben quedarse en C.")
     };
     private static readonly HashSet<string> RootSystem = new(StringComparer.OrdinalIgnoreCase)
     {

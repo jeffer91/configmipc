@@ -59,6 +59,16 @@ Assert(!BuildChannel.IsDevelopment && !BuildChannel.Marked([]) &&
     Assert(Find("Datos y caché del navegador: Edge")?.Bytes == 1 * G && Find("Datos de aplicación: Microsoft")?.Bytes == 2 * G &&
         Find("Windows")?.Bytes == 12 * G && advice.RecoverableBytes == (5 + 3 + 1 + 2 + 1 + 6) * G && advice.ShortfallBytes == 30 * G,
         "Disco C: no cuenta dos veces carpetas anidadas y calcula la meta del 40 %");
+    var text = SystemDiskAnalyzer.Report(advice);
+    Assert(text.Contains("Informe del disco C") && text.Contains("== QUÉ MOVER A D · ") && text.Contains("Juegos y lanzador: Steam") &&
+        text.Contains("Cómo: ") && text.Contains("== NO TOCAR · ") && text.Contains("== ARCHIVOS MÁS GRANDES") && text.Contains(F("hiberfil.sys")) &&
+        text.Contains("\r\n"), "Disco C: informe TXT con todas las secciones, rutas y pasos");
+    sizes[F("Program Files (x86)", "Microsoft")] = new(F("Program Files (x86)", "Microsoft"), 6 * G, 1);
+    sizes[F("Program Files", "Microsoft Office")] = new(F("Program Files", "Microsoft Office"), 3 * G, 1);
+    var corrected = SystemDiskAnalyzer.Build(fakeMeasure, layout, 100 * G, 10 * G, DateTimeOffset.Now).Recommendations;
+    Assert(corrected.Single(r => r.Title == "Programa: Microsoft").Action == SystemDiskAnalyzer.Keep &&
+        corrected.Single(r => r.Title == "Programa: Microsoft Office").Action == SystemDiskAnalyzer.Review,
+        "Disco C: Edge/WebView y Office no se recomiendan para mover");
     Assert(SystemDiskAnalyzer.GoalShortfall(100, 1000) == 300 && SystemDiskAnalyzer.GoalShortfall(500, 1000) == 0 &&
         SystemDiskAnalyzer.GoalShortfall(0, 0) == 0, "Disco C: espacio que falta para la meta");
 }

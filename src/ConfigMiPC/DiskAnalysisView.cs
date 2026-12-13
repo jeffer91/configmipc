@@ -35,6 +35,7 @@ public sealed partial class MainWindow
                     : $"Análisis completo en {result.Seconds:N0} s. Revisa las recomendaciones.";
             }, deferDuringGaming: true);
         });
+        AddAsyncButton("Descargar informe TXT", SaveDiskReport);
         AddText("Lee solo nombres y tamaños; no abre, mueve ni borra nada. Cada acción se hace con la herramienta indicada. " +
             "Doble clic en una fila para abrir su herramienta.", 12);
 
@@ -101,6 +102,23 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) { status.Text = "No se pudo leer el análisis anterior: " + ex.Message; }
         Show(last);
+    }
+
+    private async Task SaveDiskReport()
+    {
+        var analysis = SystemDiskAnalyzer.Last();
+        if (analysis is null)
+        {
+            status.Text = "Primero pulsa «Analizar disco C»; el informe se arma con el último análisis.";
+            return;
+        }
+        var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "Informe de texto (*.txt)|*.txt", DefaultExt = ".txt", AddExtension = true,
+            FileName = $"ConfigMiPC_DiscoC_{analysis.Date.LocalDateTime:yyyy-MM-dd_HHmm}.txt" };
+        if (dialog.ShowDialog(this) != true)
+            return;
+        var report = SystemDiskAnalyzer.Report(analysis, VolumeService.Read().FirstOrDefault(v => v.IsSystem));
+        await File.WriteAllTextAsync(dialog.FileName, report, new System.Text.UTF8Encoding(true));
+        status.Text = "Informe guardado: " + dialog.FileName;
     }
 
     private static string Summary(VolumeInfo? volume, SystemDiskAnalysis? analysis)
