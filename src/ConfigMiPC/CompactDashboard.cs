@@ -51,8 +51,12 @@ public sealed partial class MainWindow
         var cards = new System.Windows.Controls.Primitives.UniformGrid { Columns = 3,
             ToolTip = "Verde: normal observado · Rojo: problema por revisar · Neutro: sin evidencia suficiente." };
         shell.Children.Add(cards);
+        var storageCards = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 };
+        shell.Children.Add(storageCards);
+        cards.Columns = 4;
         var fields = new Dictionary<string, (TextBlock Value, TextBlock State)>();
         var meters = new Dictionary<string, ProgressBar>();
+        var rings = new Dictionary<string, System.Windows.Shapes.Path>();
         foreach (var name in new[] { "CPU", "RAM", "GPU NVIDIA", "GPU Intel", "Disco C", "Disco D", "CPU GHz", "Restricciones" })
         {
             var grid = new Grid();
@@ -72,7 +76,15 @@ public sealed partial class MainWindow
             Grid.SetRow(meter, 3); grid.Children.Add(meter); meters[name] = meter;
             var tile = new Border { Height = 88, Background = surface, BorderBrush = border, BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(7), Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(0, 0, 4, 4), Child = grid };
-            if (name is not ("CPU GHz" or "Restricciones")) cards.Children.Add(tile);
+            if (name is "Disco C" or "Disco D") storageCards.Children.Add(tile);
+            else if (name is not ("CPU GHz" or "Restricciones")) {
+                cards.Children.Add(tile);
+                var ring = new Grid { Width = 42, Height = 42, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+                ring.Children.Add(new System.Windows.Shapes.Ellipse { Stroke = border, StrokeThickness = 4, Margin = new Thickness(3) });
+                var arc = new System.Windows.Shapes.Path { Stroke = Dash("#4269A9", "#82A9E8"), StrokeThickness = 4, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
+                ring.Children.Add(arc); rings[name] = arc; Grid.SetRowSpan(ring, 4); grid.Children.Add(ring);
+                value.Margin = new Thickness(0,0,44,0); state.Margin = new Thickness(0,0,44,0);
+            }
             fields[name] = (value, state);
         }
         // RC14: una sola línea de optimización inteligente bajo las tarjetas.
@@ -141,18 +153,22 @@ new("15 min", 900), new("30 min", 1800), new("1 h", 3600) }, DisplayMemberPath =
         monitorBar.Children.Add(monitorLabel);
         var chart = new Canvas { Width = 480, Height = 120, Background = surface, ClipToBounds = true };
         var view = new Viewbox { Height = 120, Stretch = Stretch.Fill, Child = chart };
-        shell.Children.Add(view);
+        var chartHost = new Grid { Background = surface };
+        chartHost.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(42) });
+        chartHost.ColumnDefinitions.Add(new ColumnDefinition());
+        Grid.SetColumn(view, 1); chartHost.Children.Add(view); shell.Children.Add(chartHost);
+        var axis = new Canvas { Height = 120 }; chartHost.Children.Add(axis);
         for (int i = 0; i <= 4; i++) {
             double y = 8 + i * 25;
-            chart.Children.Add(new System.Windows.Shapes.Line { X1 = 32, X2 = 478, Y1 = y, Y2 = y, Stroke = border, StrokeThickness = 0.6 });
-            var tick = new TextBlock { Text = $"{100-i*25}%", FontSize = 8, Foreground = muted }; Canvas.SetLeft(tick, 2); Canvas.SetTop(tick, y-5); chart.Children.Add(tick);
+            chart.Children.Add(new System.Windows.Shapes.Line { X1 = 0, X2 = 478, Y1 = y, Y2 = y, Stroke = border, StrokeThickness = 0.6 });
+            var tick = new TextBlock { Text = $"{100-i*25}%", FontSize = 8, Foreground = muted }; Canvas.SetLeft(tick, 5); Canvas.SetTop(tick, y-5); axis.Children.Add(tick);
         }
         var line = new System.Windows.Shapes.Path { Stroke = Dash("#4269A9", "#82A9E8"), StrokeThickness = 1.5 };
         chart.Children.Add(line);
         var graphSelect = new ComboBox { ItemsSource = new[] { "CPU", "RAM", "C:", "D:", "GPU Intel", "GPU NVIDIA motor" }, SelectedIndex = 0,
             Width = 110, FontSize = 11, Margin = new Thickness(4, 0, 4, 0) };
         monitorBar.Children.Add(graphSelect);
-        var chartLabel = new TextBlock { FontSize = 10, Foreground = muted, TextTrimming = TextTrimming.CharacterEllipsis };
+        var chartLabel = new TextBlock { FontSize = 12, Foreground = muted, TextTrimming = TextTrimming.CharacterEllipsis };
         shell.Children.Add(chartLabel);
         var actions = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
         shell.Children.Add(new Expander { Header = "Herramientas y detalles", Foreground = muted, Content = actions });
@@ -181,6 +197,14 @@ new("15 min", 900), new("30 min", 1800), new("1 h", 3600) }, DisplayMemberPath =
             var meter = meters[name];
             if (value.EndsWith("%") && double.TryParse(value.TrimEnd('%'), out var percent)) { meter.Value = Math.Clamp(percent, 0, 100); meter.Visibility = Visibility.Visible; }
             else meter.Visibility = Visibility.Hidden;
+            if (rings.TryGetValue(name, out var arc)) {
+                meter.Visibility = Visibility.Hidden;
+                arc.Data = null;
+                if (value.EndsWith("%") && double.TryParse(value.TrimEnd('%'), out var amount) && amount > 0) {
+                    if (amount >= 100) arc.Data = new EllipseGeometry(new Point(21,21),18,18);
+                    else { double angle = Math.Clamp(amount,0,100) * Math.PI / 50; var figure = new PathFigure { StartPoint = new Point(21,3) }; figure.Segments.Add(new ArcSegment(new Point(21+18*Math.Sin(angle),21-18*Math.Cos(angle)),new Size(18,18),0,amount>50,SweepDirection.Clockwise,true)); arc.Data = new PathGeometry(new[] { figure }); }
+                }
+            }
         }
         void StaticTile(string name, HealthTile? t)
         {
@@ -261,6 +285,7 @@ new("15 min", 900), new("30 min", 1800), new("1 h", 3600) }, DisplayMemberPath =
                 if (volume.IsSystem && free < 40) detail += $" · faltan {Math.Max(0, volume.TotalGB * .4 - volume.FreeGB):N1} GB";
                 Set(name, $"{volume.FreeGB:N0} GB libres", detail, volume.IsSystem && free < 40 ? -1 : 0);
                 fields[name].Value.ToolTip = $"Actividad del disco: {activity}";
+                meters[name].Foreground = volume.IsSystem && free < 40 ? Dash("#B77922", "#E6B65F") : Dash("#4269A9", "#82A9E8");
                 meters[name].Value = volume.UsedPercent; meters[name].Visibility = Visibility.Visible;
             }
             fields["CPU"].State.Text += $" · {fields["CPU GHz"].Value.Text} GHz";
@@ -280,7 +305,7 @@ new("15 min", 900), new("30 min", 1800), new("1 h", 3600) }, DisplayMemberPath =
                         drawing = false;
                         continue;
                     }
-                    var p = new Point(32 + i * 446d / Math.Max(1, recent.Length - 1), 108 - Math.Clamp(v, 0, 100));
+                    var p = new Point(i * 478d / Math.Max(1, recent.Length - 1), 108 - Math.Clamp(v, 0, 100));
                     if (drawing)
                         ctx.LineTo(p, true, false);
                     else
