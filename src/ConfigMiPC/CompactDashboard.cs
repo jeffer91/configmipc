@@ -41,10 +41,10 @@ public sealed partial class MainWindow
             catch { }
         }
         Brush fg = Dash("#172033", "#E2E8F0"), muted = Dash("#64748B", "#A8B5C8"), surface = Dash("#FFFFFF", "#202C3D"), border = Dash("#DCE3EC", "#39475B");
-        var shell = new StackPanel { Background = Dash("#F3F6FA", "#111827") };
+        var shell = new StackPanel { Background = Dash("#F4F6FA", "#111827"), Margin = new Thickness(4, 0, 4, 0) };
         content.Children.Add(shell);
         var header = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 4) };
-        var stamp = new TextBlock { FontSize = 11, Foreground = muted, VerticalAlignment = VerticalAlignment.Center,
+        var stamp = new TextBlock { FontSize = 12, Foreground = muted, VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis };
         header.Children.Add(stamp);
         shell.Children.Add(header);
@@ -52,22 +52,26 @@ public sealed partial class MainWindow
             ToolTip = "Verde: normal observado · Rojo: problema por revisar · Neutro: sin evidencia suficiente." };
         shell.Children.Add(cards);
         var fields = new Dictionary<string, (TextBlock Value, TextBlock State)>();
-        foreach (var name in new[] { "CPU", "RAM", "Disco C", "Disco D", "GPU NVIDIA", "GPU Intel", "CPU GHz", "Restricciones" })
+        var meters = new Dictionary<string, ProgressBar>();
+        foreach (var name in new[] { "CPU", "RAM", "GPU NVIDIA", "GPU Intel", "Disco C", "Disco D", "CPU GHz", "Restricciones" })
         {
             var grid = new Grid();
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var label = new TextBlock { Text = name, FontSize = 11, Foreground = muted };
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var label = new TextBlock { Text = name switch { "CPU" => "Procesador", "RAM" => "Memoria RAM", "CPU GHz" => "Frecuencia CPU", _ => name }, FontSize = 12, Foreground = muted };
             grid.Children.Add(label);
-            var value = new TextBlock { FontSize = 17, FontWeight = FontWeights.SemiBold, Foreground = fg, TextTrimming = TextTrimming.CharacterEllipsis };
+            var value = new TextBlock { FontSize = 22, FontWeight = FontWeights.SemiBold, Foreground = fg, TextTrimming = TextTrimming.CharacterEllipsis };
             Grid.SetRow(value, 1);
             grid.Children.Add(value);
             var state = new TextBlock { FontSize = 10, Foreground = muted, TextTrimming = TextTrimming.CharacterEllipsis };
             Grid.SetRow(state, 2);
             grid.Children.Add(state);
-            var tile = new Border { Height = 62, Background = surface, BorderBrush = border, BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(7), Padding = new Thickness(7, 3, 7, 3), Margin = new Thickness(0, 0, 4, 4), Child = grid };
+            var meter = new ProgressBar { Minimum = 0, Maximum = 100, Height = 4, Margin = new Thickness(0, 3, 0, 0), Foreground = Dash("#4269A9", "#82A9E8"), Background = Dash("#E8EDF4", "#39475B"), Visibility = Visibility.Hidden };
+            Grid.SetRow(meter, 3); grid.Children.Add(meter); meters[name] = meter;
+            var tile = new Border { Height = 82, Background = surface, BorderBrush = border, BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(7), Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(0, 0, 4, 4), Child = grid };
             cards.Children.Add(tile);
             fields[name] = (value, state);
         }
@@ -75,10 +79,10 @@ public sealed partial class MainWindow
         var optimizationRow = new DockPanel { Margin = new Thickness(0, 0, 4, 2), LastChildFill = true };
         var optimizationTile = new Border { Background = surface, BorderBrush = border, BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(7), Padding = new Thickness(7, 2, 4, 2), Margin = new Thickness(0, 0, 4, 2), Child = optimizationRow };
-        shell.Children.Add(optimizationTile);
-        var optimizeButton = new Button { Content = "Optimizar todo", FontSize = 11, MinHeight = 22, Padding = new Thickness(9, 1, 9, 1),
+        shell.Children.Insert(1, optimizationTile);
+        var optimizeButton = new Button { Content = "Optimizar computador", FontSize = 12, MinHeight = 28, Padding = new Thickness(9, 1, 9, 1),
             Margin = new Thickness(4, 0, 0, 0), Background = Brush("#1D4ED8"), Foreground = Brushes.White, FontWeight = FontWeights.SemiBold };
-        var optimizeDetails = new Button { Content = "Ver", FontSize = 11, MinHeight = 22, Padding = new Thickness(9, 1, 9, 1),
+        var optimizeDetails = new Button { Content = "Detalles", FontSize = 12, MinHeight = 28, Padding = new Thickness(9, 1, 9, 1),
             Margin = new Thickness(4, 0, 0, 0), ToolTip = "Ajustes comprobados, permisos y restauración" };
         DockPanel.SetDock(optimizeDetails, Dock.Right);
         optimizationRow.Children.Add(optimizeDetails);
@@ -109,6 +113,9 @@ public sealed partial class MainWindow
         RefreshOptimization();
         var monitorBar = new WrapPanel { Margin = new Thickness(0, 2, 0, 2) };
         shell.Children.Add(monitorBar);
+        var monitorOptions = new WrapPanel();
+        var options = new Expander { Header = "Configuración del monitor", Foreground = muted, Content = monitorOptions, Margin = new Thickness(0, 0, 0, 2) };
+        shell.Children.Add(options);
         Button ActionButton(Panel parent, string label, Action action)
         {
             var b = new Button { Content = label, Margin = new Thickness(0, 0, 4, 3), Padding = new Thickness(7, 3, 7, 3), FontSize = 11 };
@@ -118,32 +125,32 @@ public sealed partial class MainWindow
         }
         var intervalPicker = new ComboBox { ItemsSource = new[] { 1, 2, 5, 10 }, SelectedIndex = 1, Width = 46, Margin = new Thickness(0, 0, 4,
             3), ToolTip = "Intervalo entre muestras en segundos" };
-        monitorBar.Children.Add(intervalPicker);
-        monitorBar.Children.Add(new TextBlock { Text = "s", Foreground = muted, VerticalAlignment = VerticalAlignment.Center,
+        monitorOptions.Children.Add(intervalPicker);
+        monitorOptions.Children.Add(new TextBlock { Text = "s", Foreground = muted, VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 5, 0) });
         var durationPicker = new ComboBox { ItemsSource = new MonitorDuration[] { new("Continuo", null), new("30 s", 30), new("5 min", 300),
 new("15 min", 900), new("30 min", 1800), new("1 h", 3600) }, DisplayMemberPath = "Label", SelectedIndex = 0, Width = 85,
             Margin = new Thickness(0, 0, 4, 3) };
-        monitorBar.Children.Add(durationPicker);
+        monitorOptions.Children.Add(durationPicker);
         var toggle = ActionButton(monitorBar, "Activar en vivo", () => { });
         var pause = ActionButton(monitorBar, "Pausar", () => { });
         var monitorLabel = new TextBlock { Foreground = muted, FontSize = 11, VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis };
         monitorBar.Children.Add(monitorLabel);
-        var chart = new Canvas { Width = 480, Height = 45, Background = surface, ClipToBounds = true };
-        var view = new Viewbox { Height = 48, Stretch = Stretch.Fill, Child = chart };
+        var chart = new Canvas { Width = 480, Height = 100, Background = surface, ClipToBounds = true };
+        var view = new Viewbox { Height = 100, Stretch = Stretch.Fill, Child = chart };
         shell.Children.Add(view);
         for (int i = 0; i <= 3; i++)
-            chart.Children.Add(new System.Windows.Shapes.Line { X1 = 0, X2 = 480, Y1 = i * 15, Y2 = i * 15, Stroke = border, StrokeThickness = 0.6 });
-        var line = new System.Windows.Shapes.Path { Stroke = fg, StrokeThickness = 1.5 };
+            chart.Children.Add(new System.Windows.Shapes.Line { X1 = 0, X2 = 480, Y1 = i * 100d / 3, Y2 = i * 100d / 3, Stroke = border, StrokeThickness = 0.6 });
+        var line = new System.Windows.Shapes.Path { Stroke = Dash("#4269A9", "#82A9E8"), StrokeThickness = 1.5 };
         chart.Children.Add(line);
-        var graphSelect = new ComboBox { ItemsSource = new[] { "CPU", "RAM", "C:", "D:", "GPU Intel", "GPU NVIDIA motor" }, SelectedIndex = 2,
-            Width = 92, FontSize = 11, Margin = new Thickness(4, 0, 4, 0) };
+        var graphSelect = new ComboBox { ItemsSource = new[] { "CPU", "RAM", "C:", "D:", "GPU Intel", "GPU NVIDIA motor" }, SelectedIndex = 0,
+            Width = 110, FontSize = 11, Margin = new Thickness(4, 0, 4, 0) };
         monitorBar.Children.Add(graphSelect);
         var chartLabel = new TextBlock { FontSize = 10, Foreground = muted, TextTrimming = TextTrimming.CharacterEllipsis };
         shell.Children.Add(chartLabel);
         var actions = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
-        shell.Children.Add(actions);
+        shell.Children.Add(new Expander { Header = "Herramientas y detalles", Foreground = muted, Content = actions });
         ActionButton(actions, "Diagnóstico", () => NavigateRoute(new("Diagnóstico", 15)));
         ActionButton(actions, "Estadísticas", () => ShowMonitorStatistics());
         ActionButton(actions, "Comparaciones", () => NavigateRoute(new("Mediciones comparables", 5, "performance")));
@@ -164,8 +171,11 @@ new("15 min", 900), new("30 min", 1800), new("1 h", 3600) }, DisplayMemberPath =
             f.State.Text = state;
             f.State.ToolTip = state;
             var ink = verdict == 1 ? Dash("#15803D", "#4ADE80") : verdict == -1 ? Dash("#B91C1C", "#F87171") : muted;
-            f.Value.Foreground = verdict == 0 ? fg : ink;
-            f.State.Foreground = ink;
+            f.Value.Foreground = fg;
+            f.State.Foreground = verdict == -1 ? ink : muted;
+            var meter = meters[name];
+            if (value.EndsWith("%") && double.TryParse(value.TrimEnd('%'), out var percent)) { meter.Value = Math.Clamp(percent, 0, 100); meter.Visibility = Visibility.Visible; }
+            else meter.Visibility = Visibility.Hidden;
         }
         void StaticTile(string name, HealthTile? t)
         {
@@ -178,15 +188,17 @@ new("15 min", 900), new("30 min", 1800), new("1 h", 3600) }, DisplayMemberPath =
                 name is not ("CPU" or "RAM" or "Disco C" or "Disco D" or "GPU NVIDIA" or "GPU Intel") ? -1 : 0;
             Set(name, t.Value, t.State == ComputerHealth.Unknown ? "Sin verificar" : t.State, verdict);
         }
+        IReadOnlyList<VolumeInfo> volumes = [];
+        int volumeAge = 30;
         void Refresh()
         {
             var session = continuous.Current();
             var running = continuous.IsRunning;
-            toggle.Content = running ? "Desactivar en vivo" : "Activar en vivo";
+            toggle.Content = running ? "Detener monitor" : "Activar monitor";
             pause.Content = continuous.IsPaused ? "Reanudar" : "Pausar";
             pause.IsEnabled = running;
             intervalPicker.IsEnabled = durationPicker.IsEnabled = !running;
-            stamp.Text = health is null ? "Diagnóstico general: pendiente" : $"Diagnóstico general: {health.Date.LocalDateTime:g}";
+            stamp.Text = running && !continuous.IsPaused ? "Monitor en vivo · diagnóstico independiente" : health is null ? "Sin diagnóstico general" : $"Datos guardados · diagnóstico: {health.Date.LocalDateTime:g}";
             foreach (var (name, key, oldName) in new[] { ("CPU", "CPU", "Procesador"), ("RAM", "RAM", "Memoria RAM"), ("Disco C", "C:",
                 "Actividad C:"), ("Disco D", "D:", "Actividad D:") })
             {
@@ -233,6 +245,15 @@ new("15 min", 900), new("30 min", 1800), new("1 h", 3600) }, DisplayMemberPath =
             }
             else
                 Set("Restricciones", "—", "Sin verificar", 0);
+            if (++volumeAge >= 30) { volumeAge = 0; try { volumes = VolumeService.Read(); } catch { volumes = []; } }
+            foreach (var (name, root) in new[] { ("Disco C", "C:"), ("Disco D", "D:") })
+            {
+                var activity = fields[name].Value.Text;
+                var volume = volumes.FirstOrDefault(v => v.Root.StartsWith(root, StringComparison.OrdinalIgnoreCase));
+                if (volume is null) { Set(name, "—", "Unidad no disponible", 0); continue; }
+                Set(name, $"{volume.FreeGB:N0} GB libres", $"De {volume.TotalGB:N0} GB · actividad {activity}", 0);
+                meters[name].Value = volume.UsedPercent; meters[name].Visibility = Visibility.Visible;
+            }
             monitorLabel.Text = session is null ? "Sin sesión" : $"{session.State} · {session.Samples:N0} muestras · {TimeSpan.FromSeconds(session.ActiveSeconds):hh\\:mm\\:ss}";
             var recent = session?.Recent.TakeLast(60).ToArray() ?? [];
             string metricKey = graphSelect.SelectedItem as string ?? "C:";
@@ -247,7 +268,7 @@ new("15 min", 900), new("30 min", 1800), new("1 h", 3600) }, DisplayMemberPath =
                         drawing = false;
                         continue;
                     }
-                    var p = new Point(i * 480d / Math.Max(1, recent.Length - 1), 45 - 45 * Math.Clamp(v, 0, 100) / 100);
+                    var p = new Point(i * 480d / Math.Max(1, recent.Length - 1), 100 - 100 * Math.Clamp(v, 0, 100) / 100);
                     if (drawing)
                         ctx.LineTo(p, true, false);
                     else
