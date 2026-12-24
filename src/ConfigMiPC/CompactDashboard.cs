@@ -48,7 +48,7 @@ public sealed partial class MainWindow
             TextTrimming = TextTrimming.CharacterEllipsis };
         header.Children.Add(stamp);
         shell.Children.Add(header);
-        var cards = new System.Windows.Controls.Primitives.UniformGrid { Columns = 4,
+        var cards = new System.Windows.Controls.Primitives.UniformGrid { Columns = 3,
             ToolTip = "Verde: normal observado · Rojo: problema por revisar · Neutro: sin evidencia suficiente." };
         shell.Children.Add(cards);
         var fields = new Dictionary<string, (TextBlock Value, TextBlock State)>();
@@ -70,9 +70,9 @@ public sealed partial class MainWindow
             grid.Children.Add(state);
             var meter = new ProgressBar { Minimum = 0, Maximum = 100, Height = 4, Margin = new Thickness(0, 3, 0, 0), Foreground = Dash("#4269A9", "#82A9E8"), Background = Dash("#E8EDF4", "#39475B"), Visibility = Visibility.Hidden };
             Grid.SetRow(meter, 3); grid.Children.Add(meter); meters[name] = meter;
-            var tile = new Border { Height = 82, Background = surface, BorderBrush = border, BorderThickness = new Thickness(1),
+            var tile = new Border { Height = 88, Background = surface, BorderBrush = border, BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(7), Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(0, 0, 4, 4), Child = grid };
-            cards.Children.Add(tile);
+            if (name is not ("CPU GHz" or "Restricciones")) cards.Children.Add(tile);
             fields[name] = (value, state);
         }
         // RC14: una sola línea de optimización inteligente bajo las tarjetas.
@@ -90,7 +90,9 @@ public sealed partial class MainWindow
         optimizationRow.Children.Add(optimizeButton);
         var optimizationText = new TextBlock { FontSize = 11, VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis, Foreground = muted };
-        optimizationRow.Children.Add(optimizationText);
+        var optimizationLabels = new StackPanel(); optimizationLabels.Children.Add(optimizationText);
+        var optimizationDetailsLabel = new TextBlock { FontSize = 11, Foreground = muted }; optimizationLabels.Children.Add(optimizationDetailsLabel);
+        optimizationRow.Children.Add(optimizationLabels);
         int optimizationAge = 0;
         void RefreshOptimization()
         {
@@ -137,11 +139,14 @@ new("15 min", 900), new("30 min", 1800), new("1 h", 3600) }, DisplayMemberPath =
         var monitorLabel = new TextBlock { Foreground = muted, FontSize = 11, VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis };
         monitorBar.Children.Add(monitorLabel);
-        var chart = new Canvas { Width = 480, Height = 100, Background = surface, ClipToBounds = true };
-        var view = new Viewbox { Height = 100, Stretch = Stretch.Fill, Child = chart };
+        var chart = new Canvas { Width = 480, Height = 120, Background = surface, ClipToBounds = true };
+        var view = new Viewbox { Height = 120, Stretch = Stretch.Fill, Child = chart };
         shell.Children.Add(view);
-        for (int i = 0; i <= 3; i++)
-            chart.Children.Add(new System.Windows.Shapes.Line { X1 = 0, X2 = 480, Y1 = i * 100d / 3, Y2 = i * 100d / 3, Stroke = border, StrokeThickness = 0.6 });
+        for (int i = 0; i <= 4; i++) {
+            double y = 8 + i * 25;
+            chart.Children.Add(new System.Windows.Shapes.Line { X1 = 32, X2 = 478, Y1 = y, Y2 = y, Stroke = border, StrokeThickness = 0.6 });
+            var tick = new TextBlock { Text = $"{100-i*25}%", FontSize = 8, Foreground = muted }; Canvas.SetLeft(tick, 2); Canvas.SetTop(tick, y-5); chart.Children.Add(tick);
+        }
         var line = new System.Windows.Shapes.Path { Stroke = Dash("#4269A9", "#82A9E8"), StrokeThickness = 1.5 };
         chart.Children.Add(line);
         var graphSelect = new ComboBox { ItemsSource = new[] { "CPU", "RAM", "C:", "D:", "GPU Intel", "GPU NVIDIA motor" }, SelectedIndex = 0,
@@ -251,9 +256,16 @@ new("15 min", 900), new("30 min", 1800), new("1 h", 3600) }, DisplayMemberPath =
                 var activity = fields[name].Value.Text;
                 var volume = volumes.FirstOrDefault(v => v.Root.StartsWith(root, StringComparison.OrdinalIgnoreCase));
                 if (volume is null) { Set(name, "—", "Unidad no disponible", 0); continue; }
-                Set(name, $"{volume.FreeGB:N0} GB libres", $"De {volume.TotalGB:N0} GB · actividad {activity}", 0);
+                var free = 100 - volume.UsedPercent;
+                var detail = $"{free:N0}% libre · de {volume.TotalGB:N0} GB";
+                if (volume.IsSystem && free < 40) detail += $" · faltan {Math.Max(0, volume.TotalGB * .4 - volume.FreeGB):N1} GB";
+                Set(name, $"{volume.FreeGB:N0} GB libres", detail, volume.IsSystem && free < 40 ? -1 : 0);
+                fields[name].Value.ToolTip = $"Actividad del disco: {activity}";
                 meters[name].Value = volume.UsedPercent; meters[name].Visibility = Visibility.Visible;
             }
+            fields["CPU"].State.Text += $" · {fields["CPU GHz"].Value.Text} GHz";
+            optimizationText.ToolTip = $"{fields["Restricciones"].Value.Text} · {fields["Restricciones"].State.Text}";
+            optimizationDetailsLabel.Text = $"Restricciones: {fields["Restricciones"].State.Text}";
             monitorLabel.Text = session is null ? "Sin sesión" : $"{session.State} · {session.Samples:N0} muestras · {TimeSpan.FromSeconds(session.ActiveSeconds):hh\\:mm\\:ss}";
             var recent = session?.Recent.TakeLast(60).ToArray() ?? [];
             string metricKey = graphSelect.SelectedItem as string ?? "C:";
@@ -268,7 +280,7 @@ new("15 min", 900), new("30 min", 1800), new("1 h", 3600) }, DisplayMemberPath =
                         drawing = false;
                         continue;
                     }
-                    var p = new Point(i * 480d / Math.Max(1, recent.Length - 1), 100 - 100 * Math.Clamp(v, 0, 100) / 100);
+                    var p = new Point(32 + i * 446d / Math.Max(1, recent.Length - 1), 108 - Math.Clamp(v, 0, 100));
                     if (drawing)
                         ctx.LineTo(p, true, false);
                     else
