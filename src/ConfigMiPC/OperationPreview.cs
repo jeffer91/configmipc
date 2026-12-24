@@ -23,7 +23,7 @@ public sealed partial class MainWindow
     {
         foreach (var pair in areaButtons)
         {
-            pair.Value.Background = Brush(pair.Key == area.Label ? "#E0EAFF" : "#FFFFFF");
+            pair.Value.Background = Brush(pair.Key == area.Label ? "#405675" : "#172131");
             pair.Value.FontWeight = pair.Key == area.Label ? FontWeights.SemiBold : FontWeights.Normal;
         }
     }
