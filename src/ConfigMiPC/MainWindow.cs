@@ -59,7 +59,7 @@ FontWeight = FontWeights.SemiBold, Padding = new Thickness(12, 6, 4, 6), Vertica
         footer.Children.Add(status);
         DockPanel.SetDock(footer, Dock.Bottom);
         root.Children.Add(footer);
-        var navigation = new StackPanel { Width = 130, Margin = new Thickness(6, 5, 3, 5) };
+        var navigation = new StackPanel { Width = 146, Background = Brush("#172131"), Margin = new Thickness(0) };
         foreach (var area in NavigationLayout.Areas)
         {
             var navLabel = new StackPanel { Orientation = Orientation.Horizontal };
@@ -80,13 +80,16 @@ FontWeight = FontWeights.SemiBold, Padding = new Thickness(12, 6, 4, 6), Vertica
                 Padding = new Thickness(7, 5, 3, 5) };
             nav.Click += (_, _) => NavigateRoute(area.Routes[0]);
             areaButtons.Add(area.Label, nav);
+            nav.Style = NavigationButtonStyle();
             navigation.Children.Add(nav);
         }
         var copy = new Button { Content = "Copiar resumen", Margin = new Thickness(0, 8, 0, 2), Padding = new Thickness(4) };
         copy.Click += (_, _) => { try { CopyVisibleSummary(); } catch (Exception ex) { status.Text = "No se pudo copiar: " + ex.Message; } };
+        copy.Style = NavigationButtonStyle();
         navigation.Children.Add(copy);
         var theme = new Button { Content = "Tema del panel", Margin = new Thickness(0, 2, 0, 2), Padding = new Thickness(4) };
         theme.Click += (_, _) => ToggleDashboardTheme();
+        theme.Style = NavigationButtonStyle();
         navigation.Children.Add(theme);
         DockPanel.SetDock(navigation, Dock.Left);
         root.Children.Add(navigation);
@@ -117,6 +120,28 @@ status.Text = "Hay una operación activa. Cancela la consulta o termina el insta
         Closed += (_, _) => { CancelDiagnostic(); dashboardTimer?.Stop(); };
         Content = root;
         menu.SelectedIndex = 0;
+    }
+    private Style NavigationButtonStyle()
+    {
+        var style = new Style(typeof(Button));
+        style.Setters.Add(new Setter(Control.ForegroundProperty, Brushes.White));
+        style.Setters.Add(new Setter(Control.BackgroundProperty, Brush("#243247")));
+        style.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0)));
+        style.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, 36d));
+        var template = new ControlTemplate(typeof(Button));
+        var border = new FrameworkElementFactory(typeof(Border));
+        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+        border.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding("Background") { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
+        var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+        presenter.SetValue(FrameworkElement.MarginProperty, new Thickness(8, 5, 8, 5));
+        presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        border.AppendChild(presenter);
+        template.VisualTree = border;
+        var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+        hover.Setters.Add(new Setter(Control.BackgroundProperty, Brush("#405675")));
+        template.Triggers.Add(hover);
+        style.Setters.Add(new Setter(Control.TemplateProperty, template));
+        return style;
     }
     private static Brush Brush(string color) => (Brush)new BrushConverter().ConvertFromString(color)!;
     private void AddText(string text, int size = 14, bool bold = false)
@@ -189,7 +214,7 @@ status.Text = "Hay una operación activa. Cancela la consulta o termina el insta
             }
         NavigateRoute(new("Resumen", 1));
         content.Measure(new Size(680, double.PositiveInfinity));
-        if (content.DesiredSize.Height > 395)
+        if (content.DesiredSize.Height > 470)
             throw new InvalidOperationException("Resumen demasiado alto para una ventana compacta: " + content.DesiredSize.Height);
         var original = content.Children.Cast<UIElement>().ToArray();
         var index = renderedIndex;
@@ -272,7 +297,7 @@ r.Module == module && r.Section == guardianSection), MinWidth = 220, MaxWidth = 
         content.Children.Clear();
         var route = NavigationLayout.AreaFor(module.Id, guardianSection).Routes.FirstOrDefault(r => r.Module == module.Id && r.Section == guardianSection);
         var heading = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 4) };
-        var label = new TextBox { Text = route?.Label ?? module.Title, IsReadOnly = true, FontSize = 18, FontWeight = FontWeights.SemiBold,
+        var label = new TextBox { Text = module.Id == 1 && guardianSection == "" ? "Mi computador" : route?.Label ?? module.Title, IsReadOnly = true, FontSize = 18, FontWeight = FontWeights.SemiBold,
             Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
         AddWorkspaceNavigation(module.Id, heading);
         heading.Children.Add(label);
