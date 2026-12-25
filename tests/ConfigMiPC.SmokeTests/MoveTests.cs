@@ -80,6 +80,31 @@ internal static class MoveTests
                 "Limpiar: borra temporales viejos y conserva los recientes o en uso");
             File.Delete(busy);
             File.Delete(recent);
+            var hidden = Directory.CreateDirectory(At("oculta"));
+            hidden.Attributes |= FileAttributes.Hidden;
+            bool refused = false;
+            try
+            {
+                PreferredPaths.CheckDirectory(hidden.FullName);
+            }
+            catch (IOException) { refused = true; }
+            hidden.Attributes = FileAttributes.Directory;
+            hidden.Delete();
+            assert(refused, "Carpetas: una oculta cualquiera sigue protegida");
+            // Carpeta Descargas de Windows: cambiar a D, comprobar escritura y volver.
+            var original = DownloadService.Current();
+            var destination = DownloadService.Destination();
+            DownloadService.RedirectKeepingFiles(original, destination);
+            try
+            {
+                assert(DownloadService.Verify(DownloadService.Route("Downloads")).Verified, "Descargas: Windows guarda en D y se comprueba escribiendo");
+            }
+            finally { DownloadService.RestoreEmpty(destination, original, "Downloads", MigrationNative.VolumeId(volume.Root), true); }
+            assert(string.Equals(DownloadService.Current(), original, StringComparison.OrdinalIgnoreCase), "Descargas: vuelve a su lugar anterior");
+            var variable = CacheService.Current("npm");
+            CacheService.Configure("npm", CacheService.Destination("npm"));
+            assert(CacheService.Current("npm") == CacheService.Destination("npm"), "Cachés: npm usa D");
+            Environment.SetEnvironmentVariable(CacheService.Variable("npm"), variable, EnvironmentVariableTarget.User);
             assert(RecycleBin.Read(Path.GetPathRoot(Environment.SystemDirectory)!) is { Bytes: >= 0, Items: >= 0 }, "Papelera: tamaño legible");
         }
         finally

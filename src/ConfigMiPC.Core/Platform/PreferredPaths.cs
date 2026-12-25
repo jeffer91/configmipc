@@ -12,12 +12,21 @@ internal static class PreferredPaths
             throw new IOException("Vuelve a guardar la unidad preferida para registrar su identidad completa.");
         return VolumeService.Read().FirstOrDefault(v => VolumeService.Matches(v, pref) && v.Format == "NTFS") ?? throw new IOException("La unidad preferida no está disponible, no es NTFS o tiene menos de 10 GB libres.");
     }
+    // AppData y ProgramData están ocultas en todo Windows: rechazarlas impedía limpiar temporales y revisar restos.
+    private static bool HiddenByWindows(string path) =>
+        string.Equals(path, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "AppData"), StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(path, Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), StringComparison.OrdinalIgnoreCase);
     internal static void CheckDirectory(string path)
     {
         var dir = new DirectoryInfo(path);
         while (dir is not null)
         {
-            if (!dir.Exists || (dir.Attributes & (dir.Parent is null ? FileAttributes.ReparsePoint : FileAttributes.ReparsePoint | FileAttributes.Hidden | FileAttributes.System | FileAttributes.Offline | FileAttributes.Encrypted)) != 0)
+            var rejected = FileAttributes.ReparsePoint;
+            if (dir.Parent is not null)
+                rejected |= FileAttributes.System | FileAttributes.Offline | FileAttributes.Encrypted;
+            if (dir.Parent is not null && !HiddenByWindows(dir.FullName))
+                rejected |= FileAttributes.Hidden;
+            if (!dir.Exists || (dir.Attributes & rejected) != 0)
                 throw new IOException("Carpeta protegida, enlazada o inexistente: " + dir.FullName);
             dir = dir.Parent;
         }
