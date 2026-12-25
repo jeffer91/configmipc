@@ -42,23 +42,55 @@ internal static class GamingApplications
         catch (InvalidOperationException) { return "Estado no confirmado"; }
         catch (System.ComponentModel.Win32Exception) { return "Estado no accesible"; }
     }
-    internal static string RequestClose(GamingApplication selected) => RequestCloseCore(selected).Message;
-    internal static (bool Requested, string Message) RequestCloseCore(GamingApplication selected)
+    // Programas abiertos que suelen pesar, sumando todos sus procesos. Nunca servicios, lanzadores ni el juego.
+    private static readonly (string Process, string Name)[] Heavy = [("chrome", "Google Chrome"), ("msedge", "Microsoft Edge"), ("brave", "Brave"), ("firefox", "Firefox"),
+        ("opera", "Opera"), ("Code", "VS Code"), ("Claude", "Claude"), ("ChatGPT", "ChatGPT"), ("WhatsApp", "WhatsApp"), ("Telegram", "Telegram"),
+        ("Spotify", "Spotify"), ("GitHubDesktop", "GitHub Desktop"), ("FoxitPDFReader", "Foxit PDF"), ("ms-teams", "Teams"), ("WINWORD", "Word"), ("EXCEL", "Excel"),
+        ("POWERPNT", "PowerPoint")];
+    internal static (string Process, string Name, long MemoryMB)[] Closable()
     {
-        var session = GamingSession.Current();
-        if (session is null || GamingSession.Probe(session.Game) != GamingSession.IdentityStatus.Active)
-            throw new InvalidOperationException("Autoriza una sesión Gaming activa.");
-        if (!Names.Contains(selected.Name, StringComparer.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Aplicación no admitida.");
-        using var p = Process.GetProcessById(selected.Id);
-        if (p.HasExited || p.StartTime.ToUniversalTime().Ticks != selected.Started || !string.Equals(p.ProcessName, selected.Name, StringComparison.OrdinalIgnoreCase) || p.MainWindowHandle == IntPtr.Zero)
-            throw new InvalidOperationException("El proceso cambió; actualiza la lista.");
-        LocalHistory.Add("Gaming", selected.Name, "Cierre normal autorizado; solicitud pendiente");
-        var closure = GamingClosureJournal.Begin(session.Game, selected);
-        bool requested = p.CloseMainWindow();
-        GamingClosureJournal.Update(closure, requested);
-        var result = requested ? "Solicitud de cierre enviada; comprueba si hay documentos pendientes." : "No se pudo solicitar el cierre normal.";
-        LocalHistory.Add("Gaming", selected.Name, result);
-        return (requested, result);
+        var rows = new List<(string, string, long)>();
+        foreach (var (process, name) in Heavy)
+        {
+            long bytes = 0;
+            bool window = false;
+            foreach (var p in Process.GetProcessesByName(process))
+            {
+                using (p)
+                {
+                    try
+                    {
+                        bytes += p.WorkingSet64;
+                        window |= p.MainWindowHandle != IntPtr.Zero;
+                    }
+                    catch (InvalidOperationException) { }
+                    catch (System.ComponentModel.Win32Exception) { }
+                }
+            }
+            if (window)
+                rows.Add((process, name, bytes / 1048576));
+        }
+        return rows.OrderByDescending(x => x.Item3).ToArray();
+    }
+    // Pide el cierre normal, como pulsar la X: el programa puede preguntar si guardas. Nunca se fuerza.
+    internal static bool AskToClose(string process)
+    {
+        if (!Heavy.Any(h => h.Process == process))
+            throw new InvalidOperationException("Programa no admitido.");
+        bool asked = false;
+        foreach (var p in Process.GetProcessesByName(process))
+        {
+            using (p)
+            {
+                try
+                {
+                    if (p.MainWindowHandle != IntPtr.Zero)
+                        asked |= p.CloseMainWindow();
+                }
+                catch (InvalidOperationException) { }
+            }
+        }
+        LocalHistory.Add("Modo juego", process, asked ? "Cierre normal solicitado por ti" : "No tenía una ventana que cerrar");
+        return asked;
     }
 }

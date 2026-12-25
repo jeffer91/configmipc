@@ -5,16 +5,20 @@ namespace ConfigMiPC.Modules;
 internal sealed class GuardianTray : IGuardianTray
 {
     private Forms.NotifyIcon? icon;
+    private Action<string?>? openPage;
+    private string? noticePage;
 
-    public void Start(Action open, Action togglePause, Action disable)
+    public void Start(Action<string?> open, Action togglePause, Action disable)
     {
-        icon = new Forms.NotifyIcon { Icon = System.Drawing.SystemIcons.Shield, Text = "ConfigMiPC Guardian", Visible = true };
+        icon = new Forms.NotifyIcon { Icon = System.Drawing.SystemIcons.Shield, Text = "ConfigMiPC cuida tu PC", Visible = true };
+        openPage = open;
         var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("Abrir ConfigMiPC", null, (_, _) => Safe(open));
+        menu.Items.Add("Abrir ConfigMiPC", null, (_, _) => Safe(() => open(null)));
         menu.Items.Add("Pausar / reanudar", null, (_, _) => Safe(togglePause));
-        menu.Items.Add("Desactivar Guardian", null, (_, _) => Safe(disable));
+        menu.Items.Add("Dejar de cuidar mi PC", null, (_, _) => Safe(disable));
         icon.ContextMenuStrip = menu;
-        icon.DoubleClick += (_, _) => Safe(open);
+        icon.DoubleClick += (_, _) => Safe(() => open(null));
+        icon.BalloonTipClicked += (_, _) => Safe(() => openPage?.Invoke(noticePage));
     }
 
     private void Safe(Action action)
@@ -23,13 +27,14 @@ internal sealed class GuardianTray : IGuardianTray
         {
             action();
         }
-        catch (Exception ex) { Notify("Guardian", ex.Message); }
+        catch (Exception ex) { Notify("ConfigMiPC", ex.Message); }
     }
 
-    public void Notify(string title, string body)
+    public void Notify(string title, string body, string? page = null)
     {
         try
         {
+            noticePage = page;
             icon?.ShowBalloonTip(5000, title, body, Forms.ToolTipIcon.Info);
         }
         catch { }

@@ -362,6 +362,7 @@ Assert(NavigationLayout.Areas.Select(x => x.Label).SequenceEqual(["Inicio", "Esp
     NavigationLayout.AreaFor(4, "analysis").Label == "Espacio" && NavigationLayout.AreaFor(4).Label == "Espacio" &&
     NavigationLayout.AreaFor(15).Label == "Inicio", "Menú sencillo: espacio reunido y rendimiento dentro de los detalles de Inicio");
 HomeSummaryTests.Run(Assert);
+OneClickTests.Run(Assert);
 Assert(NavigationLayout.Areas.SelectMany(x => x.Routes).Select(x => (x.Module, x.Section)).Distinct().Count() == NavigationLayout.Areas.Sum(x =>
     x.Routes.Length), "Rutas de navegación no duplicadas");
 Assert(ResidueRecovery.CanReviewRestore("Copia verificada; retiro pendiente") &&

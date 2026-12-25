@@ -9,112 +9,92 @@ namespace ConfigMiPC;
 
 public sealed partial class MainWindow
 {
-    // Inicio: un mensaje, como máximo un botón y tres indicadores. Lo técnico está en «Ver detalles».
+    // Inicio: un mensaje, el botón «Optimizar» y cuatro indicadores. Lo técnico está en «Ver detalles».
     private void HomeView()
     {
-        var page = new StackPanel { MaxWidth = 820, Margin = new Thickness(18, 22, 18, 12) };
+        var page = new StackPanel { MaxWidth = 820, Margin = new Thickness(18, 16, 18, 8) };
         content.Children.Add(page);
-        var title = HomeText("", 30, "#172033", true);
+        var title = HomeText("", 28, "#172033", true);
         var detail = HomeText("", 16, "#64748B");
-        detail.Margin = new Thickness(0, 4, 0, 22);
-        page.Children.Add(title);
-        page.Children.Add(detail);
-
-        var heroName = HomeText("", 18, "#172033", true);
-        var heroDetail = HomeText("", 14, "#64748B");
-        var heroText = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        heroText.Children.Add(heroName);
-        heroText.Children.Add(heroDetail);
-        var action = new Button { FontSize = 15, FontWeight = FontWeights.SemiBold, MinHeight = 42, Padding = new Thickness(20, 8, 20, 8),
-            Margin = new Thickness(16, 0, 0, 0), Background = Brush("#2563EB"), BorderBrush = Brush("#2563EB"), Foreground = Brush("#FFFFFF"),
-            VerticalAlignment = VerticalAlignment.Center };
-        var heroRow = new DockPanel();
-        DockPanel.SetDock(action, Dock.Right);
-        heroRow.Children.Add(action);
-        heroRow.Children.Add(heroText);
-        var bar = new ProgressBar { Minimum = 0, Maximum = 100, Height = 8, BorderThickness = new Thickness(0), Background = Brush("#E2E8F0"),
-            Margin = new Thickness(0, 16, 0, 0) };
-        System.Windows.Automation.AutomationProperties.SetName(bar, "Espacio usado del disco del sistema");
+        title.TextAlignment = detail.TextAlignment = TextAlignment.Center;
+        detail.Margin = new Thickness(0, 4, 0, 18);
+        var action = PrimaryButton("Optimizar");
+        action.FontSize = 18;
+        action.MinWidth = 230;
+        action.MinHeight = 52;
+        action.HorizontalAlignment = HorizontalAlignment.Center;
+        var links = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 10, 0, 0) };
+        Button Link(string label, Func<Task> work)
+        {
+            var link = LinkButton(label, work);
+            links.Children.Add(link);
+            return link;
+        }
+        var free = Link("Liberar espacio", () => { NavigateRoute(new("Liberar espacio", 4, "analysis")); return Task.CompletedTask; });
+        var undo = Link("Deshacer lo último", UndoOneClick);
+        Link("Ver detalles", () => { NavigateRoute(new("Detalles del computador", 1, "monitor")); return Task.CompletedTask; });
         var hero = new StackPanel();
-        hero.Children.Add(heroRow);
-        hero.Children.Add(bar);
-        page.Children.Add(HomeCard(hero, new Thickness(22), new Thickness(0, 0, 0, 14)));
+        hero.Children.Add(title);
+        hero.Children.Add(detail);
+        hero.Children.Add(action);
+        hero.Children.Add(links);
+        page.Children.Add(HomeCard(hero, new Thickness(22, 26, 22, 14), new Thickness(0, 0, 0, 14)));
 
-        var tiles = new UniformGrid { Rows = 1, Margin = new Thickness(-7, 0, -7, 0) };
+        var tiles = new UniformGrid { Rows = 1, Margin = new Thickness(-6, 0, -6, 0) };
         page.Children.Add(tiles);
         TextBlock Tile(string name)
         {
-            var value = HomeText("Midiendo…", 18, "#172033", true);
+            var value = HomeText("Midiendo…", 16, "#172033", true);
             var panel = new StackPanel();
             panel.Children.Add(HomeText(name, 13, "#64748B"));
             panel.Children.Add(value);
-            tiles.Children.Add(HomeCard(panel, new Thickness(18, 14, 18, 14), new Thickness(7, 0, 7, 0)));
+            tiles.Children.Add(HomeCard(panel, new Thickness(14, 12, 10, 12), new Thickness(6, 0, 6, 0)));
             return value;
         }
         var processor = Tile("Procesador");
         var memory = Tile("Memoria");
-
-        IReadOnlyList<VolumeInfo> volumes = [];
-        VolumeInfo? system = null;
-        VolumeInfo? second = null;
-        int adjustments = 0;
+        VolumeInfo? system = null, second = null;
+        string? game = null;
         void ReadSlow()
         {
+            IReadOnlyList<VolumeInfo> volumes = [];
             try
             {
                 volumes = VolumeService.Read();
+                game = GameList.Running();
             }
-            catch (Exception ex) { volumes = []; status.Text = "No se pudieron leer los discos: " + ex.Message; }
+            catch (Exception ex) { status.Text = "No se pudo leer el estado: " + ex.Message; }
             system = volumes.FirstOrDefault(v => v.IsSystem);
             second = volumes.FirstOrDefault(v => !v.IsSystem);
-            try
-            {
-                adjustments = OptimizationRuntime.Default.Summary().Fix;
-            }
-            catch (Exception ex) { adjustments = 0; System.Diagnostics.Trace.WriteLine("Inicio: " + ex.Message); }
         }
         ReadSlow();
+        var firstValue = Tile("Disco " + (system is null ? "" : HomeSummary.Letter(system)));
         var secondValue = second is null ? null : Tile("Disco " + HomeSummary.Letter(second));
+        // El vigilante solo se ofrece en la app instalada: con npm start no puede quedarse abierto.
+        if (!BuildChannel.IsDevelopment && !GuardianStore.Settings().Enabled)
+            page.Children.Add(SimpleRow("Cuidar mi PC en segundo plano", "Vigila en silencio y prepara el PC cuando juegas.", "Activar", EnableCare, new Thickness(0, 14, 0, 0)));
 
         var recent = new Queue<double>();
         double? lastMemory = PerformanceService.MemoryLoad();
-        var next = HomeAction.None;
         void Show()
         {
             // El uso del procesador cambia mucho en un instante: se usa el promedio de las últimas lecturas.
             double? cpu = recent.Count > 0 ? recent.Average() : null;
-            var message = HomeSummary.Build(system, cpu, lastMemory, adjustments);
-            next = message.Action;
-            title.Text = message.Title;
-            detail.Text = message.Detail;
-            action.Content = next == HomeAction.Optimize ? "Mejorar" : "Liberar espacio";
-            action.Visibility = next == HomeAction.None ? Visibility.Collapsed : Visibility.Visible;
-            heroName.Text = system is null ? "Disco del sistema" : "Disco " + HomeSummary.Letter(system);
-            heroDetail.Text = system is null ? "Sin datos" : $"Quedan {system.FreeGB:N0} GB libres de {system.TotalGB:N0}";
-            bar.Value = system?.UsedPercent ?? 0;
-            bar.Foreground = Brush(message.Tone == HomeTone.Urgent && next == HomeAction.FreeSpace ? "#DC2626" : "#2563EB");
+            var message = HomeSummary.Build(system, cpu, lastMemory, improvements?.Count(x => x.Suggested), game is null ? null : GameList.Display(game));
+            title.Text = homeResult?.Title ?? message.Title;
+            detail.Text = homeResult?.Detail ?? message.Detail;
+            title.Foreground = Brush(homeResult is null && message.Tone == HomeTone.Urgent ? "#B91C1C" : "#172033");
+            free.Visibility = message.FreeSpace ? Visibility.Visible : Visibility.Collapsed;
+            undo.Visibility = OneClick.LastUndo() is null ? Visibility.Collapsed : Visibility.Visible;
             if (recent.Count > 0)
                 processor.Text = HomeSummary.Processor(cpu);
             memory.Text = HomeSummary.Memory(lastMemory);
+            firstValue.Text = system is null ? "Sin datos" : HomeSummary.Space(system);
             if (secondValue is not null)
                 secondValue.Text = second is null ? "No conectado" : HomeSummary.Space(second);
         }
-        action.Click += async (_, _) =>
-        {
-            try
-            {
-                if (next == HomeAction.FreeSpace)
-                    NavigateRoute(new("Liberar espacio", 4, "analysis"));
-                else if (next == HomeAction.Optimize)
-                    await OptimizeAll(() => { ReadSlow(); Show(); });
-            }
-            catch (Exception ex) { status.Text = "No completado: " + ex.Message; }
-        };
-        var more = new Button { Content = "Ver detalles", HorizontalAlignment = HorizontalAlignment.Left, FontSize = 14, Padding = new Thickness(12, 7, 12, 7),
-            Margin = new Thickness(-12, 14, 0, 0), Background = System.Windows.Media.Brushes.Transparent, BorderThickness = new Thickness(0),
-            Foreground = Brush("#2563EB") };
-        more.Click += (_, _) => NavigateRoute(new("Detalles del computador", 1, "monitor"));
-        page.Children.Add(more);
+        action.Click += async (_, _) => { try { await OneClickFlow(); } catch (Exception ex) { status.Text = "No completado: " + ex.Message; } };
+        refreshHome = Show;
         Show();
 
         int age = 0;
@@ -139,7 +119,7 @@ public sealed partial class MainWindow
                         recent.Dequeue();
                 }
                 lastMemory = PerformanceService.MemoryLoad();
-                if (++age >= 15)
+                if (++age >= 5)
                 {
                     age = 0;
                     ReadSlow();
@@ -152,6 +132,53 @@ public sealed partial class MainWindow
         timer.Tick += async (_, _) => await Read(1000);
         timer.Start();
         _ = Read(300);
+        _ = ReviewInBackground();
+    }
+    private Button PrimaryButton(string label) => new()
+    {
+        Content = label,
+        FontSize = 15,
+        FontWeight = FontWeights.SemiBold,
+        MinHeight = 40,
+        Padding = new Thickness(20, 8, 20, 8),
+        Background = Brush("#2563EB"),
+        BorderBrush = Brush("#2563EB"),
+        Foreground = Brush("#FFFFFF")
+    };
+    private Button LinkButton(string label, Func<Task> work)
+    {
+        var link = new Button { Content = label, FontSize = 14, Padding = new Thickness(12, 7, 12, 7), Background = System.Windows.Media.Brushes.Transparent,
+            BorderThickness = new Thickness(0), Foreground = Brush("#2563EB") };
+        link.Click += async (_, _) => { try { await work(); } catch (Exception ex) { status.Text = "No completado: " + ex.Message; } };
+        return link;
+    }
+    // Fila de las pantallas sencillas: qué es, una explicación corta y un botón.
+    private Border SimpleRow(string title, string text, string label, Func<Task> action, Thickness? margin = null, bool primary = false)
+    {
+        var button = primary ? PrimaryButton(label) : new Button { Content = label, MinHeight = 38, FontSize = 14, Padding = new Thickness(16, 7, 16, 7) };
+        button.MinWidth = 120;
+        button.Margin = new Thickness(16, 0, 0, 0);
+        button.VerticalAlignment = VerticalAlignment.Center;
+        System.Windows.Automation.AutomationProperties.SetName(button, label + ": " + title);
+        button.Click += async (_, _) => { try { await action(); } catch (Exception ex) { status.Text = "No completado: " + ex.Message; } };
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        words.Children.Add(HomeText(title, 16, "#172033", true));
+        words.Children.Add(HomeText(text, 13, "#64748B"));
+        var line = new DockPanel();
+        DockPanel.SetDock(button, Dock.Right);
+        line.Children.Add(button);
+        line.Children.Add(words);
+        return HomeCard(line, new Thickness(20, 14, 20, 14), margin ?? new Thickness(0, 0, 0, 10));
+    }
+    private StackPanel SimplePage(string title, string detail)
+    {
+        var page = new StackPanel { MaxWidth = 820, Margin = new Thickness(18, 22, 18, 12) };
+        content.Children.Add(page);
+        page.Children.Add(HomeText(title, 30, "#172033", true));
+        var text = HomeText(detail, 16, "#64748B");
+        text.Margin = new Thickness(0, 4, 0, 22);
+        page.Children.Add(text);
+        return page;
     }
     private static TextBlock HomeText(string text, double size, string color, bool strong = false) => new()
     {

@@ -1,0 +1,154 @@
+using System.Windows;
+using System.Windows.Controls;
+
+using ConfigMiPC.Core;
+using ConfigMiPC.Modules;
+namespace ConfigMiPC;
+
+public sealed partial class MainWindow
+{
+    private OneClickItem[]? improvements;
+    private DateTimeOffset reviewedAt;
+    private (string Title, string Detail)? homeResult;
+    private Action? refreshHome;
+    private bool reviewing;
+
+    internal void OpenPage(string page)
+    {
+        if (WindowState == WindowState.Minimized)
+            WindowState = WindowState.Normal;
+        Activate();
+        NavigateRoute(page switch
+        {
+            "juegos" => new("Modo juego", 5, "games"),
+            "espacio" => new("Liberar espacio", 4, "analysis"),
+            _ => new("Resumen", 1)
+        });
+    }
+    // Revisión al abrir: solo lee, no bloquea la ventana y espera si hay un juego.
+    private async Task ReviewInBackground()
+    {
+        if (!IsLoaded)
+        {
+            Loaded += async (_, _) => await ReviewInBackground();
+            return;
+        }
+        if (reviewing || OperationActive || improvements is not null && DateTimeOffset.Now - reviewedAt < TimeSpan.FromMinutes(15) || GamingSession.KnownGameOrRecordingRunning())
+            return;
+        reviewing = true;
+        try
+        {
+            improvements = await Task.Run(() => OneClick.Review(CancellationToken.None, 15, GamingSession.KnownGameOrRecordingRunning));
+            reviewedAt = DateTimeOffset.Now;
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { status.Text = "No se pudo revisar el PC: " + ex.Message; }
+        finally { reviewing = false; }
+        refreshHome?.Invoke();
+    }
+    private async Task OneClickFlow()
+    {
+        homeResult = null;
+        OneClickItem[]? items = null;
+        await RunDiagnostic("Revisando tu PC…", async token =>
+        {
+            items = await Task.Run(() => OneClick.Review(token, 15, GamingSession.KnownGameOrRecordingRunning), token);
+            status.Text = "";
+        }, deferDuringGaming: true);
+        if (items is null)
+        {
+            refreshHome?.Invoke();
+            return;
+        }
+        improvements = items;
+        reviewedAt = DateTimeOffset.Now;
+        if (items.Length == 0)
+        {
+            homeResult = ("Todo está bien", "No hay nada que optimizar ahora.");
+            refreshHome?.Invoke();
+            return;
+        }
+        if (ChooseImprovements(items) is not { } accepted)
+        {
+            status.Text = "No se cambió nada.";
+            refreshHome?.Invoke();
+            return;
+        }
+        // Lo que el usuario desmarcó no se vuelve a proponer.
+        OneClick.Ignore(items.Where(i => i.Suggested && !accepted.Contains(i)).SelectMany(OneClick.KeysToIgnore));
+        OneClickResult? result = null;
+        if (accepted.Length > 0)
+            await RunDiagnostic("Optimizando…", async token =>
+            {
+                result = await Task.Run(() => OneClick.Apply(accepted, token, StageProgress(token)), CancellationToken.None);
+                status.Text = "";
+            }, deferDuringGaming: true);
+        improvements = null;
+        if (result is not null)
+            ShowResult(result, result.Cancelled ? "Se detuvo a medias" : result.Done.Length == 0 ? "No se pudo completar" : "Listo, ya está optimizado");
+        RefreshView();
+    }
+    private async Task UndoOneClick()
+    {
+        if (!Ask("Deshacer", "¿Devolver el PC a como estaba antes de la última optimización?\n\nVuelven los ajustes, los programas de inicio y los archivos movidos. Los temporales borrados no se pueden recuperar."))
+            return;
+        OneClickResult? result = null;
+        await RunDiagnostic("Deshaciendo…", async token =>
+        {
+            result = await Task.Run(() => OneClick.Undo(token, StageProgress(token)), CancellationToken.None);
+            status.Text = "";
+        }, deferDuringGaming: true);
+        improvements = null;
+        if (result is not null)
+            ShowResult(result, result.Pending.Length == 0 && !result.Cancelled ? "Deshecho" : "Deshecho en parte");
+        RefreshView();
+    }
+    private IProgress<(int Done, int Total, string Stage)> StageProgress(CancellationToken token) => new Progress<(int Done, int Total, string Stage)>(p =>
+    {
+        if (OperationActive && !token.IsCancellationRequested)
+            ReportProgress(p.Done, p.Total, p.Stage);
+    });
+    private void ShowResult(OneClickResult result, string title)
+    {
+        homeResult = (title, string.Join("\n", result.Done.DefaultIfEmpty("No se hizo ningún cambio.")));
+        if (result.Pending.Length > 0)
+            MessageBox.Show(this, "Esto se quedó como estaba:\n\n" + string.Join("\n\n", result.Pending.Take(8).Select(x => "•  " + x)) +
+                (result.Pending.Length > 8 ? $"\n\n…y {result.Pending.Length - 8} más" : ""), "Pendiente", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+    // Una sola aceptación: la lista completa, con lo recomendado ya marcado.
+    private OneClickItem[]? ChooseImprovements(OneClickItem[] items)
+    {
+        var dialog = new Window { Owner = this, Title = "Optimizar", Width = 540, SizeToContent = SizeToContent.Height, MaxHeight = 640, ResizeMode = ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Brush("#F8FAFC"), FontFamily = FontFamily, FontSize = 14, Resources = Resources };
+        var root = new DockPanel { Margin = new Thickness(22, 18, 22, 18) };
+        var head = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
+        head.Children.Add(HomeText("Esto es lo que haré", 20, "#172033", true));
+        head.Children.Add(HomeText("Quita la marca de lo que no quieras. Los cambios se pueden deshacer; los temporales borrados, no.", 13, "#64748B"));
+        DockPanel.SetDock(head, Dock.Top);
+        root.Children.Add(head);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
+        var later = new Button { Content = "Ahora no", IsCancel = true, FontSize = 14, Padding = new Thickness(16, 8, 16, 8), Margin = new Thickness(0, 0, 8, 0) };
+        var accept = PrimaryButton("Aceptar y optimizar");
+        accept.IsDefault = true;
+        accept.Click += (_, _) => dialog.DialogResult = true;
+        buttons.Children.Add(later);
+        buttons.Children.Add(accept);
+        DockPanel.SetDock(buttons, Dock.Bottom);
+        root.Children.Add(buttons);
+        var list = new StackPanel();
+        var boxes = items.Select(item =>
+        {
+            var words = new StackPanel { Margin = new Thickness(6, 0, 0, 0) };
+            words.Children.Add(HomeText(item.Title, 15, "#172033", true));
+            words.Children.Add(HomeText(item.Detail, 13, "#64748B"));
+            var box = new CheckBox { Content = words, IsChecked = item.Suggested, VerticalContentAlignment = VerticalAlignment.Center,
+                ToolTip = item.Paths is null ? null : string.Join("\n", item.Paths.Take(20)) };
+            System.Windows.Automation.AutomationProperties.SetName(box, item.Title);
+            list.Children.Add(HomeCard(box, new Thickness(14, 10, 14, 10), new Thickness(0, 0, 6, 8)));
+            return (Box: box, Item: item);
+        }).ToArray();
+        root.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        dialog.Content = root;
+        return dialog.ShowDialog() == true ? boxes.Where(b => b.Box.IsChecked == true).Select(b => b.Item).ToArray() : null;
+    }
+}

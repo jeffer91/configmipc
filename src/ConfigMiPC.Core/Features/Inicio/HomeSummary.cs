@@ -1,32 +1,35 @@
 using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
 
-internal enum HomeAction { None, FreeSpace, Optimize }
 internal enum HomeTone { Good, Notice, Urgent }
-internal sealed record HomeMessage(string Title, string Detail, HomeAction Action, HomeTone Tone);
+internal sealed record HomeMessage(string Title, string Detail, HomeTone Tone, bool FreeSpace = false);
 
 // Traduce las mediciones a un solo mensaje sencillo. No mide, no guarda y no cambia nada.
 internal static class HomeSummary
 {
     private const double FreeGoal = .40;
-    internal static HomeMessage Build(VolumeInfo? system, double? cpu, double? memory, int adjustments)
+    // improvements: null mientras se revisa.
+    internal static HomeMessage Build(VolumeInfo? system, double? cpu, double? memory, int? improvements, string? game = null)
     {
         double? free = system is { TotalBytes: > 0 } ? (double)system.FreeBytes / system.TotalBytes : null;
         var level = system is null ? "" : SystemStorageReview.Level(system.FreeBytes, system.TotalBytes);
+        if (game is not null)
+            return new("Estás jugando", $"Todo lo pesado espera a que cierres {game}.", HomeTone.Good);
         if (level is "CRÍTICO" or "ALERTA")
-            return new("Necesitas más espacio", $"El disco {Letter(system!)} se está llenando.", HomeAction.FreeSpace, HomeTone.Urgent);
+            return new("Necesitas más espacio", $"El disco {Letter(system!)} se está llenando.", HomeTone.Urgent, true);
+        if (improvements is null)
+            return new("Revisando tu PC…", "Solo tarda unos segundos. No cambia nada.", HomeTone.Good, free < FreeGoal);
+        if (improvements > 0)
+            return new("Tu PC puede ir mejor", improvements == 1 ? "Hay una cosa por mejorar." : $"Hay {improvements} cosas por mejorar.", HomeTone.Notice, free < FreeGoal);
         if (memory >= 90)
-            return new("Tu PC está muy cargada", "Cierra los programas que no estés usando.", HomeAction.None, HomeTone.Notice);
-        if (adjustments > 0)
-            return new("Tu PC puede ir mejor", adjustments == 1 ? "Hay un ajuste por mejorar." : $"Hay {adjustments} ajustes por mejorar.",
-                HomeAction.Optimize, HomeTone.Notice);
-        if (free < FreeGoal)
-            return new("Tu PC está bien", "Solo conviene liberar un poco de espacio.", HomeAction.FreeSpace, HomeTone.Good);
+            return new("Tu PC está muy cargada", "Cierra los programas que no estés usando.", HomeTone.Notice);
         if (cpu >= 85)
-            return new("Tu PC está trabajando mucho", "Es normal si juegas o usas programas pesados.", HomeAction.None, HomeTone.Notice);
-        return free is null
-            ? new("Hola", "No se pudo leer el espacio del disco.", HomeAction.None, HomeTone.Notice)
-            : new("Tu PC está bien", "No tienes que hacer nada.", HomeAction.None, HomeTone.Good);
+            return new("Tu PC está trabajando mucho", "Es normal si usas programas pesados.", HomeTone.Notice);
+        if (free is null)
+            return new("Hola", "No se pudo leer el espacio del disco.", HomeTone.Notice);
+        return free < FreeGoal
+            ? new("Tu PC está bien", "Solo conviene liberar un poco de espacio.", HomeTone.Good, true)
+            : new("Todo está bien", "No tienes que hacer nada.", HomeTone.Good);
     }
     internal static string Processor(double? value) => value switch
     {

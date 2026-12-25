@@ -13,7 +13,7 @@ internal sealed record MigrationRecord(Guid Id, DateTimeOffset Date, MigrationPl
     public double SizeMB => Math.Round(Plan.Bytes / 1048576d, 2);
 }
 internal sealed record SkippedFile(string Path, string Reason);
-internal sealed record MoveReport(int Moved, long Bytes, SkippedFile[] Pending, bool Cancelled);
+internal sealed record MoveReport(int Moved, long Bytes, SkippedFile[] Pending, bool Cancelled, Guid[] Ids);
 internal static class MigrationService
 {
     internal const int MaxFiles = 500;
@@ -128,6 +128,7 @@ internal static class MigrationService
         int moved = 0;
         long bytes = 0;
         var pending = new List<SkippedFile>();
+        var ids = new List<Guid>();
         for (int i = 0; i < plans.Count; i++)
         {
             var plan = plans[i];
@@ -138,14 +139,15 @@ internal static class MigrationService
                 var copy = CopyVerified(plan, token);
                 SafetyGate.Confirmed(() => RemoveOriginal(copy.Id, token));
                 moved++;
+                ids.Add(copy.Id);
                 bytes += plan.Bytes;
             }
-            catch (OperationCanceledException) { return new(moved, bytes, pending.ToArray(), true); }
+            catch (OperationCanceledException) { return new(moved, bytes, pending.ToArray(), true, ids.ToArray()); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
             { pending.Add(new(plan.Source, ex.Message)); }
         }
         progress?.Report((plans.Count, plans.Count, ""));
-        return new(moved, bytes, pending.ToArray(), false);
+        return new(moved, bytes, pending.ToArray(), false, ids.ToArray());
     }
     internal static MigrationPlan Preview(string raw, IReadOnlySet<string>? reserved = null)
     {

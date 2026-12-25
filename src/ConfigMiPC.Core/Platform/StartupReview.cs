@@ -23,6 +23,41 @@ internal static class StartupReview
         var kind = key.GetValueKind(name);
         return kind is RegistryValueKind.String or RegistryValueKind.ExpandString ? new(name, command, kind) : null;
     }
+    // Programas conocidos que no necesitan abrirse solos. Antivirus, controladores, copias en la nube y lo desconocido no se proponen.
+    private static readonly (string Token, string Name)[] Known = [("discord", "Discord"), ("spotify", "Spotify"), ("steam", "Steam"),
+        ("epicgameslauncher", "Epic Games"), ("eadesktop", "EA app"), ("eadm", "EA app"), ("telegram", "Telegram"), ("whatsapp", "WhatsApp"), ("skype", "Skype"),
+        ("teams", "Teams"), ("opera", "Opera"), ("googlechromeautolaunch", "Google Chrome"), ("microsoftedgeautolaunch", "Microsoft Edge"), ("brave", "Brave"),
+        ("utorrent", "uTorrent"), ("bittorrent", "BitTorrent"), ("zoom", "Zoom"), ("githubdesktop", "GitHub Desktop"), ("riotclient", "Riot Client"),
+        ("battle.net", "Battle.net"), ("gogalaxy", "GOG Galaxy"), ("ubisoft", "Ubisoft Connect"), ("creative cloud", "Adobe Creative Cloud"), ("itunes", "iTunes"),
+        ("canva", "Canva"), ("notion", "Notion"), ("chatgpt", "ChatGPT"), ("claude", "Claude")];
+    internal static string? KnownName(StartupEntry entry)
+    {
+        // Solo el nombre de la entrada y del ejecutable: una carpeta con un nombre parecido no cuenta.
+        var command = entry.Command.TrimStart('"');
+        var end = command.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
+        var file = (end < 0 ? command : command[..end]).Split('\\', '/')[^1];
+        // El nombre conocido debe empezar palabra: «eadm» no coincide con «ThreadManager».
+        static bool Word(string text, string token)
+        {
+            var at = text.IndexOf(token, StringComparison.OrdinalIgnoreCase);
+            return at == 0 || at > 0 && !char.IsLetterOrDigit(text[at - 1]);
+        }
+        return Known.FirstOrDefault(k => Word(entry.Name, k.Token) || Word(file, k.Token)).Name;
+    }
+    // El Administrador de tareas marca como deshabilitada una entrada sin borrarla.
+    private static bool OffInWindows(string name)
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run");
+        return key?.GetValue(name) is byte[] { Length: > 0 } value && (value[0] & 1) == 1;
+    }
+    internal static StartupEntry[] Active() => Read().Where(e => !OffInWindows(e.Name) &&
+        !e.Name.Contains("ConfigMiPC", StringComparison.OrdinalIgnoreCase) && !e.Command.Contains("ConfigMiPC", StringComparison.OrdinalIgnoreCase)).ToArray();
+    internal static (StartupEntry Entry, string Name)[] Optional()
+    {
+        var pending = History().Where(b => b.State != "Restaurado").Select(b => b.Entry.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return Active().Where(e => !pending.Contains(e.Name)).Select(e => (Entry: e, Name: KnownName(e))).Where(x => x.Name is not null)
+            .Select(x => (x.Entry, x.Name!)).ToArray();
+    }
     internal static StartupBackup[] History() => LocalDatabase.Default.Read<StartupBackup[]>("startup-backups") ?? [];
     private static void Save(StartupBackup item) => LocalDatabase.Default.Write("startup-backups", History().Where(x => !string.Equals(x.Entry.Name, item.Entry.Name, StringComparison.OrdinalIgnoreCase)).Prepend(item).ToArray());
     internal static void Disable(StartupEntry entry)

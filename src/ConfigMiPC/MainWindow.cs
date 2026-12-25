@@ -23,7 +23,7 @@ public sealed partial class MainWindow : Window
         Margin = new Thickness(12, 4, 12, 4), TextWrapping = TextWrapping.Wrap };
     public MainWindow()
     {
-        Title = "ConfigMiPC · Centro de control" + (BuildChannel.IsDevelopment ? " (desarrollo)" : "");
+        Title = "ConfigMiPC" + (BuildChannel.IsDevelopment ? " (desarrollo)" : "");
         Width = 1140;
         Height = 760;
         MinWidth = 850;
@@ -107,7 +107,8 @@ FontWeight = FontWeights.SemiBold, Padding = new Thickness(24, 8, 4, 8), Vertica
         Closing += async (_, e) => { if (diagnostic is not null || externalOperation) { e.Cancel = true;
 status.Text = "Hay una operación activa. Cancela la consulta o termina el instalador antes de cerrar."; return;
             } if (continuous.IsRunning) { e.Cancel = true; await continuous.StopAsync(); Close(); } };
-        Closed += (_, _) => { CancelDiagnostic(); dashboardTimer?.Stop(); };
+        Closed += (_, _) => { CancelDiagnostic(); dashboardTimer?.Stop(); StopGameMode(); };
+        Loaded += (_, _) => StartGameMode();
         Content = root;
         menu.SelectedIndex = 0;
     }
@@ -184,7 +185,7 @@ status.Text = "Hay una operación activa. Cancela la consulta o termina el insta
                 VerifyUpdateHeader();
                 if (renderError is not null)
                     throw new InvalidOperationException($"{area.Label} / {route.Label}: {renderError}");
-                if (route.Module is 4 or 10 && route.Section != "analysis" || route.Module == 1 && route.Section == "details")
+                if (route.Module is 4 or 10 && !IsSimple(route.Module, route.Section) || route.Module == 1 && route.Section == "details")
                 {
                     var sections = content.Children.OfType<Expander>().ToArray();
                     var minimum = route.Module == 10 ? 2 : 1;
@@ -236,7 +237,7 @@ status.Text = "Hay una operación activa. Cancela la consulta o termina el insta
         choosingRoute = true;
         try
         {
-            guardianSection = route.Module is 1 or 4 or 5 or 15 ? route.Section : "";
+            guardianSection = route.Module is 1 or 4 or 5 or 10 or 15 or 24 ? route.Section : "";
             if (menu.SelectedIndex == route.Module - 1)
                 Render();
             else
@@ -258,6 +259,7 @@ r.Module == module && r.Section == guardianSection), MinWidth = 220, MaxWidth = 
         DockPanel.SetDock(selector, Dock.Right);
         heading.Children.Add(selector);
     }
+    private static bool IsSimple(int module, string section) => (module, section) is (1, "") or (4, "analysis") or (5, "games") or (10, "start") or (24, "simple");
     private void Render()
     {
         if (restoringSelection)
@@ -284,17 +286,34 @@ r.Module == module && r.Section == guardianSection), MinWidth = 220, MaxWidth = 
         renderedIndex = menu.SelectedIndex;
         renderError = null;
         dashboardTimer?.Stop();
+        refreshHome = null;
+        if (module.Id != 1 || guardianSection != "")
+            homeResult = null;
         content.Children.Clear();
-        if (module.Id == 1 && guardianSection == "" || module.Id == 4 && guardianSection == "analysis")
+        if (IsSimple(module.Id, guardianSection))
         {
             // Pantallas sencillas: sin selector ni encabezado técnico.
             HighlightArea(NavigationLayout.AreaFor(module.Id, guardianSection));
             try
             {
-                if (module.Id == 1)
-                    HomeView();
-                else
-                    SpaceView();
+                switch (module.Id)
+                {
+                    case 1:
+                        HomeView();
+                        break;
+                    case 4:
+                        SpaceView();
+                        break;
+                    case 5:
+                        GamesView();
+                        break;
+                    case 10:
+                        StartupHomeView();
+                        break;
+                    default:
+                        SimpleSettingsView();
+                        break;
+                }
             }
             catch (Exception ex) { renderError = ex.Message; AddText("No se pudo leer el estado: " + ex.Message); }
             return;

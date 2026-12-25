@@ -41,6 +41,8 @@ internal static class OptimizationRuntime
         {
             if (GamingTuning.Pending() is not null)
                 other = "Hay ajustes Gaming pendientes de restaurar.";
+            else if (GameBoostRuntime.Default.Raised)
+                other = "El modo juego está activo; se revisará al cerrar el juego.";
         }
         catch { other = "No se pudo leer el estado de Gaming."; }
         try

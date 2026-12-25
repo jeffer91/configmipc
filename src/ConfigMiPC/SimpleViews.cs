@@ -1,0 +1,202 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+
+using ConfigMiPC.Core;
+using ConfigMiPC.Modules;
+namespace ConfigMiPC;
+
+public sealed partial class MainWindow
+{
+    private DispatcherTimer? gameTimer;
+    private Task Open(NavigationRoute route)
+    {
+        NavigateRoute(route);
+        return Task.CompletedTask;
+    }
+    // Sin vigilante, la propia ventana mantiene el modo juego mientras está abierta.
+    private void StartGameMode()
+    {
+        gameTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
+        bool ticking = false;
+        gameTimer.Tick += async (_, _) =>
+        {
+            if (ticking)
+                return;
+            ticking = true;
+            try
+            {
+                var change = await Task.Run(() => GuardianStore.Settings().Enabled ? GameBoostEvent.None : GameBoostRuntime.Tick());
+                if (change != GameBoostEvent.None && !OperationActive && renderedIndex == 4 && guardianSection == "games")
+                    Render();
+            }
+            catch (Exception ex) { System.Diagnostics.Trace.WriteLine("Modo juego: " + ex.Message); }
+            finally { ticking = false; }
+        };
+        gameTimer.Start();
+    }
+    private void StopGameMode()
+    {
+        gameTimer?.Stop();
+        try
+        {
+            if (gameTimer is not null && !GuardianStore.Settings().Enabled)
+                GameBoostRuntime.RestoreNow();
+        }
+        catch (Exception ex) { System.Diagnostics.Trace.WriteLine("Modo juego: " + ex.Message); }
+    }
+    private Task EnableCare()
+    {
+        if (!Ask("Cuidar mi PC", "ConfigMiPC se abrirá con Windows y se quedará junto al reloj.\n\n•  Vigila el PC en silencio, como máximo un aviso al día salvo urgencias.\n" +
+            "•  Cuando juegas, sube la energía; al terminar, la deja como estaba.\n•  No borra ni mueve nada por su cuenta.\n\n¿Lo activo?"))
+            return Task.CompletedTask;
+        GuardianStore.Enable();
+        GameBoostRuntime.Default.SetEnabled(true);
+        Render();
+        status.Text = "Activado. Verás el icono junto al reloj.";
+        return Task.CompletedTask;
+    }
+    private void GamesView()
+    {
+        var enabled = GameBoostRuntime.Default.Enabled;
+        var page = SimplePage("Modo juego", "Cuando abres un juego, tu PC se concentra en él. Al cerrarlo, todo vuelve a como estaba.");
+        var care = GuardianStore.Settings().Enabled;
+        page.Children.Add(SimpleRow(enabled ? "Activado" : "Desactivado", !enabled ? "Sube la energía al jugar, con el cargador puesto. No toca el juego." :
+            care ? "Funciona solo, aunque cierres esta ventana." : "Funciona mientras esta ventana esté abierta.", enabled ? "Desactivar" : "Activar", () =>
+        {
+            GameBoostRuntime.Default.SetEnabled(!enabled);
+            if (enabled)
+                GameBoostRuntime.RestoreNow();
+            Render();
+            return Task.CompletedTask;
+        }, primary: !enabled));
+        if (GameList.Running() is string running)
+            page.Children.Add(SimpleRow(GameList.Display(running) + " está abierto", "Puedes cerrar programas que estén usando recursos.", "Cerrar programas", CloseHeavyApps, primary: enabled));
+        var heading = HomeText("Tus juegos", 18, "#172033", true);
+        heading.Margin = new Thickness(0, 12, 0, 8);
+        page.Children.Add(heading);
+        var included = HomeText("Ya incluidos: FC 25, FC 26, FC 27 y PokeMMO.", 14, "#64748B");
+        included.Margin = new Thickness(0, 0, 0, 10);
+        page.Children.Add(included);
+        foreach (var name in GameList.Custom())
+            page.Children.Add(SimpleRow(name, "Añadido por ti.", "Quitar", () => { GameList.Remove(name); Render(); return Task.CompletedTask; }));
+        page.Children.Add(SimpleRow("Añadir otro juego", "Elige el archivo .exe con el que se abre.", "Elegir", () =>
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog { Title = "Elige el juego", Filter = "Juego|*.exe", CheckFileExists = true };
+            if (dialog.ShowDialog(this) == true)
+            {
+                var name = GameList.Add(dialog.FileName);
+                Render();
+                status.Text = name + " añadido.";
+            }
+            return Task.CompletedTask;
+        }));
+        var more = LinkButton("Ver requisitos e historial", () => Open(new("Requisitos e historial", 5, "gaming")));
+        more.HorizontalAlignment = HorizontalAlignment.Left;
+        more.Margin = new Thickness(-12, 6, 0, 0);
+        page.Children.Add(more);
+    }
+    private async Task CloseHeavyApps()
+    {
+        var apps = await Task.Run(GamingApplications.Closable);
+        if (apps.Length == 0)
+        {
+            status.Text = "No hay programas que valga la pena cerrar.";
+            return;
+        }
+        var dialog = new Window { Owner = this, Title = "Cerrar programas", Width = 440, SizeToContent = SizeToContent.Height, MaxHeight = 560, ResizeMode = ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Brush("#F8FAFC"), FontFamily = FontFamily, FontSize = 14, Resources = Resources };
+        var root = new StackPanel { Margin = new Thickness(22, 18, 22, 18) };
+        root.Children.Add(HomeText("¿Qué cierro?", 20, "#172033", true));
+        root.Children.Add(HomeText("Es como pulsar la X. Si tienes algo sin guardar, el programa te preguntará.", 13, "#64748B"));
+        var boxes = apps.Select(app => (Box: new CheckBox { Content = $"{app.Name}  ·  {OneClick.SizeText(app.MemoryMB * 1048576)} de memoria", Margin = new Thickness(0, 10, 0, 0) }, app.Process)).ToArray();
+        foreach (var (box, _) in boxes)
+            root.Children.Add(box);
+        var accept = PrimaryButton("Cerrar los marcados");
+        accept.HorizontalAlignment = HorizontalAlignment.Right;
+        accept.Margin = new Thickness(0, 18, 0, 0);
+        accept.Click += (_, _) => dialog.DialogResult = true;
+        root.Children.Add(accept);
+        dialog.Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        if (dialog.ShowDialog() != true)
+            return;
+        var chosen = boxes.Where(b => b.Box.IsChecked == true).Select(b => b.Process).ToArray();
+        var asked = await Task.Run(() => chosen.Count(GamingApplications.AskToClose));
+        status.Text = asked == 0 ? "No se cerró nada." : asked == 1 ? "Se pidió cerrar 1 programa." : $"Se pidió cerrar {asked} programas.";
+    }
+    private void StartupHomeView()
+    {
+        var active = StartupReview.Active();
+        var page = SimplePage("Programas de inicio", active.Length == 0 ? "Ningún programa de tu cuenta se abre solo al encender." :
+            "Se abren solos al encender el PC. Cuantos menos haya, antes estará listo.");
+        foreach (var entry in active)
+        {
+            var known = StartupReview.KnownName(entry);
+            page.Children.Add(SimpleRow(known ?? entry.Name, known is null ? "No lo conozco. Si no sabes qué es, déjalo." : "No hace falta que se abra solo.", "Quitar del inicio", () =>
+            {
+                if (!Ask("Programas de inicio", $"¿Dejar de abrir {known ?? entry.Name} al encender el PC?\n\nEl programa no se desinstala y puedes devolverlo aquí."))
+                    return Task.CompletedTask;
+                StartupReview.Disable(entry);
+                improvements = null;
+                Render();
+                return Task.CompletedTask;
+            }));
+        }
+        var removed = StartupReview.History().Where(b => b.State != "Restaurado" && !active.Any(a => string.Equals(a.Name, b.Entry.Name, StringComparison.OrdinalIgnoreCase))).ToArray();
+        if (removed.Length > 0)
+        {
+            var heading = HomeText("Quitados por ti", 18, "#172033", true);
+            heading.Margin = new Thickness(0, 12, 0, 8);
+            page.Children.Add(heading);
+        }
+        foreach (var backup in removed)
+            page.Children.Add(SimpleRow(StartupReview.KnownName(backup.Entry) ?? backup.Entry.Name, "Ya no se abre solo.", "Devolver", () =>
+            {
+                StartupReview.Restore(backup);
+                OneClick.Ignore(["inicio:" + backup.Entry.Name]);
+                improvements = null;
+                Render();
+                return Task.CompletedTask;
+            }));
+        var links = new WrapPanel { Margin = new Thickness(-12, 6, 0, 0) };
+        links.Children.Add(LinkButton("Desinstalar programas", () => { WindowsQuery.Open("ms-settings:appsfeatures"); return Task.CompletedTask; }));
+        links.Children.Add(LinkButton("Ver detalles", () => Open(new("Ubicación de programas", 10))));
+        page.Children.Add(links);
+    }
+    private void SimpleSettingsView()
+    {
+        var page = SimplePage("Ajustes", "Lo básico. Lo demás está en «Más ajustes».");
+        var care = GuardianStore.Settings();
+        if (BuildChannel.IsDevelopment)
+            page.Children.Add(SimpleRow("Cuidar mi PC en segundo plano", "Solo en la app instalada. Ahora la abriste con npm start.", "Descargar app", () =>
+            {
+                WindowsQuery.Open("https://github.com/jeffer91/configmipc/releases");
+                return Task.CompletedTask;
+            }));
+        else
+            page.Children.Add(SimpleRow("Cuidar mi PC en segundo plano", care.Enabled ? "Activado. Se abre con Windows y vigila en silencio." : "Desactivado.",
+                care.Enabled ? "Desactivar" : "Activar", () =>
+            {
+                if (!care.Enabled)
+                    return EnableCare();
+                GuardianStore.Disable();
+                Render();
+                status.Text = "Desactivado. El icono desaparecerá en unos segundos.";
+                return Task.CompletedTask;
+            }, primary: !care.Enabled));
+        page.Children.Add(SimpleRow("Avisos", care.Notifications ? "Como máximo uno al día, salvo urgencias." : "No se muestran.", care.Notifications ? "Silenciar" : "Mostrar", () =>
+        {
+            GuardianStore.SaveSettings(GuardianStore.Settings() with { Notifications = !care.Notifications });
+            Render();
+            return Task.CompletedTask;
+        }));
+        var target = PreferenceStore.Load();
+        page.Children.Add(SimpleRow("Disco para guardar", target is null ? "Todavía no has elegido uno." : "Los archivos se mueven a " + target.Root, target is null ? "Elegir" : "Cambiar",
+            () => Open(new("Configuración inicial", 3)), primary: target is null));
+        page.Children.Add(SimpleRow("Actualizaciones", "Busca si hay una versión nueva.", "Buscar", () => CheckForUpdate(manual: true)));
+        var links = new WrapPanel { Margin = new Thickness(-12, 6, 0, 0) };
+        links.Children.Add(LinkButton("Historial", () => Open(new("Historial", 21))));
+        links.Children.Add(LinkButton("Más ajustes", () => Open(new("Preferencias", 24))));
+        page.Children.Add(links);
+    }
+}

@@ -149,7 +149,7 @@ internal static class GuardianStore
             throw new InvalidOperationException("Abre ConfigMiPC.exe publicado para habilitar Guardian.");
         return exe;
     }
-    internal static void Launch(bool background)
+    internal static void Launch(bool background, string? page = null)
     {
         if (background && Settings().StartWithWindows)
         {
@@ -166,6 +166,8 @@ internal static class GuardianStore
             psi.Environment["DOTNET_BUNDLE_EXTRACT_BASE_DIR"] = bundle;
         if (background)
             psi.ArgumentList.Add("--guardian");
+        else if (page is not null)
+            psi.ArgumentList.Add("--open=" + page);
         using var process = Process.Start(psi) ?? throw new InvalidOperationException("No se pudo iniciar ConfigMiPC.");
     }
     private static string TaskName => "ConfigMiPC.Guardian." + (WindowsIdentity.GetCurrent().User?.Value ?? throw new InvalidOperationException("Cuenta no identificada."));
@@ -241,10 +243,55 @@ internal static class GuardianStore
             RemoveTask();
         key.DeleteValue(RunName, false);
     }
+    internal static void Enable()
+    {
+        Executable();
+        SetStartup(true);
+        SaveSettings(Settings() with
+        {
+            Enabled = true,
+            Paused = false,
+            StartWithWindows = true
+        });
+        Launch(true);
+    }
+    // Actualizar necesita cerrar el vigilante un momento. Queda anotado para volver a abrirlo aunque algo falle.
+    private const string ResumeKey = "guardian-resume";
+    internal static void StopForUpdate()
+    {
+        LocalDatabase.Default.Write(ResumeKey, true);
+        SaveSettings(Settings() with
+        {
+            Enabled = false
+        });
+    }
+    internal static bool ResumeAfterUpdate()
+    {
+        if (!LocalDatabase.Default.Read<bool>(ResumeKey))
+            return false;
+        SaveSettings(Settings() with
+        {
+            Enabled = true
+        });
+        LocalDatabase.Default.Write(ResumeKey, false);
+        return true;
+    }
+    internal static bool RunningElsewhere()
+    {
+        var found = false;
+        foreach (var p in Process.GetProcessesByName("ConfigMiPC"))
+        {
+            using (p)
+                found |= p.Id != Environment.ProcessId;
+        }
+        return found;
+    }
     internal static void Disable()
     {
         if (GamingTuning.Pending() is { AutoRestore: true })
             throw new InvalidOperationException("Restaura primero los ajustes Gaming pendientes; Guardian tiene autorizada su recuperación automática.");
+        GameBoostRuntime.RestoreNow();
+        LocalDatabase.Default.Write(ResumeKey, false);
         var s = Settings();
         SaveSettings(s with
         {

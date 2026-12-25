@@ -8,6 +8,9 @@ public partial class App : System.Windows.Application
 {
     private Mutex? uiMutex;
     private bool ownsUi;
+    private readonly List<(EventWaitHandle Signal, RegisteredWaitHandle Wait)> signals = [];
+    private static readonly string[] Pages = ["inicio", "espacio", "juegos"];
+    private static string SignalName(string sid, string page) => $@"Local\ConfigMiPC.Open.{page}.{sid}";
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -37,8 +40,12 @@ public partial class App : System.Windows.Application
         catch (AbandonedMutexException) { ownsUi = true; }
         if (!ownsUi)
         {
+            // Ya está abierto: se trae esa ventana al frente en lugar de mostrar un aviso.
             if (!e.Args.Contains("--verify-ui"))
-                System.Windows.MessageBox.Show("ConfigMiPC ya está abierto en esta sesión.", "ConfigMiPC");
+            {
+                using var signal = new EventWaitHandle(false, EventResetMode.AutoReset, SignalName(sid, Page(e.Args) ?? "inicio"));
+                signal.Set();
+            }
             Shutdown(e.Args.Contains("--verify-ui") ? 1 : 0);
             return;
         }
@@ -54,20 +61,34 @@ public partial class App : System.Windows.Application
             catch (Exception ex) { EntryPoint.WriteErrorLog(ex); Shutdown(1); }
             return;
         }
-        MainWindow = new MainWindow();
-        MainWindow.Show();
+        var main = new MainWindow();
+        MainWindow = main;
+        main.Show();
+        if (Page(e.Args) is string first)
+            main.OpenPage(first);
+        foreach (var page in Pages)
+        {
+            var signal = new EventWaitHandle(false, EventResetMode.AutoReset, SignalName(sid, page));
+            signals.Add((signal, ThreadPool.RegisterWaitForSingleObject(signal, (_, _) => Dispatcher.BeginInvoke(() => main.OpenPage(page)), null, -1, false)));
+        }
         try
         {
             // A development build must not start Guardian from src/ConfigMiPC/bin: it would lock the next `npm start` build.
-            if (!ConfigMiPC.Core.BuildChannel.IsDevelopment && GuardianStore.Settings().Enabled)
+            if (!ConfigMiPC.Core.BuildChannel.IsDevelopment && (GuardianStore.ResumeAfterUpdate() || GuardianStore.Settings().Enabled))
                 GuardianStore.Launch(true);
         }
         catch (Exception ex) { System.Diagnostics.Trace.WriteLine("Guardian: " + ex.Message); }
         if (e.Args.Contains("--updated", StringComparer.Ordinal))
-            System.Windows.MessageBox.Show(MainWindow, "Actualización instalada. Se abrió el ejecutable principal.", "ConfigMiPC");
+            System.Windows.MessageBox.Show(MainWindow, "ConfigMiPC se actualizó correctamente.", "ConfigMiPC");
     }
+    private static string? Page(string[] args) => Pages.FirstOrDefault(p => args.Contains("--open=" + p, StringComparer.Ordinal));
     protected override void OnExit(ExitEventArgs e)
     {
+        foreach (var (signal, wait) in signals)
+        {
+            wait.Unregister(null);
+            signal.Dispose();
+        }
         if (ownsUi)
             uiMutex?.ReleaseMutex();
         uiMutex?.Dispose();

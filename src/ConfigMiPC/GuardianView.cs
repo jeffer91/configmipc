@@ -25,7 +25,7 @@ public sealed partial class MainWindow
         var state = GuardianStore.State();
         AddText(!s.Enabled ? "Desactivado" : state.IsRecent ? state.Status : "Habilitado, sin actividad reciente", 20, true);
         AddText(
-            "Guardian funciona en un proceso separado y en la bandeja del sistema. " +
+            "El cuidado en segundo plano (Guardian) funciona en un proceso separado y en la bandeja del sistema. " +
             "El inicio autorizado utiliza el Programador de tareas de Windows, " +
             "con hasta tres reintentos ante fallos. No mueve ni elimina archivos.");
         AddText($"Última actividad: {(state.Heartbeat == default ? "Sin registro" : state.Heartbeat.ToLocalTime().ToString("g"))} · Disco: {state.SpaceLevel}");
@@ -122,117 +122,7 @@ public sealed partial class MainWindow
         AddButton("Consultar requisitos oficiales", () =>
             ConfigMiPC.Core.WindowsQuery.Open((string)compatibilityGame.SelectedItem == "FC26" ? GameCompatibility.FcSource : GameCompatibility.PokeSource));
         AddText("Comparación parcial: no certifica compatibilidad ni FPS. Espacio libre se refiere a una instalación nueva.");
-        var games = GamingSession.Detect();
-        AddText(GamingSession.Active() ? "Sesión autorizada activa." : "Sin sesión Gaming autorizada.");
-        var gameGrid = MakeGrid(games, [("Juego", "Name"), ("Proceso", "Id")]);
-        content.Children.Add(gameGrid);
-        if (games.Length == 1)
-            gameGrid.SelectedIndex = 0;
-        AddText("Selecciona el juego y los ajustes. La autorización es válida únicamente para esta sesión.");
-        var gamingEnergy = new CheckBox { Content = "Usar plan Alto rendimiento existente" };
-        var gamingPriority = new CheckBox { Content = "Elevar prioridad normal del juego a superior a normal" };
-        var gamingAutoRestore = new CheckBox { Content = "Autorizar restauración automática al finalizar los juegos (requiere Guardian)", IsChecked = true };
-        var gamingAdaptive = new CheckBox { Content = "Diagnóstico ligero automático cada dos minutos durante sesiones autorizadas" };
-        content.Children.Add(gamingEnergy);
-        content.Children.Add(gamingPriority);
-        content.Children.Add(gamingAutoRestore);
-        content.Children.Add(gamingAdaptive);
-        var profileGame = new ComboBox { ItemsSource = new[] { "FC26", "PokeMMO" }, SelectedIndex = 0 };
-        content.Children.Add(profileGame);
-        void LoadGamePreference()
-        {
-            if (profileGame.SelectedItem is not string name)
-                return;
-            var pref = GamingPreferences.Load(name);
-            gamingEnergy.IsChecked = pref.Energy;
-            gamingPriority.IsChecked = pref.Priority;
-            gamingAutoRestore.IsChecked = pref.AutoRestore;
-            gamingAdaptive.IsChecked = pref.AdaptiveReview;
-        }
-        profileGame.SelectionChanged += (_, _) => LoadGamePreference();
-        if (GamingSession.Active() && GamingSession.Current() is { } current)
-            profileGame.SelectedItem = GamingPreferences.Canonical(current.Game.Name);
-        LoadGamePreference();
-        AddMutationButton("Guardar preferencias del videojuego", () =>
-        {
-            if (profileGame.SelectedItem is not string name)
-                return;
-            GamingPreferences.Save(name, gamingEnergy.IsChecked == true, gamingPriority.IsChecked == true, gamingAutoRestore.IsChecked == true,
-                gamingAdaptive.IsChecked == true);
-            status.Text = "Preferencias guardadas. No se aplicaron ajustes.";
-        });
-        AddText(GamingTuning.Pending() is null ? "Sin ajustes Gaming pendientes de restaurar." : "Hay ajustes Gaming pendientes de restaurar.");
-        gameGrid.SelectionChanged += (_, _) =>
-        {
-            if (gameGrid.SelectedItem is GameIdentity selected)
-                profileGame.SelectedItem = GamingPreferences.Canonical(selected.Name);
-        };
-        if (gameGrid.SelectedItem is GameIdentity initial)
-            profileGame.SelectedItem = GamingPreferences.Canonical(initial.Name);
-        var activationOutput = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, MinHeight = 55 };
-        AddAsyncButton("Activar Gaming con una sola autorización", async () =>
-        {
-            if (gameGrid.SelectedItem is not GameIdentity game)
-            {
-                status.Text = "Selecciona un juego activo.";
-                return;
-            }
-            if (profileGame.SelectedItem is not string selectedGame || GamingPreferences.Canonical(game.Name) != selectedGame)
-            {
-                status.Text = "Selecciona el perfil correspondiente.";
-                return;
-            }
-            var preference = new GamingPreference(selectedGame, gamingEnergy.IsChecked == true, gamingPriority.IsChecked == true,
-                gamingAutoRestore.IsChecked == true, AdaptiveReview: gamingAdaptive.IsChecked == true);
-            var dialog = new Window { Owner = this, Title = "Autorizar sesión Gaming", Width = 560, Height = 470,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner };
-            var panel = new StackPanel { Margin = new Thickness(16) };
-            panel.Children.Add(new TextBlock
-            {
-                Text =
-                    $"Juego: {game.Name}\n" +
-                    $"Plan alto rendimiento: {(preference.Energy ? "Sí" : "No")}\n" +
-                    $"Prioridad superior a normal: {(preference.Priority ? "Sí" : "No")}\n" +
-                    $"Restauración: {(preference.AutoRestore ? "Automática, con Guardian" : "Manual")}\n" +
-                    $"Diagnóstico periódico ligero: {(preference.AdaptiveReview ? "Sí, requiere Guardian" : "No")}\n" +
-                    "Selecciona solo aplicaciones que puedas cerrar. Guarda primero tus documentos. No se forzará ningún cierre.",
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 0, 0, 12)
-            });
-            var suggestions = GamingPreferences.Load(game.Name).CloseSuggestions ?? [];
-            bool Suggested(GamingApplication app) => suggestions.Contains(app.Name, StringComparer.OrdinalIgnoreCase);
-            var picks = GamingApplications.Read().OrderByDescending(Suggested).ThenByDescending(a => a.MemoryMB).Take(20).Select(a => (App: a,
-Box: new CheckBox { Content = $"{a.Name} · {a.MemoryMB} MB · PID {a.Id}" + (Suggested(a) ? " · sugerencia recordada" : ""),
-                Margin = new Thickness(0, 4, 0, 4) })).ToArray();
-            foreach (var pick in picks)
-                panel.Children.Add(pick.Box);
-            if (picks.Length == 0)
-                panel.Children.Add(new TextBlock { Text = "Sin aplicaciones secundarias candidatas." });
-            var remember = new CheckBox { Content = "Recordar selección como sugerencia para este juego", Margin = new Thickness(0, 10, 0, 4) };
-            panel.Children.Add(remember);
-            var accept = new Button { Content = "Autorizar y activar", Margin = new Thickness(0, 12, 0, 4) };
-            accept.Click += (_, _) => dialog.DialogResult = true;
-            panel.Children.Add(accept);
-            var cancel = new Button { Content = "Cancelar", IsCancel = true };
-            panel.Children.Add(cancel);
-            dialog.Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-            if (dialog.ShowDialog() != true)
-                return;
-            var apps = picks.Where(x => x.Box.IsChecked == true).Select(x => x.App).ToArray();
-            activationOutput.Text = "Activación en curso...";
-            await RunDiagnostic("Activando Gaming...", async token =>
-            {
-                try
-                {
-                    activationOutput.Text = await GamingActivation.Activate(game, preference, apps, token, remember.IsChecked == true);
-                }
-                catch (Exception ex) { activationOutput.Text = "Activación no completada: " + ex.Message +
-                    "\nRevisa si hay ajustes pendientes de restauración."; throw; }
-            });
-            if (activationOutput.Text == "Activación en curso...")
-                activationOutput.Text = "No se inició la activación; revisa el estado.";
-        });
-        content.Children.Add(activationOutput);
+        AddText(GamingTuning.Pending() is null ? "Sin ajustes de versiones anteriores pendientes." : "Hay ajustes de una versión anterior pendientes de restaurar.");
         AddAsyncButton("Restaurar ajustes Gaming", async () =>
         {
             if (System.Windows.MessageBox.Show(this, "¿Restaurar los ajustes Gaming registrados?", "Gaming", MessageBoxButton.YesNo,
@@ -263,40 +153,6 @@ Box: new CheckBox { Content = $"{a.Name} · {a.MemoryMB} MB · PID {a.Id}" + (Su
             GamingClosureJournal.MarkReviewed(row);
             Render();
         });
-        AddText("Diagnóstico adaptativo Gaming", 19, true);
-        var gamingReviewOutput = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, MinHeight = 90 };
-        content.Children.Add(gamingReviewOutput);
-        AddAsyncButton("Evaluar carga y recomendar ajustes", async () => await RunDiagnostic("Midiendo carga Gaming durante un segundo...", async token =>
-        {
-            gamingReviewOutput.Text = await GamingFacade.Capture(token);
-        }));
-        AddText(
-            "Captura manual ligera. No aplica ajustes ni mide FPS. " +
-            "Compara la misma escena antes y después. Se distingue presión persistente de una muestra aislada.");
-        AddText("Aplicaciones secundarias candidatas", 19, true);
-        AddText("Guarda tu trabajo antes de cerrar. La memoria mostrada corresponde al proceso visible, no a toda la aplicación.");
-        var secondaryGrid = MakeGrid(GamingApplications.Read(), [("Aplicación", "Name"), ("Proceso", "Id"), ("RAM residente MB", "MemoryMB")]);
-        content.Children.Add(secondaryGrid);
-        AddMutationButton("Solicitar cierre de aplicación seleccionada", () =>
-        {
-            if (secondaryGrid.SelectedItem is not GamingApplication app)
-            {
-                status.Text = "Selecciona una aplicación.";
-                return;
-            }
-            if (!GamingSession.Active())
-            {
-                status.Text = "Autoriza primero una sesión Gaming activa.";
-                return;
-            }
-            if (System.Windows.MessageBox.Show(this, "¿Solicitar el cierre normal de " + app.Name +
-"? Guarda tu trabajo. No se forzará el cierre.", "Gaming", MessageBoxButton.YesNo, MessageBoxImage.Question,
-                MessageBoxResult.No) != MessageBoxResult.Yes)
-                return;
-            status.Text = GamingApplications.RequestClose(app);
-        });
-        secondaryGrid.SelectionChanged += (_, _) => { if (secondaryGrid.SelectedItem is GamingApplication app) status.Text = GamingApplications.VerifyExit(app);
-            };
     }
     private void PerformanceWorkspace()
     {

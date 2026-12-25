@@ -28,26 +28,8 @@ public sealed partial class MainWindow
         page.Children.Add(detail);
 
         var rows = new StackPanel();
-        void Row(string title, string text, string label, Func<Task> action, bool primary = false)
-        {
-            var button = new Button { Content = label, MinWidth = 120, MinHeight = 38, Padding = new Thickness(16, 7, 16, 7), FontSize = 14,
-                Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-            if (primary)
-            {
-                button.Background = button.BorderBrush = Brush("#2563EB");
-                button.Foreground = Brush("#FFFFFF");
-            }
-            System.Windows.Automation.AutomationProperties.SetName(button, label + ": " + title);
-            button.Click += async (_, _) => { try { await action(); } catch (Exception ex) { status.Text = "No completado: " + ex.Message; } };
-            var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            words.Children.Add(HomeText(title, 16, "#172033", true));
-            words.Children.Add(HomeText(text, 13, "#64748B"));
-            var line = new DockPanel();
-            DockPanel.SetDock(button, Dock.Right);
-            line.Children.Add(button);
-            line.Children.Add(words);
-            rows.Children.Add(HomeCard(line, new Thickness(20, 14, 20, 14), new Thickness(0, 0, 0, 10)));
-        }
+        void Row(string title, string text, string label, Func<Task> action, bool primary = false) =>
+            rows.Children.Add(SimpleRow(title, text, label, action, primary: primary));
         Task Go(NavigationRoute route)
         {
             NavigateRoute(route);
@@ -84,7 +66,9 @@ public sealed partial class MainWindow
         else
         {
             var letter = HomeSummary.Letter(target);
-            var large = (analysis?.LargestFiles ?? []).Where(f => MigrationService.Eligible(f.Path)).ToArray();
+            var large = (analysis?.LargestFiles ?? []).ToArray();
+            var safe = OneClick.SafeFiles(large.Select(f => f.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            large = large.Where(f => safe.Contains(f.Path)).ToArray();
             if (large.Length > 0)
                 Row("Tus archivos más grandes", $"{SizeText(large.Sum(f => f.Bytes))} · {(large.Length == 1 ? "1 archivo" : large.Length + " archivos")}",
                     "Mover a " + letter, () => MoveFiles(large.Select(f => f.Path).ToArray()));
@@ -100,13 +84,7 @@ public sealed partial class MainWindow
         page.Children.Add(rows);
 
         var links = new WrapPanel { Margin = new Thickness(-12, 6, 0, 0) };
-        void Link(string label, Func<Task> action)
-        {
-            var link = new Button { Content = label, FontSize = 14, Padding = new Thickness(12, 7, 12, 7), Background = System.Windows.Media.Brushes.Transparent,
-                BorderThickness = new Thickness(0), Foreground = Brush("#2563EB") };
-            link.Click += async (_, _) => { try { await action(); } catch (Exception ex) { status.Text = "No completado: " + ex.Message; } };
-            links.Children.Add(link);
-        }
+        void Link(string label, Func<Task> action) => links.Children.Add(LinkButton(label, action));
         if (analysis is not null)
             Link("Analizar de nuevo", AnalyzeDisk);
         if (target is not null)
@@ -114,7 +92,7 @@ public sealed partial class MainWindow
         Link("Ver detalles", () => Go(new("Detalles del disco C", 4, "disk")));
         page.Children.Add(links);
     }
-    private static string SizeText(long bytes) => bytes >= 1073741824 ? $"{bytes / 1073741824d:N1} GB" : bytes >= 1048576 ? $"{bytes / 1048576d:N0} MB" : "menos de 1 MB";
+    private static string SizeText(long bytes) => OneClick.SizeText(bytes);
     private static bool FoldersOnSystem(VolumeInfo? system) => system is not null && DownloadService.Routes.Any(route =>
     {
         try
@@ -196,6 +174,7 @@ public sealed partial class MainWindow
         }, deferDuringGaming: true);
         if (report is null)
             return;
+        improvements = null;
         RefreshView();
         status.Text = (report.Cancelled ? "Cancelado. " : "") + (report.Moved == 1 ? "1 archivo movido" : $"{report.Moved} archivos movidos") + $" · {SizeText(report.Bytes)} liberados en C.";
         var pending = skipped.Concat(report.Pending).ToArray();

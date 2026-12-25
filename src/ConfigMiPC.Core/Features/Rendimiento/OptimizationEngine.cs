@@ -339,7 +339,7 @@ CheckState.Fix, "Con corriente, «Mejor rendimiento» deja que el procesador sub
 
     // ───────────── Aplicación ─────────────
     /// <summary>Aplica todas las correcciones autorizadas. origin: "Manual" o "Guardian".</summary>
-    internal OptimizationRun Apply(string origin, CancellationToken token)
+    internal OptimizationRun Apply(string origin, CancellationToken token, string[]? onlyCategories = null)
     {
         lock (Sync)
         {
@@ -351,7 +351,8 @@ CheckState.Fix, "Con corriente, «Mejor rendimiento» deja que el procesador sub
             {
                 token.ThrowIfCancellationRequested();
                 var checks = Plan();
-                var next = checks.FirstOrDefault(c => c.State == CheckState.Fix && !attempted.Contains(c.Id));
+                var next = checks.FirstOrDefault(c => c.State == CheckState.Fix && !attempted.Contains(c.Id) &&
+                    (onlyCategories is null || onlyCategories.Contains(c.Category)));
                 if (next is null)
                     break;
                 attempted.Add(next.Id);

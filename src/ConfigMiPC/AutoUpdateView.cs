@@ -105,15 +105,9 @@ public sealed partial class MainWindow
             NavigateRoute(new ConfigMiPC.Core.NavigationRoute("Sesión y requisitos", 5, "gaming"));
             return;
         }
-        if (GuardianStore.Settings().Enabled)
-        {
-            status.Text = "Desactiva Guardian antes de actualizar.";
-            NavigateRoute(new ConfigMiPC.Core.NavigationRoute("Guardian", 5));
+        if (System.Windows.MessageBox.Show(this, "¿Actualizar ConfigMiPC ahora?\n\nLa app se cerrará y volverá a abrirse. Tus datos y ajustes se conservan.", "Actualización disponible", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
             return;
-        }
-        if (System.Windows.MessageBox.Show(this, "¿Descargar y actualizar ConfigMiPC?\n" + release.Notes + "\nSe verificará la integridad, se conservará el ejecutable anterior y se cerrará la aplicación para reiniciarla. No se modifican tus datos.", "Actualización disponible", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
-            return;
-        bool launched = false;
+        bool launched = false, paused = false;
         await RunDiagnostic("Preparando actualización...", async token =>
         {
             if (await UpdateActivityGate.Reason(token) is string reason)
@@ -121,8 +115,19 @@ public sealed partial class MainWindow
                 status.Text = "Actualización aplazada: " + reason;
                 return;
             }
-            if (GuardianStore.Settings().Enabled || GamingTuning.Pending() is not null)
-                throw new InvalidOperationException("Desactiva Guardian y restaura Gaming antes de actualizar.");
+            if (GuardianStore.Settings().Enabled)
+            {
+                ReportProgress(0, 0, "Cerrando el cuidado en segundo plano");
+                GuardianStore.StopForUpdate();
+                paused = true;
+            }
+            var wait = System.Diagnostics.Stopwatch.StartNew();
+            while (GuardianStore.RunningElsewhere())
+            {
+                if (wait.Elapsed > TimeSpan.FromSeconds(90))
+                    throw new InvalidOperationException("El cuidado en segundo plano no se cerró. Inténtalo de nuevo en un minuto.");
+                await Task.Delay(1000, token);
+            }
             var progress = new Progress<(long Done, long Total)>(p => { if (!token.IsCancellationRequested) ReportDownload(p.Done, p.Total); });
             var stages = new Progress<string>(stage => { if (!token.IsCancellationRequested) ReportProgress(0, 0, stage); });
             var candidate = await PortableUpdater.Prepare(release, progress, token, stages);
@@ -142,5 +147,7 @@ public sealed partial class MainWindow
         }, deferDuringGaming: true);
         if (launched)
             System.Windows.Application.Current.Shutdown();
+        else if (paused && GuardianStore.ResumeAfterUpdate())
+            GuardianStore.Launch(true);
     }
 }

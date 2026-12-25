@@ -33,9 +33,10 @@ internal sealed class GuardianEngine : IDisposable
     private DateTimeOffset nextMaintenance = DateTimeOffset.MinValue, nextCheckpoint = DateTimeOffset.MinValue;
     private string[]? lastAuditedRoots;
     private bool running, disposed, ownsMutex;
-    private GameIdentity? lastGame;
     private OptimizationRating[]? cycleFeedback;
-    private DateTimeOffset nextGamingRecovery = DateTimeOffset.MinValue, nextGamingReview = DateTimeOffset.MinValue;
+    private DateTimeOffset nextGamingRecovery = DateTimeOffset.MinValue, nextReview = DateTimeOffset.MinValue;
+    private const string BaselineKey = "slow-baseline", NoticeKey = "guardian-notices";
+    private SlowWatch slow = new(new());
     private DateTimeOffset nextOptimization = DateTimeOffset.MinValue;
     private bool? lastAc;
     private Dictionary<string, AuditItem> pending = new(StringComparer.OrdinalIgnoreCase);
@@ -61,6 +62,10 @@ internal sealed class GuardianEngine : IDisposable
                 shutdown(0);
                 return;
             }
+            // El vigilante cede el paso a todo lo demás.
+            using (var self = Process.GetCurrentProcess())
+                self.PriorityClass = ProcessPriorityClass.BelowNormal;
+            slow = new(LocalDatabase.Default.Read<SlowBaseline>(BaselineKey) ?? new());
             state = GuardianStore.State();
             state.GuardianSessionStarted = DateTimeOffset.Now;
             state.GuardianSessionCpuPercent = null;
@@ -70,7 +75,7 @@ internal sealed class GuardianEngine : IDisposable
             state.GuardianModes = [];
             lastAuditedRoots = state.LastAuditRoots;
             fileEvents.Restore(state.PendingEvents, DateTimeOffset.UtcNow);
-            tray.Start(() => GuardianStore.Launch(false), () =>
+            tray.Start(page => GuardianStore.Launch(false, page), () =>
             {
                 using var lease = OperationGate.Enter();
                 var s = GuardianStore.Settings();
@@ -91,7 +96,31 @@ internal sealed class GuardianEngine : IDisposable
         catch (Exception ex) { try { state.Error = ex.Message; state.Status = "No iniciado"; state.Heartbeat = DateTimeOffset.MinValue;
             if (ownsMutex) GuardianStore.SaveState(state); } catch { } shutdown(1); }
     }
-    private void Notify(string title, string body) => tray.Notify(title, body);
+    private void Notice(string body, bool urgent, string? page = null)
+    {
+        if (!GuardianStore.Settings().Notifications || Busy())
+            return;
+        var log = LocalDatabase.Default.Read<NoticeLog>(NoticeKey) ?? new();
+        var now = DateTimeOffset.Now;
+        if (!NoticePolicy.Allows(log, now, urgent))
+            return;
+        LocalDatabase.Default.Write(NoticeKey, NoticePolicy.Mark(log, now, urgent));
+        tray.Notify("ConfigMiPC", body, page);
+    }
+    // Antes que cualquier otra revisión: el juego tiene prioridad aunque la ventana esté trabajando.
+    private void Game(GuardianSettings s)
+    {
+        try
+        {
+            if (GameBoostRuntime.Tick(!s.Paused) != GameBoostEvent.Started || !s.Notifications || GamingSession.RecordingRunning())
+                return;
+            var heavy = GamingApplications.Closable().Where(a => a.MemoryMB >= 300).ToArray();
+            if (heavy.Length > 0)
+                tray.Notify("Modo juego activado", (heavy.Length == 1 ? heavy[0].Name + " está usando recursos." : $"{heavy.Length} programas están usando recursos.") +
+                    " Pulsa aquí para cerrarlos.", "juegos");
+        }
+        catch (Exception ex) { state.Error = "Modo juego: " + ex.Message; }
+    }
     private void Add(string kind, string message, string? path = null, string? destination = null, long bytes = 0, DateTime? modifiedUtc = null)
     {
         var now = DateTimeOffset.Now;
@@ -107,6 +136,17 @@ internal sealed class GuardianEngine : IDisposable
     {
         if (running || disposed)
             return;
+        try
+        {
+            var current = GuardianStore.Settings();
+            if (!current.Enabled)
+            {
+                shutdown(0);
+                return;
+            }
+            Game(current);
+        }
+        catch (Exception ex) { state.Error = ex.Message; }
         IDisposable? lease = null;
         try
         {
@@ -163,8 +203,6 @@ internal sealed class GuardianEngine : IDisposable
                         if (run is { Changes.Length: > 0 })
                         {
                             Add("Optimización", run.Message);
-                            if (s.Notifications)
-                                Notify("ConfigMiPC · Optimización", run.Message);
                         }
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException) { state.Error = "Optimización automática no completada: " + ex.Message; }
@@ -182,23 +220,13 @@ internal sealed class GuardianEngine : IDisposable
                 Interlocked.Exchange(ref dirty, 1);
                 return;
             }
-            var game = GamingSession.Detect().FirstOrDefault();
+            var game = GameList.Running();
             bool recording = Recording();
-            var busy = game is not null || recording || GamingSession.KnownGameRunning();
-            if (game != lastGame)
-            {
-                if (game is not null)
-                {
-                    if (s.Notifications && !recording)
-                        Notify("ConfigMiPC Gaming", "Juego detectado: " + game.Name + ". Abre ConfigMiPC para autorizar la sesión.");
-                }
-                else if (lastGame is not null && GamingSession.Probe(lastGame) == GamingSession.IdentityStatus.Ended)
-                    Add("Gaming", "Juego original finalizado. Guardian retomará las revisiones cuando la carga lo permita.");
-                lastGame = game;
-            }
+            var busy = game is not null || recording;
             var profile = ProfileService.Load();
             var quiet = busy || profile.Name is "Gaming" or "Multimedia";
-            timer!.Interval = quiet ? 30000 : 15000;
+            // Límite de consumo propio: si supera el 1 % de media, trabaja con menos frecuencia.
+            timer!.Interval = sessionClock.Elapsed > TimeSpan.FromMinutes(10) && state.GuardianSessionCpuPercent > 1 ? 60000 : quiet ? 30000 : 15000;
             if (!OperationCoordinator.UserWaiting() && now >= nextSpace)
             {
                 nextSpace = now.AddMinutes(quiet ? 2 : 1);
@@ -215,26 +243,6 @@ internal sealed class GuardianEngine : IDisposable
                 diskProbe.Dispose();
                 diskProbe = null;
             }
-            if (game is not null && now >= nextGamingReview && !recording && !OperationCoordinator.UserWaiting())
-            {
-                nextGamingReview = now.AddMinutes(2);
-                if (GamingSession.Current() is { AdaptiveReview: true } authorized && authorized.Game == game)
-                {
-                    try
-                    {
-                        await GamingReview.Capture(stop.Token, true);
-                        var readings = GamingReview.History();
-                        var latest = readings.FirstOrDefault();
-                        if (latest is not null && latest.Game == game)
-                        {
-                            var advice = GamingReview.PersistentPressure(readings, latest);
-                            if (advice.StartsWith("Presión repetida", StringComparison.Ordinal))
-                                Add("Gaming rendimiento", advice);
-                        }
-                    }
-                    catch (Exception ex) when (ex is not OperationCanceledException) { state.Error = "Captura Gaming no confirmada: " + ex.Message; }
-                }
-            }
             if (!quiet && !OperationCoordinator.UserWaiting() && now >= nextUsage)
             {
                 nextUsage = now.AddSeconds(30);
@@ -250,6 +258,8 @@ internal sealed class GuardianEngine : IDisposable
             var memory = quiet ? null : PerformanceService.MemoryLoad();
             mode = game is not null && !recording ? "Gaming" : quiet ? "Multimedia/pausa" : cpu is < 10 && memory is < 80 &&
                 disk is < 10 ? "Reposo" : cpu.HasValue && memory.HasValue && disk.HasValue ? "Trabajo normal" : "Mixto/no confirmado";
+            if (slow.Observe(cpu, memory) is string slowReason)
+                Notice(slowReason, true);
             state.Habits = GuardianHabits.Observe(state.Habits, now, quiet, cpu, memory, disk);
             highCpuSamples = cpu is >= 85 ? Math.Min(3, highCpuSamples + 1) : 0;
             if (busy || profile.Name is "Gaming" or "Multimedia" || PerformanceService.LowBattery() || highCpuSamples >= 1 || memory is >= 85 || disk is >= 80)
@@ -358,6 +368,16 @@ internal sealed class GuardianEngine : IDisposable
                     catch (Exception ex) when (ex is not OperationCanceledException) { state.UpdateReviewStatus = "Consulta no confirmada: " + ex.Message; }
                     GuardianStore.SaveState(state);
                 }
+                if (!YieldToUserOrGame() && s.Notifications && now >= nextReview && cpu is < 30 && memory is < 80 && disk is < 30)
+                {
+                    nextReview = now.AddHours(6);
+                    if (NoticePolicy.Allows(LocalDatabase.Default.Read<NoticeLog>(NoticeKey) ?? new(), now, false))
+                    {
+                        var better = await Task.Run(() => OneClick.Review(stop.Token, 10, YieldToUserOrGame).Count(x => x.Suggested), stop.Token);
+                        if (better > 0)
+                            Notice(better == 1 ? "Hay una cosa por mejorar. Pulsa para verla." : $"Hay {better} cosas por mejorar. Pulsa para verlas.", false);
+                    }
+                }
                 var anomalyDue = state.LastAnomalyAttempt is null || state.LastAnomalyAttempt.Value.LocalDateTime.Date < now.LocalDateTime.Date;
                 if (!YieldToUserOrGame() && anomalyDue && cpu is < 10 && memory is < 80 && disk is < 10)
                 {
@@ -378,16 +398,9 @@ internal sealed class GuardianEngine : IDisposable
             }
             if (state.Alerts.FirstOrDefault() != previous)
                 state.NotificationPending = true;
-            if (s.Notifications && state.NotificationPending && !Busy() && profile.Name is not ("Gaming" or "Multimedia"))
-            {
-                var ratings = cycleFeedback ??= OptimizationFeedback.Read();
-                var latest = state.Alerts.Where(a => RecommendationPolicy.Visible(a, ruleSettings, ratings)).OrderByDescending(a =>
-a.Kind == "Almacenamiento" || a.Kind == "Gaming" && a.Message.Contains("pendiente", StringComparison.OrdinalIgnoreCase)).ThenByDescending(a =>
-                    a.Date).FirstOrDefault();
-                if (latest is not null)
-                    Notify("ConfigMiPC Guardian", latest.Message);
-                state.NotificationPending = false;
-            }
+            state.NotificationPending = false;
+            if (state.SpaceLevel is "CRÍTICO" or "ALERTA")
+                Notice("El disco del sistema se está llenando. Pulsa para liberar espacio.", true, "espacio");
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { state.Error = ex.Message; state.Status = "Activo · revisión requerida"; }
@@ -424,6 +437,7 @@ a.Kind == "Almacenamiento" || a.Kind == "Gaming" && a.Message.Contains("pendient
                 {
                     state.PendingEvents = fileEvents.Snapshot();
                     GuardianStore.SaveState(state);
+                    LocalDatabase.Default.Write(BaselineKey, slow.Baseline);
                     nextCheckpoint = DateTimeOffset.Now.AddSeconds(60);
                 }
                 catch (Exception ex) { state.Error = ex.Message; }

@@ -47,7 +47,7 @@ internal static class EntryPoint
         {
             if (!string.Equals(System.IO.Path.GetFileName(Environment.ProcessPath), "ConfigMiPC.exe", StringComparison.OrdinalIgnoreCase))
                 return 1;
-            return RunGuardian(args.Contains("--verify-guardian", StringComparer.Ordinal));
+            return RunGuardian(args.Contains("--verify-guardian", StringComparer.Ordinal), args.Contains("--measure-guardian", StringComparer.Ordinal));
         }
         return RunUi();
     }
@@ -59,7 +59,7 @@ internal static class EntryPoint
     {
         try
         {
-            return !Modules.GuardianStore.Settings().Enabled && Modules.GamingTuning.Pending() is null && Modules.PowerLimitReview.Pending() is null && Modules.OptimizationRuntime.Default.ActiveChanges().Length == 0 ? 0 : 1;
+            return !Modules.GuardianStore.Settings().Enabled && Modules.GamingTuning.Pending() is null && !Modules.GameBoostRuntime.Default.Raised && Modules.PowerLimitReview.Pending() is null && Modules.OptimizationRuntime.Default.ActiveChanges().Length == 0 ? 0 : 1;
         }
         catch { return 1; }
     }
@@ -70,7 +70,7 @@ internal static class EntryPoint
         return app.Run();
     }
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int RunGuardian(bool verify)
+    private static int RunGuardian(bool verify, bool measure)
     {
         Forms.Application.SetUnhandledExceptionMode(Forms.UnhandledExceptionMode.ThrowException);
         using var context = new Forms.ApplicationContext();
@@ -102,6 +102,21 @@ internal static class EntryPoint
                     Shutdown(1);
             };
             verification.Start();
+        }
+        // Solo para la CI: tres minutos de trabajo real y su consumo medio de procesador, incluido el arranque.
+        using var meter = measure ? new Forms.Timer { Interval = 180000 } : null;
+        if (meter is not null && !stopping)
+        {
+            meter.Tick += (_, _) =>
+            {
+                using var self = System.Diagnostics.Process.GetCurrentProcess();
+                var elapsed = DateTime.Now - self.StartTime;
+                var cpu = 100 * self.TotalProcessorTime.TotalMilliseconds / (elapsed.TotalMilliseconds * Environment.ProcessorCount);
+                System.IO.File.WriteAllText(System.IO.Path.Combine(ConfigMiPC.Core.LocalDatabase.DataFolder, "guardian-measure.txt"),
+                    FormattableString.Invariant($"CPU media {cpu:N2} % · memoria {self.WorkingSet64 / 1048576} MB · {elapsed.TotalSeconds:N0} s · {Modules.GuardianStore.State().Status}"));
+                Shutdown(cpu <= 1 ? 0 : 2);
+            };
+            meter.Start();
         }
         if (!stopping)
             Forms.Application.Run(context);

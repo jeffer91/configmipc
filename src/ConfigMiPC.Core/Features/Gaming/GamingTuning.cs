@@ -5,10 +5,10 @@ using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
 
 internal sealed record GamingChange(GameIdentity Game, string? OriginalPlan, string? TargetPlan, ProcessPriorityClass? OriginalPriority, bool PriorityRequested, bool AutoRestore = false);
+// Solo restaura sesiones de versiones anteriores. El modo juego actual está en GameBoost y no toca el proceso del juego.
 internal static class GamingTuning
 {
     private const string Key = "gaming-change";
-    private const string HighPerformance = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c";
     internal static GamingChange? Pending() => LocalDatabase.Default.Read<GamingChange>(Key);
     private static void Save(GamingChange? change) => LocalDatabase.Default.Write<GamingChange?>(Key, change);
     private static Process Open(GameIdentity game)
@@ -21,43 +21,6 @@ internal static class GamingTuning
             return p;
         }
         catch { p.Dispose(); throw; }
-    }
-    internal static async Task Apply(bool energy, bool priority, CancellationToken token, bool autoRestore = false)
-    {
-        if (!energy && !priority)
-            throw new IOException("Selecciona un ajuste.");
-        if (Pending() is not null)
-            throw new IOException("Existe una restauración pendiente.");
-        var session = GamingSession.Current();
-        if (session is null || !GamingSession.Active())
-            throw new IOException("Autoriza primero la sesión.");
-        using var p = Open(session.Game);
-        if (energy && ProfileService.Load().BeforePlan is not null)
-            throw new IOException("Restaura primero el cambio energético del perfil anterior.");
-        if (energy && PerformanceService.LowBattery())
-            throw new IOException("Batería baja.");
-        var original = energy ? await ProfileService.Active(token) : null;
-        var target = energy && original != HighPerformance ? HighPerformance : null;
-        if (target is not null && !(await ProfileService.Plans(token)).Contains(target, StringComparison.OrdinalIgnoreCase))
-            throw new IOException("Plan Alto rendimiento no disponible.");
-        ProcessPriorityClass? prior = priority ? p.PriorityClass : null;
-        bool changePriority = prior == ProcessPriorityClass.Normal;
-        token.ThrowIfCancellationRequested();
-        if (!GamingSession.Active())
-            throw new IOException("La sesión terminó.");
-        Save(new(session.Game, original, target, prior, changePriority, autoRestore));
-        if (target is not null)
-            await ProfileService.SetGamingPlan(target, token);
-        if (changePriority)
-        {
-            using var current = Open(session.Game);
-            if (current.PriorityClass != prior)
-                throw new IOException("La prioridad cambió externamente.");
-            current.PriorityClass = ProcessPriorityClass.AboveNormal;
-            if (current.PriorityClass != ProcessPriorityClass.AboveNormal)
-                throw new IOException("Prioridad no confirmada.");
-        }
-        LocalHistory.Add("Gaming", session.Game.Name, "Ajustes autorizados; restauración pendiente");
     }
     internal static async Task<bool> RestoreEnded(CancellationToken token)
     {

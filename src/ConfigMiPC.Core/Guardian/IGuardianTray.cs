@@ -2,6 +2,7 @@ namespace ConfigMiPC.Modules;
 
 internal interface IGuardianTray : IDisposable
 {
-    void Start(Action open, Action togglePause, Action disable);
-    void Notify(string title, string body);
+    void Start(Action<string?> open, Action togglePause, Action disable);
+    // Al pulsar el aviso se abre la pantalla indicada; sin pantalla, Inicio.
+    void Notify(string title, string body, string? page = null);
 }

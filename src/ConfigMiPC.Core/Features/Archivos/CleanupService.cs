@@ -59,6 +59,25 @@ internal static class CleanupService
         if (actual != expected)
             throw new IOException("El archivo cambió desde la revisión.");
     }
+    // Cálculo rápido con nombres, fechas y tamaños; no abre los archivos.
+    internal static long Estimate(CancellationToken token)
+    {
+        if (!Directory.Exists(TempRoot))
+            return 0;
+        long bytes = 0;
+        var limit = DateTime.UtcNow.AddDays(-7);
+        foreach (var file in new DirectoryInfo(TempRoot).EnumerateFiles("*.tmp").Take(5000))
+        {
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                if (file.LastWriteTimeUtc < limit && file.Length <= 32L * 1048576)
+                    bytes += file.Length;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+        return Math.Min(bytes, 512L * 1048576);
+    }
     internal static CleanupScan Scan(CancellationToken token)
     {
         var root = TempRoot;
