@@ -60,6 +60,14 @@ jobs:
             $reading = Get-Content (Join-Path $folder 'guardian-measure.txt') -ErrorAction SilentlyContinue
             Write-Host "CONSUMO DEL VIGILANTE: $reading"
             if ($p.ExitCode -ne 0) { throw "El vigilante supera el límite de consumo: $reading" }
+            Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction Stop
+            $p = Start-Process -FilePath (Join-Path $pwd 'artifacts/ConfigMiPC.exe') -ArgumentList '--verify-care' -PassThru
+            if (!$p.WaitForExit(200000)) { $p.Kill(); throw 'No terminó la prueba de activar el segundo plano' }
+            if ($p.ExitCode -eq 3) { Write-Host '::warning::ACTIVAR SEGUNDO PLANO: tarea registrada y retirada; el entorno no la inició.' }
+            elseif ($p.ExitCode -ne 0) {
+              Get-Content (Join-Path $folder 'startup-error.log') -ErrorAction SilentlyContinue
+              throw "Falló activar o desactivar el segundo plano: $($p.ExitCode)"
+            } else { Write-Host 'ACTIVAR SEGUNDO PLANO: arranca, trabaja y se desactiva sin dejar rastro' }
           } finally {
             if ($p -and !$p.HasExited) { $p.Kill(); $p.WaitForExit() }
             if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction Stop }

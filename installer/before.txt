@@ -1,4 +1,4 @@
-ConfigMiPC para Windows 11
+﻿ConfigMiPC para Windows 11
 
 Se instala solo para tu cuenta. Si tienes un disco D con espacio, se propone D:\Programas\ConfigMiPC; puedes elegir otra carpeta.
 

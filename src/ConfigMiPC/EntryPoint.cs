@@ -49,6 +49,8 @@ internal static class EntryPoint
                 return 1;
             return RunGuardian(args.Contains("--verify-guardian", StringComparer.Ordinal), args.Contains("--measure-guardian", StringComparer.Ordinal));
         }
+        if (args.SequenceEqual(new[] { "--verify-care" }))
+            return VerifyCare();
         return RunUi();
     }
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -62,6 +64,26 @@ internal static class EntryPoint
             return !Modules.GuardianStore.Settings().Enabled && Modules.GamingTuning.Pending() is null && !Modules.GameBoostRuntime.Default.Raised && Modules.PowerLimitReview.Pending() is null && Modules.OptimizationRuntime.Default.ActiveChanges().Length == 0 ? 0 : 1;
         }
         catch { return 1; }
+    }
+    // Solo para la CI: activa el cuidado en segundo plano como el botón, comprueba que trabaja y lo desactiva.
+    // 0 = correcto · 3 = tarea registrada, pero el entorno no la inició · 1 = fallo.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int VerifyCare()
+    {
+        var started = DateTimeOffset.Now;
+        Modules.GuardianStore.Enable();
+        bool registered = Modules.GuardianStore.HasStartup(), worked = false;
+        while (!worked && DateTimeOffset.Now - started < TimeSpan.FromSeconds(100))
+        {
+            Thread.Sleep(1000);
+            worked = Modules.GuardianStore.State().Heartbeat >= started;
+        }
+        Modules.GuardianStore.Disable();
+        var closing = DateTimeOffset.Now;
+        while (Modules.GuardianStore.RunningElsewhere() && DateTimeOffset.Now - closing < TimeSpan.FromSeconds(60))
+            Thread.Sleep(1000);
+        bool clean = !Modules.GuardianStore.HasStartup() && !Modules.GuardianStore.RunningElsewhere() && !Modules.GuardianStore.Settings().Enabled;
+        return !registered || !clean ? 1 : worked ? 0 : 3;
     }
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int RunUi()
