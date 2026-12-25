@@ -184,7 +184,7 @@ status.Text = "Hay una operación activa. Cancela la consulta o termina el insta
                 VerifyUpdateHeader();
                 if (renderError is not null)
                     throw new InvalidOperationException($"{area.Label} / {route.Label}: {renderError}");
-                if (route.Module is 4 or 10 || route.Module == 1 && route.Section == "details")
+                if (route.Module is 4 or 10 && route.Section != "analysis" || route.Module == 1 && route.Section == "details")
                 {
                     var sections = content.Children.OfType<Expander>().ToArray();
                     var minimum = route.Module == 10 ? 2 : 1;
@@ -285,12 +285,16 @@ r.Module == module && r.Section == guardianSection), MinWidth = 220, MaxWidth = 
         renderError = null;
         dashboardTimer?.Stop();
         content.Children.Clear();
-        if (module.Id == 1 && guardianSection == "")
+        if (module.Id == 1 && guardianSection == "" || module.Id == 4 && guardianSection == "analysis")
         {
-            HighlightArea(NavigationLayout.Areas[0]);
+            // Pantallas sencillas: sin selector ni encabezado técnico.
+            HighlightArea(NavigationLayout.AreaFor(module.Id, guardianSection));
             try
             {
-                HomeView();
+                if (module.Id == 1)
+                    HomeView();
+                else
+                    SpaceView();
             }
             catch (Exception ex) { renderError = ex.Message; AddText("No se pudo leer el estado: " + ex.Message); }
             return;
@@ -410,7 +414,7 @@ r.Module == module && r.Section == guardianSection), MinWidth = 220, MaxWidth = 
                     SetupView();
                     break;
                 case 4:
-                    if (guardianSection == "analysis")
+                    if (guardianSection == "disk")
                         SystemDiskWorkspace();
                     else
                         Storage();

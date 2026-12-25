@@ -82,6 +82,19 @@ internal static class MigrationNative
             throw new IOException("Ruta real distinta de la autorizada.");
         return $"{info.VolumeSerial:X8}:{info.IndexHigh:X8}{info.IndexLow:X8}";
     }
+    private const string ZoneStream = ":Zone.Identifier";
+    internal static void CopyZone(string source, string destination)
+    {
+        byte[] mark;
+        try
+        {
+            mark = File.ReadAllBytes(source + ZoneStream);
+        }
+        catch (FileNotFoundException) { return; }
+        File.WriteAllBytes(destination + ZoneStream, mark);
+        if (!File.ReadAllBytes(destination + ZoneStream).SequenceEqual(mark))
+            throw new IOException("No se conservó la marca de descarga de Internet.");
+    }
     private static void CheckStreams(string path)
     {
         var h = FindFirstStreamW(path, 0, out var data, 0);
@@ -91,8 +104,9 @@ internal static class MigrationNative
         {
             do
             {
-                if (data.Name != "::$DATA")
-                    throw new IOException("Archivo con flujos alternativos; traslado no compatible en esta versión.");
+                // Zone.Identifier es la marca normal de «descargado de Internet»; se conserva al mover.
+                if (data.Name != "::$DATA" && !string.Equals(data.Name, ZoneStream + ":$DATA", StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("El archivo tiene datos adjuntos especiales que se perderían al moverlo.");
             }
             while (FindNextStreamW(h, out data));
             if (Marshal.GetLastWin32Error() != 38)

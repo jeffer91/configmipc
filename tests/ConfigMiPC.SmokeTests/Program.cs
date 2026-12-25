@@ -54,10 +54,12 @@ Assert(!BuildChannel.IsDevelopment && !BuildChannel.Marked([]) &&
         Find("Temporales de tu usuario") is { Action: SystemDiskAnalyzer.Clean, Tool: "limpieza" } &&
         Find("Archivo de hibernación") is { Action: SystemDiskAnalyzer.Optimize } &&
         Find("Componentes de Windows (WinSxS)") is { Action: SystemDiskAnalyzer.Keep } &&
+        advice.IsCurrent(DateTimeOffset.Now) && !advice.IsCurrent(DateTimeOffset.Now.AddDays(8)) &&
+        !(advice with { Rules = 0 }).IsCurrent(DateTimeOffset.Now) &&
         advice.Recommendations.All(r => !r.Title.Contains("Common Files")) && advice.Recommendations[0].Action == SystemDiskAnalyzer.Move,
         "Disco C: clasifica qué mover, limpiar, optimizar y no tocar");
     Assert(Find("Datos y caché del navegador: Edge")?.Bytes == 1 * G && Find("Datos de aplicación: Microsoft")?.Bytes == 2 * G &&
-        Find("Windows")?.Bytes == 12 * G && advice.RecoverableBytes == (5 + 3 + 1 + 2 + 1 + 6) * G && advice.ShortfallBytes == 30 * G,
+        Find("Windows")?.Bytes == 12 * G && advice.RecoverableBytes == (5 + 3 + 1 + 2 + 6) * G && advice.ShortfallBytes == 30 * G,
         "Disco C: no cuenta dos veces carpetas anidadas y calcula la meta del 40 %");
     var text = SystemDiskAnalyzer.Report(advice);
     Assert(text.Contains("Informe del disco C") && text.Contains("== QUÉ MOVER A D · ") && text.Contains("Juegos y lanzador: Steam") &&
@@ -205,6 +207,9 @@ var policy = new RuleSettings(3, [rule], []);
 Assert(RuleStore.Match(item, policy) == rule, "Regla coincide con extensión, tamaño y edad");
 Assert(RuleStore.Match(item, policy with { Exceptions = [new PersonalException(Guid.NewGuid(), rule.Folder, true, true)] }) is null, "Excepción prevalece");
 Reject(SafetyGate.RequireRetirement, "Retiro bloqueado al iniciar");
+SafetyGate.Confirmed(() => { SafetyGate.RequireRetirement(); return true; });
+Reject(SafetyGate.RequireRetirement, "El permiso de un retiro confirmado termina con esa acción");
+MoveTests.Run(Assert);
 Assert(GuardianEngine.SpaceLevel(9.9, 30) == "CRÍTICO" && GuardianEngine.SpaceLevel(10, 30) == "ALERTA" && GuardianEngine.SpaceLevel(20,
     30) == "PRECAUCIÓN" && GuardianEngine.SpaceLevel(30, 30) == "NORMAL" && GuardianEngine.SpaceLevel(40, 30) == "ÓPTIMO", "Umbrales exactos");
 Assert(GuardianEngine.SpaceLevel(45, 50) == "PRECAUCIÓN" && GuardianEngine.SpaceLevel(50, 50) == "ÓPTIMO", "Umbral personalizado coherente");

@@ -81,6 +81,6 @@ public sealed partial class MainWindow
         operationTimer?.Stop();
         operationProgress.IsIndeterminate = false;
         operationProgress.Visibility = cancelProgress.Visibility = Visibility.Collapsed;
-        operationTime.Text = "Última operación · " + operationWatch.Elapsed.ToString(@"hh\:mm\:ss");
+        operationTime.Visibility = Visibility.Collapsed;
     }
 }

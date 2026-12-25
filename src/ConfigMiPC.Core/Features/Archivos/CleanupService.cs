@@ -144,6 +144,24 @@ internal static class CleanupService
         token.ThrowIfCancellationRequested();
         return Remove(source, item, "Temporal", null);
     });
+    // Un temporal en uso o que cambió se conserva y no detiene a los demás.
+    internal static (int Removed, long Bytes, int Kept) RemoveTemps(IReadOnlyList<ReviewFile> items, CancellationToken token)
+    {
+        int removed = 0, kept = 0;
+        long bytes = 0;
+        foreach (var item in items)
+        {
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                RemoveTemp(item, token);
+                removed++;
+                bytes += item.Bytes;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { kept++; }
+        }
+        return (removed, bytes, kept);
+    }
     internal static CleanupEvent Remove(FileStream source, ReviewFile item, string action, string? keep)
     {
         SafetyGate.RequireRetirement();

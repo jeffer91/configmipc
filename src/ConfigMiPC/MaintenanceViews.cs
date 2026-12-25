@@ -222,8 +222,8 @@ public sealed partial class MainWindow
     {
         AddText("Preferencias locales", 19, true);
         AddButton("Respaldar o recuperar preferencias", () => NavigateRoute(new("Respaldos", 20)));
-        AddText("Retiros de archivos: " + (SafetyGate.RetirementEnabled ? "Habilitados para esta sesión" : "Bloqueados por seguridad"));
-        AddButton(SafetyGate.RetirementEnabled ? "Bloquear retiros" : "Habilitar retiros para pruebas de esta sesión", () =>
+        AddText("Borrar restos de programas desinstalados: " + (SafetyGate.RetirementEnabled ? "Habilitados para esta sesión" : "Bloqueados por seguridad"));
+        AddButton(SafetyGate.RetirementEnabled ? "Bloquear" : "Permitir en esta sesión", () =>
         {
             if (SafetyGate.RetirementEnabled)
                 SafetyGate.RetirementEnabled = false;
@@ -246,7 +246,7 @@ public sealed partial class MainWindow
             $"Guardian: {(guardian.Enabled ? "Habilitado" : "Desactivado")} · Inicio con Windows: {(guardian.StartWithWindows ? "Sí" : "No")}");
         AddText(
             "Usa el selector superior de Ajustes para configurar Guardian, reglas, unidad, respaldos y actualizaciones. " +
-            "Los perfiles de energía están en Gaming.");
+            "Los perfiles de energía están en Juegos.");
         AddText(
             "Configuraciones y registros en el perfil local de Windows. " +
             "No se envían archivos personales a servicios externos. " +

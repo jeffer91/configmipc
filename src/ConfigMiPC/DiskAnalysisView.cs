@@ -36,8 +36,7 @@ public sealed partial class MainWindow
             }, deferDuringGaming: true);
         });
         AddAsyncButton("Descargar informe TXT", SaveDiskReport);
-        AddText("Lee solo nombres y tamaños; no abre, mueve ni borra nada. Cada acción se hace con la herramienta indicada. " +
-            "Doble clic en una fila para abrir su herramienta.", 12);
+        AddText("Lee solo nombres y tamaños; no abre, mueve ni borra nada. Selecciona una fila y pulsa «Ir a hacerlo».", 12);
 
         var groups = new (string Header, string[] Actions, string Hint)[]
         {
@@ -54,7 +53,7 @@ public sealed partial class MainWindow
             var grid = RecommendationGrid();
             panel.Children.Add(grid);
             var tools = new WrapPanel();
-            tools.Children.Add(DiskButton("Abrir herramienta de la fila", () => OpenRecommendation(grid.SelectedItem as DiskRecommendation)));
+            tools.Children.Add(DiskButton("Ir a hacerlo", () => OpenRecommendation(grid.SelectedItem as DiskRecommendation)));
             tools.Children.Add(DiskButton("Mostrar en el Explorador", () => RevealPath((grid.SelectedItem as DiskRecommendation)?.Path)));
             panel.Children.Add(tools);
             var expander = new Expander { Header = header, Content = panel, Margin = new Thickness(0, 4, 0, 4) };
@@ -98,7 +97,7 @@ public sealed partial class MainWindow
         SystemDiskAnalysis? last = null;
         try
         {
-            last = SystemDiskAnalyzer.Last();
+            last = SystemDiskAnalyzer.Current();
         }
         catch (Exception ex) { status.Text = "No se pudo leer el análisis anterior: " + ex.Message; }
         Show(last);
@@ -106,10 +105,10 @@ public sealed partial class MainWindow
 
     private async Task SaveDiskReport()
     {
-        var analysis = SystemDiskAnalyzer.Last();
+        var analysis = SystemDiskAnalyzer.Current();
         if (analysis is null)
         {
-            status.Text = "Primero pulsa «Analizar disco C»; el informe se arma con el último análisis.";
+            status.Text = "Primero pulsa «Analizar disco C»; el informe se arma con un análisis reciente.";
             return;
         }
         var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "Informe de texto (*.txt)|*.txt", DefaultExt = ".txt", AddExtension = true,
@@ -132,7 +131,7 @@ public sealed partial class MainWindow
             $"estado {SystemStorageReview.Level(volume.FreeBytes, volume.TotalBytes)}.\n" +
             (shortfall > 0 ? $"Meta: 40 % libre. Faltan {shortfall / GiB:N1} GB." : "Meta de 40 % libre cumplida.");
         if (analysis is null)
-            return text + "\nAún no hay análisis. Pulsa «Analizar disco C» (puede tardar unos minutos la primera vez).";
+            return text + "\nNo hay un análisis reciente. Pulsa «Analizar disco C» (puede tardar unos minutos la primera vez).";
         var recoverable = analysis.RecoverableBytes;
         text += $"\nÚltimo análisis: {analysis.Date:g} · {analysis.MeasuredBytes / GiB:N1} GB en {analysis.Files:N0} archivos" +
             (analysis.Partial ? " · PARCIAL" : "") + (analysis.Skipped > 0 ? $" · {analysis.Skipped:N0} carpetas sin acceso" : "") + ".";

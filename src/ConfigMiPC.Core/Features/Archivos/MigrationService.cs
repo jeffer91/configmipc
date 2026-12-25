@@ -12,8 +12,12 @@ internal sealed record MigrationRecord(Guid Id, DateTimeOffset Date, MigrationPl
     public string Destination => Plan.Destination;
     public double SizeMB => Math.Round(Plan.Bytes / 1048576d, 2);
 }
+internal sealed record SkippedFile(string Path, string Reason);
+internal sealed record MoveReport(int Moved, long Bytes, SkippedFile[] Pending, bool Cancelled);
 internal static class MigrationService
 {
+    internal const int MaxFiles = 500;
+    private const string Folder = "ConfigMiPC-Traslados";
     private static string Journal => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ConfigMiPC", "migration-journal");
     private static readonly SemaphoreSlim LocalGate = new(1, 1);
     private static string Normal(string path)
@@ -33,8 +37,39 @@ internal static class MigrationService
         if (!AuditService.WatchRoots(CancellationToken.None).Any(root => Under(path, root)) ||
            !AuditService.AllowedPath(path, profile))
             throw new IOException("El origen no está en una carpeta personal elegible de Windows.");
-        if (!AuditService.Classify(Path.GetExtension(path)).Assessment.StartsWith("Revisar posible traslado", StringComparison.Ordinal))
-            throw new IOException("Tipo no admitido: solo documentos, imágenes, audio y video personal.");
+        if (!Movable(Path.GetExtension(path)))
+            throw new IOException("Tipo de archivo no admitido: solo documentos, imágenes, audio, video y comprimidos.");
+    }
+    // Los programas (.exe) quedan fuera: moverlos puede romperlos.
+    internal static bool Movable(string extension) =>
+        AuditService.Classify(extension).Assessment.StartsWith("Revisar posible traslado", StringComparison.Ordinal) ||
+        extension.ToLowerInvariant() is ".zip" or ".7z" or ".rar" or ".iso" or ".msi";
+    internal static bool Eligible(string path)
+    {
+        try
+        {
+            SourceScope(Normal(path));
+            return File.Exists(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return false; }
+    }
+    // Archivos sueltos de una carpeta; no entra en subcarpetas para no separar proyectos ni programas.
+    internal static string[] LooseFiles(string folder) => !Directory.Exists(folder) ? [] :
+        Directory.EnumerateFiles(folder).Where(Eligible).Take(MaxFiles).ToArray();
+    // Descargas va a D:\Descargas, Documentos a D:\Documentos...; se conservan nombre y subcarpeta.
+    internal static string Destination(string source, string profile, string targetRoot, Func<string, bool> taken)
+    {
+        var wanted = Path.Combine(targetRoot, Folder, Path.GetFileName(source));
+        foreach (var route in DownloadService.Routes)
+        {
+            var old = Path.Combine(profile, route.Name);
+            if (Under(source, old))
+                wanted = Path.Combine(targetRoot, route.DestinationName, Path.GetRelativePath(old, source));
+        }
+        var result = wanted;
+        for (int n = 2; taken(result); n++)
+            result = Path.Combine(Path.GetDirectoryName(wanted)!, $"{Path.GetFileNameWithoutExtension(wanted)} ({n}){Path.GetExtension(wanted)}");
+        return result;
     }
     private static void CheckFolder(string path)
     {
@@ -54,14 +89,65 @@ internal static class MigrationService
            MigrationNative.VolumeId(root) != p.TargetVolume ||
            (requireSpace && (v.FreeBytes < p.Bytes + 1073741824L || v.FreeBytes < 10L * 1073741824)))
             throw new IOException("Destino distinto, no disponible, no NTFS o con espacio insuficiente.");
-        var folder = Path.Combine(root, "ConfigMiPC-Traslados");
-        if (!string.Equals(Path.GetDirectoryName(p.Destination), folder, StringComparison.OrdinalIgnoreCase) || !Under(p.Destination, folder))
-            throw new IOException("Destino fuera de la carpeta de traslados.");
-        CheckFolder(root);
-        if (Directory.Exists(folder))
-            CheckFolder(folder);
+        if (!DownloadService.Routes.Select(r => r.DestinationName).Append(Folder).Any(name => Under(p.Destination, Path.Combine(root, name))))
+            throw new IOException("Destino fuera de las carpetas de traslado.");
+        // La carpeta puede no existir todavía: se comprueba la primera que exista.
+        var existing = Path.GetDirectoryName(p.Destination)!;
+        while (!Directory.Exists(existing))
+            existing = Path.GetDirectoryName(existing) ?? throw new IOException("Destino no disponible.");
+        CheckFolder(existing);
     }
-    internal static MigrationPlan Preview(string raw)
+    internal static (MigrationPlan[] Plans, SkippedFile[] Skipped) PreviewMany(IEnumerable<string> paths, CancellationToken token)
+    {
+        var plans = new List<MigrationPlan>();
+        var skipped = new List<SkippedFile>();
+        var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // Sin unidad de destino no hay nada que revisar: se informa una sola vez.
+        var target = PreferredPaths.Target();
+        foreach (var path in paths.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                if (plans.Count >= MaxFiles)
+                    throw new IOException($"Se mueven hasta {MaxFiles} archivos por vez.");
+                var plan = Preview(path, reserved);
+                plans.Add(plan);
+                reserved.Add(plan.Destination);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or ArgumentException)
+            { skipped.Add(new(path, ex.Message)); }
+        }
+        if (target.FreeBytes < plans.Sum(p => p.Bytes) + 1073741824L)
+            throw new IOException($"No hay espacio suficiente en {target.Root} para todos esos archivos.");
+        return (plans.ToArray(), skipped.ToArray());
+    }
+    // Copia, comprueba y solo entonces retira el original. Un archivo con problemas no detiene a los demás.
+    internal static MoveReport MoveMany(IReadOnlyList<MigrationPlan> plans, CancellationToken token, IProgress<(int Done, int Total, string Name)>? progress = null)
+    {
+        int moved = 0;
+        long bytes = 0;
+        var pending = new List<SkippedFile>();
+        for (int i = 0; i < plans.Count; i++)
+        {
+            var plan = plans[i];
+            progress?.Report((i, plans.Count, Path.GetFileName(plan.Source)));
+            try
+            {
+                token.ThrowIfCancellationRequested();
+                var copy = CopyVerified(plan, token);
+                SafetyGate.Confirmed(() => RemoveOriginal(copy.Id, token));
+                moved++;
+                bytes += plan.Bytes;
+            }
+            catch (OperationCanceledException) { return new(moved, bytes, pending.ToArray(), true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+            { pending.Add(new(plan.Source, ex.Message)); }
+        }
+        progress?.Report((plans.Count, plans.Count, ""));
+        return new(moved, bytes, pending.ToArray(), false);
+    }
+    internal static MigrationPlan Preview(string raw, IReadOnlySet<string>? reserved = null)
     {
         var path = Normal(raw);
         SourceScope(path);
@@ -72,7 +158,8 @@ internal static class MigrationService
             throw new IOException("Esta versión exige NTFS en origen y destino.");
         using var source = MigrationNative.OpenReadLocked(path);
         var id = MigrationNative.Check(source.SafeFileHandle, path);
-        var destination = Path.Combine(target.Root, "ConfigMiPC-Traslados", Path.GetFileNameWithoutExtension(path) + "-" + Guid.NewGuid().ToString("N")[..12] + Path.GetExtension(path));
+        var destination = Destination(path, Path.GetFullPath(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)), target.Root,
+            candidate => File.Exists(candidate) || Directory.Exists(candidate) || reserved?.Contains(candidate) == true);
         var p = new MigrationPlan(path, destination, id, MigrationNative.VolumeId(Path.GetPathRoot(path)!), MigrationNative.VolumeId(target.Root), target.Serial!, source.Length, File.GetCreationTimeUtc(path), File.GetLastWriteTimeUtc(path));
         ValidateTarget(p, true);
         return p;
@@ -178,6 +265,7 @@ internal static class MigrationService
         ValidateSource(p, source);
         var r = new MigrationRecord(Guid.NewGuid(), DateTimeOffset.Now, p, "Copiando");
         Save(r);
+        bool created = false;
         try
         {
             var folder = Path.GetDirectoryName(p.Destination)!;
@@ -185,6 +273,7 @@ internal static class MigrationService
             CheckFolder(folder);
             ValidateTarget(p, true);
             using var dest = new FileStream(p.Destination, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read, 131072, FileOptions.WriteThrough);
+            created = true;
             var destId = MigrationNative.Check(dest.SafeFileHandle, p.Destination);
             Copy(source, dest, token);
             var hash = Hash(source, token);
@@ -194,6 +283,7 @@ internal static class MigrationService
             ValidateTarget(p, false);
             if (MigrationNative.Check(dest.SafeFileHandle, p.Destination) != destId)
                 throw new IOException("Cambió el destino.");
+            MigrationNative.CopyZone(p.Source, p.Destination);
             MigrationNative.CopyTimes(dest, p.CreatedUtc, p.ModifiedUtc);
             dest.Flush(true);
             r = r with
@@ -205,8 +295,27 @@ internal static class MigrationService
             Save(r);
             return r;
         }
-        catch (Exception ex) { try { Save(r with { Stage = "Copia incompleta o sin verificar", Detail = ex.Message }); } catch { } throw; }
+        catch (Exception ex)
+        {
+            // Solo se borra la copia a medias que creó esta misma operación; el original sigue intacto.
+            bool cleaned = !created || DeletePartial(p.Destination);
+            try
+            {
+                Save(r with { Stage = cleaned ? "No copiado; original intacto" : "Copia incompleta o sin verificar", Detail = ex.Message });
+            }
+            catch (Exception log) when (log is IOException or UnauthorizedAccessException) { System.Diagnostics.Trace.WriteLine("Traslado: " + log.Message); }
+            throw;
+        }
     });
+    private static bool DeletePartial(string path)
+    {
+        try
+        {
+            File.Delete(path);
+            return !File.Exists(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
     internal static MigrationRecord RemoveOriginal(Guid id, CancellationToken token) => Exclusive(() =>
     {
         SafetyGate.RequireRetirement();
@@ -238,7 +347,16 @@ internal static class MigrationService
             Save(r);
             SafetyGate.RequireRetirement();
             token.ThrowIfCancellationRequested();
-            MigrationNative.MarkDelete(source);
+            try
+            {
+                MigrationNative.MarkDelete(source);
+            }
+            catch (System.ComponentModel.Win32Exception ex)
+            {
+                // El original no se retiró: el registro vuelve a un estado que permite reintentar.
+                Save(r with { Stage = "Copia verificada", Detail = "No se pudo quitar el original: " + ex.Message });
+                throw;
+            }
         }
         // File.Exists may hide access errors. Require explicit file-not-found response.
         try
@@ -273,13 +391,27 @@ internal static class MigrationService
         using var source = MigrationNative.OpenReadLocked(p.Destination);
         if (MigrationNative.Check(source.SafeFileHandle, p.Destination) != r.DestinationId || source.Length != p.Bytes || Hash(source, token) != r.Hash)
             throw new IOException("La copia secundaria cambió.");
-        using var dest = new FileStream(p.Source, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read, 131072, FileOptions.WriteThrough);
-        MigrationNative.Check(dest.SafeFileHandle, p.Source);
-        Copy(source, dest, token);
-        if (dest.Length != p.Bytes || Hash(dest, token) != r.Hash)
-            throw new IOException("Recuperación incompleta; se conserva la copia secundaria.");
-        MigrationNative.CopyTimes(dest, p.CreatedUtc, p.ModifiedUtc);
-        dest.Flush(true);
+        if (File.Exists(p.Source))
+            throw new IOException("Ya hay un archivo con ese nombre en la ubicación original; no se sobrescribe.");
+        bool created = false;
+        try
+        {
+            using var dest = new FileStream(p.Source, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read, 131072, FileOptions.WriteThrough);
+            created = true;
+            MigrationNative.Check(dest.SafeFileHandle, p.Source);
+            Copy(source, dest, token);
+            if (dest.Length != p.Bytes || Hash(dest, token) != r.Hash)
+                throw new IOException("Recuperación incompleta; se conserva la copia secundaria.");
+            MigrationNative.CopyZone(p.Destination, p.Source);
+            MigrationNative.CopyTimes(dest, p.CreatedUtc, p.ModifiedUtc);
+            dest.Flush(true);
+        }
+        catch when (created)
+        {
+            // Una recuperación a medias no debe quedar en el lugar del original ni impedir reintentar.
+            DeletePartial(p.Source);
+            throw;
+        }
         r = r with
         {
             Stage = "Restaurado (copia secundaria conservada)"

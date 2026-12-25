@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 
+using ConfigMiPC.Core;
 using ConfigMiPC.Modules;
 namespace ConfigMiPC;
 
@@ -9,21 +10,38 @@ public sealed partial class MainWindow
 {
     private void CleanupView()
     {
-        AddText("Limpieza asistida: solo temporales .tmp de más de siete días en la raíz Temp del usuario. Se comprueba contenido SHA-256 de candidatos de hasta 32 MB, con presupuesto total de 512 MB por revisión. No se presume que todo temporal sea innecesario. No elimina descargas, cachés desconocidas ni archivos del sistema.");
-        AddText("Para papelera, Windows Update y otros temporales, usa las herramientas oficiales y revisa sus opciones.");
+        AddText("Borra temporales (.tmp) de más de siete días. No toca descargas, documentos ni archivos del sistema.");
+        AddText("Para los demás temporales y los restos de Windows Update, usa la herramienta de Windows.");
         AddButton("Abrir almacenamiento de Windows", () => Process.Start(new ProcessStartInfo("ms-settings:storagesense") { UseShellExecute = true }));
         var report = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 8) };
         content.Children.Add(report);
         var grid = MakeGrid(Array.Empty<ReviewFile>(), [("Ruta", "Path"), ("MB", "SizeMB"), ("Modificado UTC", "ModifiedUtc")]);
         content.Children.Add(grid);
-        AddAsyncButton("Analizar temporales sin eliminarlos", async () => await RunDiagnostic("Analizando temporales...", async token =>
+        AddAsyncButton("Buscar temporales viejos", async () => await RunDiagnostic("Analizando temporales...", async token =>
         {
             var scan = await Task.Run(() => CleanupService.Scan(token), token);
             token.ThrowIfCancellationRequested();
             grid.ItemsSource = scan.Files;
             report.Text = $"{scan.Files.Length} candidatos · {scan.Files.Sum(x => x.Bytes) / 1048576d:N2} MB lógicos · {scan.Skipped} omitidos" + (scan.Partial ? " · parcial" : "");
         }, deferDuringGaming: true));
-        AddAsyncButton("Retirar temporal seleccionado", async () =>
+        AddAsyncButton("Borrar todos los encontrados", async () =>
+        {
+            var items = grid.ItemsSource.OfType<ReviewFile>().ToArray();
+            if (items.Length == 0)
+            {
+                status.Text = "Primero pulsa «Buscar temporales viejos».";
+                return;
+            }
+            if (!Ask("Borrar temporales", $"¿Borrar para siempre {items.Length:N0} temporales viejos ({SizeText(items.Sum(x => x.Bytes))})?\n\nLos que estén en uso se conservan."))
+                return;
+            await RunDiagnostic("Borrando temporales…", async token =>
+            {
+                var result = await Task.Run(() => SafetyGate.Confirmed(() => CleanupService.RemoveTemps(items, token)), token);
+                status.Text = $"{result.Removed:N0} temporales borrados · {SizeText(result.Bytes)}" + (result.Kept > 0 ? $" · {result.Kept:N0} conservados porque están en uso o cambiaron" : "") + ".";
+            }, deferDuringGaming: true);
+            RefreshView();
+        });
+        AddAsyncButton("Borrar solo el seleccionado", async () =>
         {
             if (grid.SelectedItem is not ReviewFile item)
             {
@@ -34,7 +52,7 @@ public sealed partial class MainWindow
                 return;
             await RunDiagnostic("Validando temporal...", async token =>
             {
-                var result = await Task.Run(() => CleanupService.RemoveTemp(item, token), token);
+                var result = await Task.Run(() => SafetyGate.Confirmed(() => CleanupService.RemoveTemp(item, token)), token);
                 grid.ItemsSource = Array.Empty<ReviewFile>();
                 report.Text = result.State + ". Realiza un nuevo análisis.";
             }, deferDuringGaming: true);
@@ -88,7 +106,7 @@ public sealed partial class MainWindow
                 return;
             await RunDiagnostic("Revalidando ambas copias...", async token =>
             {
-                var result = await Task.Run(() => DuplicateService.RemoveDuplicate(item, chosen, token), token);
+                var result = await Task.Run(() => SafetyGate.Confirmed(() => DuplicateService.RemoveDuplicate(item, chosen, token)), token);
                 keep = null;
                 keepText.Text = "Copia a conservar: ninguna.";
                 grid.ItemsSource = Array.Empty<DuplicateItem>();

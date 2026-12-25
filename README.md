@@ -30,7 +30,7 @@ La compilación queda marcada como **desarrollo** (título «(desarrollo)»): no
 - Ajustes: preferencias locales, respaldos, recuperación, historial y actualizador.
 
 ## Seguridad
-No mover carpetas de instalación indiscriminadamente. No seguir enlaces ni tratar archivos ocultos como malware. Retiros permanentes bloqueados al abrir y requieren autorización adicional; usar datos desechables en pruebas. Una segunda partición no es respaldo físico independiente. Registros en LocalAppData/ConfigMiPC; no subirlos a GitHub. Importar preferencias no aplica cambios en Windows. El actualizador comprueba la publicación exacta de main al abrir y cada seis horas, con autorización y verificación SHA-256; conserva ejecutable anterior. Guardian debe detenerse para actualizar.
+No mover carpetas de instalación indiscriminadamente. No seguir enlaces ni tratar archivos ocultos como malware. Mover archivos, limpiar temporales, quitar duplicados y vaciar la papelera piden confirmación en cada acción; el retiro de restos de programas sigue bloqueado al abrir y se permite por sesión en Ajustes; usar datos desechables en pruebas. Una segunda partición no es respaldo físico independiente. Registros en LocalAppData/ConfigMiPC; no subirlos a GitHub. Importar preferencias no aplica cambios en Windows. El actualizador comprueba la publicación exacta de main al abrir y cada seis horas, con autorización y verificación SHA-256; conserva ejecutable anterior. Guardian debe detenerse para actualizar.
 
 ## Compilar
 En Windows con SDK .NET 10:

@@ -15,8 +15,10 @@ internal sealed record DiskRecommendation(string Action, string Title, string Pa
 }
 internal sealed record SystemDiskAnalysis(DateTimeOffset Date, string Root, long TotalBytes, long FreeBytes, long MeasuredBytes, long Files,
     long Folders, long Skipped, long Linked, long CloudOnly, bool Partial, double Seconds, DiskSize[] LargestFolders, DiskSize[] LargestFiles,
-    DiskRecommendation[] Recommendations)
+    DiskRecommendation[] Recommendations, int Rules = 0)
 {
+    // Un análisis antiguo o hecho con reglas anteriores no debe dar consejos.
+    internal bool IsCurrent(DateTimeOffset now) => Rules == SystemDiskAnalyzer.RulesVersion && now - Date < TimeSpan.FromDays(7);
     public long ShortfallBytes => SystemDiskAnalyzer.GoalShortfall(FreeBytes, TotalBytes);
     public long RecoverableBytes => Recommendations.Where(r => r.Action is SystemDiskAnalyzer.Move or SystemDiskAnalyzer.Clean or SystemDiskAnalyzer.Optimize)
         .Sum(r => r.Bytes);
@@ -52,12 +54,15 @@ internal sealed record DiskMeasurement(string Root, long Bytes, long Files, long
 internal static class SystemDiskAnalyzer
 {
     internal const string Key = "system-disk-analysis";
+    // Aumentar al cambiar las recomendaciones: los análisis guardados con otra versión dejan de mostrarse.
+    internal const int RulesVersion = 3;
     internal const string Move = "Mover a D", Clean = "Limpiar", Optimize = "Optimizar", Review = "Revisar", Keep = "No tocar";
     private const long MB = 1048576, GB = 1073741824;
     private const int MaxDepth = 6;
     private static readonly TimeSpan MaxDuration = TimeSpan.FromMinutes(15);
 
     internal static SystemDiskAnalysis? Last() => LocalDatabase.Default.Read<SystemDiskAnalysis>(Key);
+    internal static SystemDiskAnalysis? Current() => Last() is { } last && last.IsCurrent(DateTimeOffset.Now) ? last : null;
     // 40 % in integer arithmetic (rounded up) so the goal is exact to the byte.
     internal static long GoalShortfall(long free, long total) => total <= 0 ? 0 : Math.Max(0, (total * 2 + 4) / 5 - free);
 
@@ -78,7 +83,7 @@ internal static class SystemDiskAnalyzer
         var folders = m.FolderSizes.Values.Where(f => !Same(f.Path, m.Root) && Depth(m.Root, f.Path) <= 3)
             .OrderByDescending(f => f.Bytes).Take(60).ToArray();
         return new(date, m.Root, total, free, m.Bytes, m.Files, m.Folders, m.Skipped, m.Linked, m.CloudOnly, m.Partial, Math.Round(m.Seconds, 1),
-            folders, m.LargestFiles.Take(60).ToArray(), recommendations);
+            folders, m.LargestFiles.Take(60).ToArray(), recommendations, RulesVersion);
     }
 
     internal static DiskMeasurement Measure(string root, CancellationToken token, IProgress<string>? progress = null, Func<bool>? shouldYield = null)
@@ -324,8 +329,8 @@ internal static class SystemDiskAnalyzer
         // AppData: data and caches belong to each application.
         var appData = Path.Combine(layout.Profile, "AppData");
         var edge = Path.Combine(layout.LocalAppData, "Microsoft", "Edge");
-        Add(Clean, "Datos y caché del navegador: Edge", edge, Size(edge),
-            "Borra caché e imágenes desde el navegador (Ctrl+Mayús+Supr). No muevas su perfil.", "", 500 * MB);
+        Add(Review, "Datos y caché del navegador: Edge", edge, Size(edge),
+            "El tamaño incluye tus datos, no solo la caché. Borra caché e imágenes desde el navegador (Ctrl+Mayús+Supr). No muevas su perfil.", "", 500 * MB);
         foreach (var app in Children(layout.LocalAppData).OrderByDescending(a => a.Bytes))
         {
             if (Same(app.Path, layout.Temp) || handled.Contains(app.Path))
@@ -334,8 +339,8 @@ internal static class SystemDiskAnalyzer
                 Add(cache.Movable ? Move : Review, "Caché de desarrollo: " + app.Name, app.Path, app.Bytes, cache.How,
                     cache.Movable ? "caches" : "", 300 * MB);
             else if (Browsers.Any(b => string.Equals(b, app.Name, StringComparison.OrdinalIgnoreCase)))
-                Add(Clean, "Datos y caché del navegador: " + app.Name, app.Path, app.Bytes,
-                    "Borra caché e imágenes desde el navegador (Ctrl+Mayús+Supr). No muevas su perfil.", "", 500 * MB);
+                Add(Review, "Datos y caché del navegador: " + app.Name, app.Path, app.Bytes,
+                    "El tamaño incluye tus datos, no solo la caché. Borra caché e imágenes desde el navegador (Ctrl+Mayús+Supr). No muevas su perfil.", "", 500 * MB);
             else if (string.Equals(app.Name, "CrashDumps", StringComparison.OrdinalIgnoreCase))
                 Add(Clean, "Volcados de errores de programas", app.Path, app.Bytes,
                     "Almacenamiento de Windows > Archivos temporales.", "windows-storage", 100 * MB);
@@ -495,7 +500,7 @@ internal static class SystemDiskAnalyzer
         ["pip"] = (true, "Espacio > Cachés: configura pip en D. La caché vieja se limpia con «pip cache purge»."),
         ["uv"] = (true, "Espacio > Cachés: configura uv en D. La caché vieja se limpia con «uv cache clean»."),
         ["NuGet"] = (true, "Espacio > Cachés: configura NuGet en D. La caché HTTP se limpia con «dotnet nuget locals all --clear»."),
-        [".nuget"] = (true, "Espacio > Cachés: configura los paquetes NuGet en D. Se limpian con «dotnet nuget locals all --clear»."),
+        [".nuget"] = (false, "Paquetes de .NET. Se limpian con «dotnet nuget locals global-packages --clear» y se descargan otra vez al compilar."),
         ["Yarn"] = (false, "Cambia la caché con «yarn config set cache-folder D:\\…» o límpiala con «yarn cache clean»."),
         ["pnpm"] = (false, "Cambia el almacén con «pnpm config set store-dir D:\\…» o límpialo con «pnpm store prune»."),
         [".gradle"] = (false, "Define la variable GRADLE_USER_HOME en D o limpia «caches» con Gradle cerrado."),

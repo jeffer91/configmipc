@@ -121,14 +121,14 @@ public sealed partial class MainWindow
         bool reading = false;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         dashboardTimer = timer;
-        timer.Tick += async (_, _) =>
+        async Task Read(int milliseconds)
         {
             if (reading || WindowState == WindowState.Minimized)
                 return;
             reading = true;
             try
             {
-                var cpu = await PerformanceService.Cpu(CancellationToken.None);
+                var cpu = await PerformanceService.Cpu(CancellationToken.None, milliseconds);
                 // Otra pantalla pudo reemplazar a Inicio durante la lectura.
                 if (!timer.IsEnabled)
                     return;
@@ -148,8 +148,10 @@ public sealed partial class MainWindow
             }
             catch (Exception ex) { status.Text = "No se pudo actualizar Inicio: " + ex.Message; }
             finally { reading = false; }
-        };
+        }
+        timer.Tick += async (_, _) => await Read(1000);
         timer.Start();
+        _ = Read(300);
     }
     private static TextBlock HomeText(string text, double size, string color, bool strong = false) => new()
     {

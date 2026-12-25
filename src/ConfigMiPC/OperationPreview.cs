@@ -57,8 +57,8 @@ public sealed partial class MainWindow
                             OverviewText(previewPanel, finding);
                     break;
                 case "Espacio":
-                    var analysis = SystemDiskAnalyzer.Last();
-                    OverviewText(previewPanel, analysis is null ? "Sin análisis del disco C" : $"Último análisis {date(analysis.Date)} · " +
+                    var analysis = SystemDiskAnalyzer.Current();
+                    OverviewText(previewPanel, analysis is null ? "Sin análisis reciente del disco C" : $"Último análisis {date(analysis.Date)} · " +
                         $"{analysis.Recommendations.Count(r => r.Action == SystemDiskAnalyzer.Move)} elementos para mover · " +
                         $"hasta {analysis.RecoverableBytes / 1073741824d:N1} GB recuperables");
                     foreach (var disk in state.Disks.GroupBy(d => d.Root, StringComparer.OrdinalIgnoreCase).Select(g => g.OrderByDescending(d => d.Date).First()).OrderBy(d => d.Root).Take(16))

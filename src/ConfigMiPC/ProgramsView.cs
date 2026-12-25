@@ -297,7 +297,7 @@ measured.Take(5).Select(x => $"{x.Path}: {x.GiB:N3} GiB · {x.Change}")) + Envir
         async Task Execute(bool redirect)
         {
             if (redirect && System.Windows.MessageBox.Show(this,
-"¿Redirigir todas las carpetas pendientes y comprobar las seis? No se trasladan ni eliminan archivos anteriores.", "Confirmar",
+"¿Guardar desde ahora tus carpetas personales en el otro disco? Los archivos que ya tienes no se mueven con este paso.", "Confirmar",
                 MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
             await RunDiagnostic(redirect ? "Configurando carpetas..." : "Verificando carpetas...", async token =>
@@ -312,18 +312,28 @@ measured.Take(5).Select(x => $"{x.Path}: {x.GiB:N3} GiB · {x.Change}")) + Envir
                     (folderRoutesVerified ? "Puedes continuar." : "Revisa las incidencias.");
             });
         }
-        AddAsyncButton("Redirigir todas las carpetas pendientes", () => Execute(true));
-        AddAsyncButton("Verificar funcionamiento de todas las carpetas", () => Execute(false));
+        AddAsyncButton("Guardar siempre en el otro disco", () => Execute(true));
+        AddAsyncButton("Comprobar las carpetas", () => Execute(false));
         content.Children.Add(summary);
         content.Children.Add(grid);
         ShowRoutes();
         AddButton("Continuar al siguiente paso", () => menu.SelectedIndex = 0);
-        AddText("Archivos anteriores: se conservan. Revisa y copia los que necesites; no se eliminan automáticamente.", 17, true);
+        AddText("Archivos que siguen en C", 17, true);
+        AddText("Se mueven solo los archivos sueltos de cada carpeta. Las subcarpetas no se tocan, para no romper proyectos ni programas.");
         foreach (var route in DownloadService.Routes)
         {
             var legacy = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), route.Name);
-            if (System.IO.Directory.Exists(legacy))
-                AddButton("Revisar archivos anteriores de " + route.Label, () =>
+            if (!System.IO.Directory.Exists(legacy))
+                continue;
+            AddAsyncButton("Mover archivos de " + route.Label, async () =>
+            {
+                var files = await Task.Run(() => MigrationService.LooseFiles(legacy));
+                if (files.Length == 0)
+                    status.Text = "No hay archivos sueltos que mover en " + route.Label + ".";
+                else
+                    await MoveFiles(files);
+            });
+            AddButton("Abrir la carpeta anterior de " + route.Label, () =>
 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe") { UseShellExecute = true,
                     Arguments = string.Concat((char)34, legacy, (char)34) }));
         }

@@ -190,10 +190,10 @@ internal static class AuditService
     }
     internal static (string Category, string Assessment) Classify(string extension) => extension.ToLowerInvariant() switch
     {
-        ".mp4" or ".mkv" or ".mov" or ".avi" or ".webm" => ("Videos", "Revisar posible traslado; no verificado"),
-        ".jpg" or ".jpeg" or ".png" or ".gif" or ".webp" or ".heic" => ("Imágenes", "Revisar posible traslado; no verificado"),
-        ".mp3" or ".wav" or ".flac" or ".m4a" => ("Audio", "Revisar posible traslado; no verificado"),
-        ".pdf" or ".docx" or ".xlsx" or ".pptx" or ".txt" or ".odt" => ("Documentos", "Revisar posible traslado; no verificado"),
+        ".mp4" or ".mkv" or ".mov" or ".avi" or ".webm" or ".m4v" or ".wmv" or ".mpg" or ".mpeg" => ("Videos", "Revisar posible traslado; no verificado"),
+        ".jpg" or ".jpeg" or ".png" or ".gif" or ".webp" or ".heic" or ".bmp" or ".tif" or ".tiff" or ".psd" => ("Imágenes", "Revisar posible traslado; no verificado"),
+        ".mp3" or ".wav" or ".flac" or ".m4a" or ".ogg" or ".aac" or ".wma" => ("Audio", "Revisar posible traslado; no verificado"),
+        ".pdf" or ".docx" or ".xlsx" or ".pptx" or ".txt" or ".odt" or ".doc" or ".xls" or ".ppt" or ".csv" or ".rtf" or ".ods" or ".epub" => ("Documentos", "Revisar posible traslado; no verificado"),
         ".zip" or ".7z" or ".rar" or ".iso" or ".msi" or ".exe" => ("Comprimidos e instaladores", "Investigar uso y procedencia"),
         ".crdownload" or ".part" or ".tmp" or ".download" => ("Temporales o incompletos", "No trasladar; puede estar en uso"),
         _ => ("Otros o desconocidos", "Investigar dependencias; no trasladar automáticamente")
