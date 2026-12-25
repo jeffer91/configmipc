@@ -1,4 +1,14 @@
-# ConfigMiPC — candidato para pruebas en Windows 11 x64
+# ConfigMiPC para Windows 11
+
+## Empezar
+1. Abre **ConfigMiPC-Setup.exe** y sigue los pasos. Como no tiene firma digital, Windows puede mostrar una advertencia.
+2. Abre ConfigMiPC. Se revisa solo; **Optimizar** te enseña la lista de lo que haría y espera tu permiso.
+3. Pulsa **Activar** en «Cuidar mi PC en segundo plano» si quieres que vigile y prepare el PC cuando juegas.
+4. **Deshacer lo último** devuelve ajustes, programas de inicio y archivos movidos. Los temporales borrados no se recuperan.
+
+El modo juego solo cambia la energía de Windows con el cargador conectado y la devuelve al cerrar el juego. No toca el proceso del juego ni mide FPS. Antes de desinstalar, desactiva el cuidado en segundo plano en Ajustes.
+
+Lo que sigue es información técnica.
 
 ## Modalidades de distribución
 - ConfigMiPC-Setup.exe: instalador en español por usuario. Propone D:\Programas\ConfigMiPC si D es fija NTFS y tiene espacio; si no, propone una carpeta del usuario, revisa el destino antes de autorizar. Cierra la app, desactiva Guardian y restaura Gaming. Usa una carpeta nueva o vacía. Crea acceso Inicio y escritorio opcional. No activa Guardian, no migra datos. Para actualizar usa el botón fijo; para desinstalar usa Windows, después de desactivar Guardian y restaurar Gaming. Se conservan preferencias y respaldos; las copias de actualización pueden quedar en la carpeta.
@@ -16,17 +26,17 @@ Comprueba el SHA-256 de cada descarga con su manifiesto correspondiente. No hay 
 ## Primera ronda de aceptación
 | Caso | Resultado esperado | Evidencia |
 | --- | --- | --- |
-| Inicio y navegación | Seis áreas, controles legibles, texto copiable | Captura y resolución/escalado |
+| Inicio y navegación | Cinco áreas, controles legibles, texto copiable | Captura y resolución/escalado |
 | Archivos | Identifica unidades sin mover nada | Resumen copiado |
 | Programas | Inventario de ubicaciones, sin instalador; comprobar rutas y estados | Resultado de detección |
 | Almacenamiento | Auditoría acotada, comparación de carpetas y cambios superficiales; sin mover ni borrar | Capturas completas/parciales etiquetadas |
 | Destinos | Guías de aplicaciones, seis carpetas y cinco variables; referencias no equivalen a uso real | Estado esperado y actual |
 | Operación activa | Consultas de solo lectura, regreso al resultado original | Captura de barra de progreso |
 | Guardian | Activación optativa, funciona al cerrar ventana | Estado y telemetría |
-| Gaming FC26/PokeMMO | Detecta identidad, solicita autorización, aplaza mantenimiento, restaura energía/prioridad | Estado antes/después |
+| Modo juego | Detecta el juego por su nombre, aplaza mantenimiento, sube la energía y la restaura al cerrarlo | Estado antes/después |
 | Respaldo | Exporta preferencias y aprendizaje; importar no ejecuta cambios Windows | Resultado en entorno de prueba |
 
-Mide Guardian 30 minutos en reposo y 30 minutos durante un juego con el Administrador de tareas y Ajustes / Guardian. Objetivos orientativos: CPU promedio normal <=0,5 %, Gaming <=0,2 %, RAM residente <=50 MB. Los intervalos mixtos no se atribuyen a un único modo. No hay mediciones físicas confirmadas.
+Mide Guardian 30 minutos en reposo y 30 minutos durante un juego con el Administrador de tareas y Ajustes / Guardian. Objetivos orientativos: CPU promedio normal <=0,5 %, Gaming <=0,2 %, RAM residente <=50 MB. En la prueba automatizada de tres minutos (arranque incluido) usó 0,36 % de CPU y 70 MB. Los intervalos mixtos no se atribuyen a un único modo. No hay mediciones físicas confirmadas.
 
 Para copias, residuos, recuperación, actualización y cambios de inicio, utiliza datos desechables o un entorno aislado. No formatees para probar. Revisa VALIDACION.md en el repositorio para la aceptación completa.
 

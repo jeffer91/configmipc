@@ -279,9 +279,8 @@ jobs:
 
   distribute:
     needs: build
-    # B1.0: pausa explícita hasta cerrar B2 y validar físicamente el candidato.
-    # Al reactivar, retirar únicamente 'false &&' y establecer PUBLICAR = si.
-    if: false && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.PUBLICAR == 'si'
+    # Publica cada main que supera todas las pruebas. Para pausar, crea la variable PUBLICAR = no.
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.PUBLICAR != 'no'
     runs-on: windows-latest
     permissions:
       contents: write

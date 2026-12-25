@@ -21,12 +21,12 @@ La compilación queda marcada como **desarrollo** (título «(desarrollo)»): no
 - `npm run portable`: lanzador anterior (`Iniciar.ps1`), que prepara el EXE autocontenido verificado.
 
 ## Funciones vigentes
-- Inicio: un mensaje sencillo sobre el estado del PC, como máximo un botón y tres indicadores. Lo técnico (monitor, diagnóstico, optimización y reporte TXT) está en «Ver detalles». Menú: Inicio, Espacio, Programas, Juegos y Ajustes.
+- Inicio: un mensaje sencillo, el botón **Optimizar** (energía, programas de inicio conocidos, temporales viejos y archivos personales grandes; una sola aceptación), **Deshacer lo último** e indicadores en palabras. Lo técnico (monitor, diagnóstico, optimización y reporte TXT) está en «Ver detalles». Menú: Inicio, Espacio, Programas, Juegos y Ajustes.
 - Programas: inventario registral de ubicaciones, medición dirigida, guía de destinos, referencias autorizadas. No ofrece instalación de paquetes. Guías de EA/FC26, Steam, OBS, VS Code portable y herramientas de desarrollo. Store, portables y rutas no declaradas pueden quedar fuera del inventario.
 - Archivos: unidad preferida verificada por identidad, estructura de carpetas, redirección de seis carpetas personales convencionales sin mover sus archivos anteriores; auditoría de ocupación acotada, comparación de carpetas, cambios superficiales de metadatos, cachés y temporales específicos.
 - Cachés: variables de usuario npm, pip, uv, NuGet HTTP y NuGet Scratch con autorización y recuperación. No modifica TEMP/TMP global, AppData, ProgramData, rutas de Windows ni dependencias compartidas.
 - Guardian optativo: medición ligera de espacio, alertas por crecimiento, inventario periódico, comprobación de referencias y revisión diaria acotada en baja carga. No atribuye escrituras a procesos, no es antivirus ni vigila todos los archivos. Acceso a Seguridad de Windows.
-- Rendimiento y Gaming: medición comparativa, FC26/Trial/PokeMMO, cierres normales autorizados, energía/prioridad opcionales y recuperación; no mide FPS.
+- Modo juego: al detectar un juego (FC 25/26/27, PokeMMO o los que añadas) sube la energía con corriente y la restaura al cerrarlo; no abre ni modifica el proceso del juego, no fuerza cierres y no mide FPS.
 - Ajustes: preferencias locales, respaldos, recuperación, historial y actualizador.
 
 ## Seguridad
