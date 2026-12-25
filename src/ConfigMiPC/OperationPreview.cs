@@ -23,7 +23,8 @@ public sealed partial class MainWindow
     {
         foreach (var pair in areaButtons)
         {
-            pair.Value.Background = Brush(pair.Key == area.Label ? "#405675" : "#172131");
+            pair.Value.Background = Brush(pair.Key == area.Label ? "#E8F0FE" : "#FFFFFF");
+            pair.Value.Foreground = Brush(pair.Key == area.Label ? "#1D4ED8" : "#475569");
             pair.Value.FontWeight = pair.Key == area.Label ? FontWeights.SemiBold : FontWeights.Normal;
         }
     }
@@ -49,12 +50,21 @@ public sealed partial class MainWindow
                     OverviewText(previewPanel, "Avisos registrados: " + state.Alerts.Length + " (sin filtrar)");
                     foreach (var item in OperationJournal.Read().Take(3))
                         OverviewText(previewPanel, item.Label + " · " + item.State);
+                    var last = PerformanceReview.History().FirstOrDefault();
+                    OverviewText(previewPanel, last is null ? "Sin captura de rendimiento" : $"Captura {date(last.Date)} · CPU {last.Cpu:N1}% · RAM {last.Memory:N1}% · disco {last.Disk:N1}%");
+                    if (last is not null)
+                        foreach (var finding in last.Findings.Take(5))
+                            OverviewText(previewPanel, finding);
                     break;
-                case "Disco C":
+                case "Espacio":
                     var analysis = SystemDiskAnalyzer.Last();
                     OverviewText(previewPanel, analysis is null ? "Sin análisis del disco C" : $"Último análisis {date(analysis.Date)} · " +
                         $"{analysis.Recommendations.Count(r => r.Action == SystemDiskAnalyzer.Move)} elementos para mover · " +
                         $"hasta {analysis.RecoverableBytes / 1073741824d:N1} GB recuperables");
+                    foreach (var disk in state.Disks.GroupBy(d => d.Root, StringComparer.OrdinalIgnoreCase).Select(g => g.OrderByDescending(d => d.Date).First()).OrderBy(d => d.Root).Take(16))
+                        OverviewText(previewPanel, $"{disk.Root} · {disk.FreeBytes / 1073741824d:N1} GiB libres · {date(disk.Date)}");
+                    OverviewText(previewPanel, "Última auditoría: " + date(state.LastAudit) + (state.AuditPartial ? " (parcial)" : ""));
+                    OverviewText(previewPanel, "Cambios pendientes en último registro: " + state.PendingEvents.Length);
                     break;
                 case "Programas":
                     OverviewText(previewPanel, "Último inventario: " + date(state.LastInventory));
@@ -63,20 +73,7 @@ public sealed partial class MainWindow
                     foreach (var item in UninstallReview.History().Take(3))
                         OverviewText(previewPanel, item.App.Name + " · " + item.State);
                     break;
-                case "Archivos":
-                    foreach (var disk in state.Disks.GroupBy(d => d.Root, StringComparer.OrdinalIgnoreCase).Select(g => g.OrderByDescending(d => d.Date).First()).OrderBy(d => d.Root).Take(16))
-                        OverviewText(previewPanel, $"{disk.Root} · {disk.FreeBytes / 1073741824d:N1} GiB libres · {date(disk.Date)}");
-                    OverviewText(previewPanel, "Última auditoría: " + date(state.LastAudit) + (state.AuditPartial ? " (parcial)" : ""));
-                    OverviewText(previewPanel, "Cambios pendientes en último registro: " + state.PendingEvents.Length);
-                    break;
-                case "Rendimiento":
-                    var last = PerformanceReview.History().FirstOrDefault();
-                    OverviewText(previewPanel, last is null ? "Sin captura de rendimiento" : $"Captura {date(last.Date)} · CPU {last.Cpu:N1}% · RAM {last.Memory:N1}% · disco {last.Disk:N1}%");
-                    if (last is not null)
-                        foreach (var finding in last.Findings.Take(5))
-                            OverviewText(previewPanel, finding);
-                    break;
-                case "Gaming":
+                case "Juegos":
                     var authorization = GamingSession.Current();
                     OverviewText(previewPanel, authorization is null ? "Sin autorización registrada" : "Última sesión autorizada: " + authorization.Game.Name + " · " + date(authorization.Date) + "; no confirma que siga activa.");
                     OverviewText(previewPanel, GamingTuning.Pending() is null ? "Sin ajustes pendientes registrados" : "Hay ajustes pendientes de restauración.");

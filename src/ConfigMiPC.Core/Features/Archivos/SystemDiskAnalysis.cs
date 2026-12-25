@@ -253,7 +253,7 @@ internal static class SystemDiskAnalyzer
         Add(Clean, "Papelera de reciclaje", Path.Combine(m.Root, "$Recycle.Bin"), Size(Path.Combine(m.Root, "$Recycle.Bin")),
             "Revisa y vacía la papelera.", "papelera", 100 * MB);
         Add(Clean, "Temporales de tu usuario", layout.Temp, Size(layout.Temp),
-            "Archivos > Limpieza (temporales antiguos) o Almacenamiento de Windows > Archivos temporales. No borres archivos en uso.", "limpieza", 100 * MB);
+            "Espacio > Limpieza (temporales antiguos) o Almacenamiento de Windows > Archivos temporales. No borres archivos en uso.", "limpieza", 100 * MB);
         var winTemp = Path.Combine(layout.Windows, "Temp");
         Add(Clean, "Temporales de Windows", winTemp, Size(winTemp), "Almacenamiento de Windows > Archivos temporales.", "windows-storage", 100 * MB);
         var update = Path.Combine(layout.Windows, "SoftwareDistribution", "Download");
@@ -316,7 +316,7 @@ internal static class SystemDiskAnalyzer
             if (!OnRoot(m.Root, path) || Same(path, layout.Profile))
                 continue;
             Add(Move, "Carpeta personal: " + label, path, Size(path),
-                "Redirígela a D en Archivos > Descargas (carpetas personales) y luego mueve los archivos existentes con Archivos > Traslados.",
+                "Redirígela a D en Espacio > Descargas (carpetas personales) y luego mueve los archivos existentes con Espacio > Traslados.",
                 "carpetas");
             handled.Add(Path.TrimEndingDirectorySeparator(path));
         }
@@ -372,7 +372,7 @@ internal static class SystemDiskAnalyzer
                     "Activa «Archivos a petición» o cambia la carpeta de OneDrive a D desde su configuración.", "", 1 * GB);
             else
                 Add(Move, "Carpeta del perfil: " + folder.Name, folder.Path, Remaining(folder),
-                    "Si son tus archivos o proyectos, muévelos a D con Archivos > Traslados o desde el Explorador.", "traslados", 1 * GB);
+                    "Si son tus archivos o proyectos, muévelos a D con Espacio > Traslados o desde el Explorador.", "traslados", 1 * GB);
         }
 
         // Other folders in the root of C.
@@ -491,11 +491,11 @@ internal static class SystemDiskAnalyzer
     ];
     private static readonly Dictionary<string, (bool Movable, string How)> DevCaches = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["npm-cache"] = (true, "Archivos > Cachés: configura npm en D. La caché vieja puede borrarse después con «npm cache clean --force»."),
-        ["pip"] = (true, "Archivos > Cachés: configura pip en D. La caché vieja se limpia con «pip cache purge»."),
-        ["uv"] = (true, "Archivos > Cachés: configura uv en D. La caché vieja se limpia con «uv cache clean»."),
-        ["NuGet"] = (true, "Archivos > Cachés: configura NuGet en D. La caché HTTP se limpia con «dotnet nuget locals all --clear»."),
-        [".nuget"] = (true, "Archivos > Cachés: configura los paquetes NuGet en D. Se limpian con «dotnet nuget locals all --clear»."),
+        ["npm-cache"] = (true, "Espacio > Cachés: configura npm en D. La caché vieja puede borrarse después con «npm cache clean --force»."),
+        ["pip"] = (true, "Espacio > Cachés: configura pip en D. La caché vieja se limpia con «pip cache purge»."),
+        ["uv"] = (true, "Espacio > Cachés: configura uv en D. La caché vieja se limpia con «uv cache clean»."),
+        ["NuGet"] = (true, "Espacio > Cachés: configura NuGet en D. La caché HTTP se limpia con «dotnet nuget locals all --clear»."),
+        [".nuget"] = (true, "Espacio > Cachés: configura los paquetes NuGet en D. Se limpian con «dotnet nuget locals all --clear»."),
         ["Yarn"] = (false, "Cambia la caché con «yarn config set cache-folder D:\\…» o límpiala con «yarn cache clean»."),
         ["pnpm"] = (false, "Cambia el almacén con «pnpm config set store-dir D:\\…» o límpialo con «pnpm store prune»."),
         [".gradle"] = (false, "Define la variable GRADLE_USER_HOME en D o limpia «caches» con Gradle cerrado."),

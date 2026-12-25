@@ -71,7 +71,7 @@ public sealed partial class MainWindow
 
         var filesPanel = new StackPanel();
         files.MouseDoubleClick += (_, _) => RevealPath((files.SelectedItem as DiskSize)?.Path);
-        filesPanel.Children.Add(new TextBlock { Text = "Archivos de 100 MB o más. Los tuyos se pueden mover con Archivos > Traslados.",
+        filesPanel.Children.Add(new TextBlock { Text = "Archivos de 100 MB o más. Los tuyos se pueden mover con Espacio > Traslados.",
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 2) });
         filesPanel.Children.Add(files);
         filesPanel.Children.Add(DiskButton("Ir a Traslados", () => NavigateRoute(new("Traslados", 7))));

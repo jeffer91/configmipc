@@ -21,7 +21,7 @@ La compilación queda marcada como **desarrollo** (título «(desarrollo)»): no
 - `npm run portable`: lanzador anterior (`Iniciar.ps1`), que prepara el EXE autocontenido verificado.
 
 ## Funciones vigentes
-- Inicio: resumen de discos, actividad, recomendaciones, Gaming y acceso a organización.
+- Inicio: un mensaje sencillo sobre el estado del PC, como máximo un botón y tres indicadores. Lo técnico (monitor, diagnóstico, optimización y reporte TXT) está en «Ver detalles». Menú: Inicio, Espacio, Programas, Juegos y Ajustes.
 - Programas: inventario registral de ubicaciones, medición dirigida, guía de destinos, referencias autorizadas. No ofrece instalación de paquetes. Guías de EA/FC26, Steam, OBS, VS Code portable y herramientas de desarrollo. Store, portables y rutas no declaradas pueden quedar fuera del inventario.
 - Archivos: unidad preferida verificada por identidad, estructura de carpetas, redirección de seis carpetas personales convencionales sin mover sus archivos anteriores; auditoría de ocupación acotada, comparación de carpetas, cambios superficiales de metadatos, cachés y temporales específicos.
 - Cachés: variables de usuario npm, pip, uv, NuGet HTTP y NuGet Scratch con autorización y recuperación. No modifica TEMP/TMP global, AppData, ProgramData, rutas de Windows ni dependencias compartidas.

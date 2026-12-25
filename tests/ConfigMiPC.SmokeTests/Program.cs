@@ -351,10 +351,12 @@ Assert(!RecommendationPolicy.Dismissed(criticalAlert, [denied with { Subject = R
 Assert(ResidueRecovery.EligibleName("cache.TMP") && !ResidueRecovery.EligibleName("document.docx") &&
     !ResidueRecovery.EligibleName("settings.json"), "Retiro recuperable limitado a temporales");
 Assert(!new GamingPreference("FC26", false, false, true).AdaptiveReview, "Muestreo automático Gaming desactivado de fábrica");
-Assert(NavigationLayout.Areas.Length == 7 && NavigationLayout.Areas.SelectMany(x => x.Routes).Select(x =>
-    x.Module).Distinct().Order().SequenceEqual(Enumerable.Range(1, 24)), "Siete áreas conservan acceso a los 24 módulos");
-Assert(NavigationLayout.Areas[1].Label == "Disco C" && NavigationLayout.AreaFor(4, "analysis").Label == "Disco C" &&
-    NavigationLayout.AreaFor(4).Label == "Archivos", "Disco C tiene su pestaña y Almacenamiento sigue en Archivos");
+Assert(NavigationLayout.Areas.Length == 5 && NavigationLayout.Areas.SelectMany(x => x.Routes).Select(x =>
+    x.Module).Distinct().Order().SequenceEqual(Enumerable.Range(1, 24)), "Cinco áreas conservan acceso a los 24 módulos");
+Assert(NavigationLayout.Areas.Select(x => x.Label).SequenceEqual(["Inicio", "Espacio", "Programas", "Juegos", "Ajustes"]) &&
+    NavigationLayout.AreaFor(4, "analysis").Label == "Espacio" && NavigationLayout.AreaFor(4).Label == "Espacio" &&
+    NavigationLayout.AreaFor(15).Label == "Inicio", "Menú sencillo: espacio reunido y rendimiento dentro de los detalles de Inicio");
+HomeSummaryTests.Run(Assert);
 Assert(NavigationLayout.Areas.SelectMany(x => x.Routes).Select(x => (x.Module, x.Section)).Distinct().Count() == NavigationLayout.Areas.Sum(x =>
     x.Routes.Length), "Rutas de navegación no duplicadas");
 Assert(ResidueRecovery.CanReviewRestore("Copia verificada; retiro pendiente") &&

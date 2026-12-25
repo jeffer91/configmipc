@@ -51,7 +51,7 @@ public partial class App : System.Windows.Application
                 window.VerifyNavigation();
                 Shutdown(0);
             }
-            catch (Exception) { Shutdown(1); }
+            catch (Exception ex) { EntryPoint.WriteErrorLog(ex); Shutdown(1); }
             return;
         }
         MainWindow = new MainWindow();

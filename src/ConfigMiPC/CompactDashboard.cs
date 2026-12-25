@@ -26,7 +26,7 @@ public sealed partial class MainWindow
             LocalDatabase.Default.Write("dashboard-dark", darkDashboard);
         }
         catch { }
-        NavigateRoute(new("Resumen", 1));
+        NavigateRoute(new("Detalles del computador", 1, "monitor"));
     }
     private bool themeRead;
     private void CompactDashboard()
@@ -175,8 +175,11 @@ new("15 min", 900), new("30 min", 1800), new("1 h", 3600) }, DisplayMemberPath =
         ActionButton(actions, "Diagnóstico", () => NavigateRoute(new("Diagnóstico", 15)));
         ActionButton(actions, "Estadísticas", () => ShowMonitorStatistics());
         ActionButton(actions, "Comparaciones", () => NavigateRoute(new("Mediciones comparables", 5, "performance")));
-        ActionButton(actions, "Detalles", () => NavigateRoute(new("Detalles y configuración inicial", 1, "details")));
+        ActionButton(actions, "Detalles", () => NavigateRoute(new("Estado y configuración inicial", 1, "details")));
         ActionButton(actions, "Monitor de recursos", () => WindowsQuery.Open("resmon.exe"));
+        ActionButton(actions, "Reporte TXT", async () => await ExportTechnicalReport());
+        ActionButton(actions, "Copiar resumen", CopyVisibleSummary);
+        ActionButton(actions, "Cambiar tema de esta pantalla", ToggleDashboardTheme);
         var summary = new TextBlock { FontSize = 11, Foreground = muted, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 1, 0, 0) };
         shell.Children.Add(summary);
         HealthSnapshot? health = null;
@@ -227,7 +230,9 @@ new("15 min", 900), new("30 min", 1800), new("1 h", 3600) }, DisplayMemberPath =
             pause.Content = continuous.IsPaused ? "Reanudar" : "Pausar";
             pause.IsEnabled = running;
             intervalPicker.IsEnabled = durationPicker.IsEnabled = !running;
-            stamp.Text = running && !continuous.IsPaused ? "Monitor en vivo · diagnóstico independiente" : health is null ? "Sin diagnóstico general" : $"Datos guardados · diagnóstico: {health.Date.LocalDateTime:g}";
+            stamp.Text = running && !continuous.IsPaused ? "Monitor en vivo · diagnóstico independiente" : (session is null ? "Sin lecturas" : $"No son datos de ahora · última lectura: {session.Updated.LocalDateTime:g}") +
+                (health is null ? "" : $" · diagnóstico: {health.Date.LocalDateTime:g}");
+            cards.Opacity = running ? 1 : .55;
             foreach (var (name, key, oldName) in new[] { ("CPU", "CPU", "Procesador"), ("RAM", "RAM", "Memoria RAM"), ("Disco C", "C:",
                 "Actividad C:"), ("Disco D", "D:", "Actividad D:") })
             {

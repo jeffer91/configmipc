@@ -7,7 +7,7 @@ namespace ConfigMiPC;
 
 public sealed partial class MainWindow
 {
-    private readonly Button updateNotice = new() { Content = "Actualizar", Visibility = Visibility.Visible, Padding = new Thickness(16, 6, 16, 6), FontWeight = FontWeights.SemiBold, ToolTip = "Buscar actualizaciones de ConfigMiPC en GitHub." };
+    private readonly Button updateNotice = new() { Content = "Buscar actualización", Visibility = Visibility.Visible, Padding = new Thickness(12, 5, 12, 5), ToolTip = "Buscar actualizaciones de ConfigMiPC en GitHub." };
     private DispatcherTimer? updateTimer;
     private bool checkingUpdate;
     private void ConfigureUpdates()
@@ -72,13 +72,13 @@ public sealed partial class MainWindow
     }
     private void ShowUpdateStatus(ReleaseCheck? release)
     {
-        updateNotice.Content = "Actualizar";
+        updateNotice.Content = release is { Different: true } ? "Actualización disponible" : "Buscar actualización";
         var result = release is null ? "Publicación pendiente." : release.Different ? "Actualización disponible." : "ConfigMiPC está al día.";
         updateNotice.ToolTip = result + " Pulsa para buscar en GitHub.";
     }
     private void ShowUpdateFailure()
     {
-        updateNotice.Content = "Actualizar";
+        updateNotice.Content = "Buscar actualización";
         updateNotice.ToolTip = "No se pudo comprobar GitHub. Pulsa para volver a buscar.";
     }
     private async Task InstallUpdate(ReleaseCheck release)
@@ -95,8 +95,8 @@ public sealed partial class MainWindow
         }
         if (continuous.IsRunning)
         {
-            status.Text = "Finaliza la monitorización en Inicio antes de instalar la actualización.";
-            NavigateRoute(new ConfigMiPC.Core.NavigationRoute("Resumen", 1));
+            status.Text = "Finaliza la monitorización en Detalles del computador antes de instalar la actualización.";
+            NavigateRoute(new ConfigMiPC.Core.NavigationRoute("Detalles del computador", 1, "monitor"));
             return;
         }
         if (GamingTuning.Pending() is not null)

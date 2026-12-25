@@ -60,9 +60,20 @@ jobs:
         shell: pwsh
         run: |
           $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = Join-Path $env:RUNNER_TEMP 'ConfigMiPC-bundle-test'
+          $env:CONFIGMIPC_CAPTURE = Join-Path $env:RUNNER_TEMP 'inicio.png'
           $p = Start-Process -FilePath (Join-Path $pwd 'artifacts/ConfigMiPC.exe') -ArgumentList '--verify-ui' -PassThru
           if (!$p.WaitForExit(120000)) { $p.Kill(); throw 'La prueba de navegación excedió 120 segundos' }
-          if ($p.ExitCode -ne 0) { throw "Falló navegación de 24 módulos: $($p.ExitCode)" }
+          if ($p.ExitCode -ne 0) {
+            Get-Content (Join-Path $env:LOCALAPPDATA 'ConfigMiPC/startup-error.log') -ErrorAction SilentlyContinue
+            throw "Falló navegación de 24 módulos: $($p.ExitCode)"
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captura-inicio
+          path: ${{ runner.temp }}/inicio.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Validar sintaxis del lanzador PowerShell 5.1
         shell: powershell
         run: |

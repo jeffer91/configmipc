@@ -13,6 +13,7 @@ public sealed partial class MainWindow
         button.Setters.Add(new Setter(Control.BorderBrushProperty, Brush("#CBD5E1")));
         button.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(8, 4, 8, 4)));
         button.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, 28d));
+        button.Setters.Add(new Setter(Control.TemplateProperty, RoundedButtonTemplate()));
         Resources[typeof(Button)] = button;
         var grid = new Style(typeof(DataGrid));
         grid.Setters.Add(new Setter(Control.BackgroundProperty, Brushes.White));
@@ -21,6 +22,28 @@ public sealed partial class MainWindow
         grid.Setters.Add(new Setter(DataGrid.GridLinesVisibilityProperty, DataGridGridLinesVisibility.Horizontal));
         grid.Setters.Add(new Setter(DataGrid.HorizontalGridLinesBrushProperty, Brush("#E2E8F0")));
         Resources[typeof(DataGrid)] = grid;
+    }
+    // Botones redondeados en toda la aplicación, con respuesta al pasar el ratón y al estar deshabilitados.
+    private static ControlTemplate RoundedButtonTemplate()
+    {
+        var border = new FrameworkElementFactory(typeof(Border), "root");
+        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
+        border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+        border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
+        border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
+        var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+        presenter.SetValue(FrameworkElement.MarginProperty, new TemplateBindingExtension(Control.PaddingProperty));
+        presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, new TemplateBindingExtension(Control.HorizontalContentAlignmentProperty));
+        presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, new TemplateBindingExtension(Control.VerticalContentAlignmentProperty));
+        border.AppendChild(presenter);
+        var template = new ControlTemplate(typeof(Button)) { VisualTree = border };
+        var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+        hover.Setters.Add(new Setter(UIElement.OpacityProperty, .8, "root"));
+        template.Triggers.Add(hover);
+        var disabled = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
+        disabled.Setters.Add(new Setter(UIElement.OpacityProperty, .45, "root"));
+        template.Triggers.Add(disabled);
+        return template;
     }
     private void CopyVisibleSummary()
     {

@@ -29,28 +29,28 @@ public sealed partial class MainWindow : Window
         MinWidth = 850;
         MinHeight = 500;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        Background = Brush("#F3F6FA");
+        Background = Brush("#F8FAFC");
         FontFamily = new FontFamily("Segoe UI");
         FontSize = 13;
         ApplyLightStyles();
         var root = new DockPanel();
-        var header = new DockPanel { Background = Brush("#172033"), LastChildFill = true, Margin = new Thickness(0) };
+        var header = new DockPanel { Background = Brush("#FFFFFF"), LastChildFill = true, Margin = new Thickness(0) };
         updateNotice.HorizontalAlignment = HorizontalAlignment.Right;
         updateNotice.VerticalAlignment = VerticalAlignment.Center;
-        updateNotice.Margin = new Thickness(8, 4, 14, 4);
+        updateNotice.Margin = new Thickness(8, 8, 16, 8);
+        updateNotice.BorderThickness = new Thickness(0);
+        updateNotice.Foreground = Brush("#64748B");
         DockPanel.SetDock(updateNotice, Dock.Right);
         header.Children.Add(updateNotice);
-        var export = new Button { Content = "Reporte TXT", Margin = new Thickness(4, 4, 4, 4), Padding = new Thickness(9, 4, 9, 4) };
-        export.Click += async (_, _) => await ExportTechnicalReport();
-        DockPanel.SetDock(export, Dock.Right);
-        header.Children.Add(export);
-        header.Children.Add(new TextBlock { Text = "ConfigMiPC  ·  Centro de control", Foreground = Brushes.White, FontSize = 17,
-FontWeight = FontWeights.SemiBold, Padding = new Thickness(12, 6, 4, 6), VerticalAlignment = VerticalAlignment.Center,
+        header.Children.Add(new TextBlock { Text = "ConfigMiPC", Foreground = Brush("#172033"), FontSize = 17,
+FontWeight = FontWeights.SemiBold, Padding = new Thickness(24, 8, 4, 8), VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis });
         DockPanel.SetDock(header, Dock.Top);
         root.Children.Add(header);
         ConfigureUpdates();
-        status.Text = "Modo asistido: los traslados requieren autorización explícita.";
+        // La barra inferior solo aparece cuando hay algo que decir.
+        status.Visibility = Visibility.Collapsed;
+        status.TextChanged += (_, _) => status.Visibility = string.IsNullOrWhiteSpace(status.Text) ? Visibility.Collapsed : Visibility.Visible;
         var footer = new StackPanel();
         footer.Children.Add(operationProgress);
         footer.Children.Add(operationTime);
@@ -59,38 +59,28 @@ FontWeight = FontWeights.SemiBold, Padding = new Thickness(12, 6, 4, 6), Vertica
         footer.Children.Add(status);
         DockPanel.SetDock(footer, Dock.Bottom);
         root.Children.Add(footer);
-        var navigation = new StackPanel { Width = 146, Background = Brush("#172131"), Margin = new Thickness(0) };
+        var navigation = new DockPanel { Width = 176, Background = Brush("#FFFFFF"), LastChildFill = false };
         foreach (var area in NavigationLayout.Areas)
         {
             var navLabel = new StackPanel { Orientation = Orientation.Horizontal };
             var glyph = area.Label switch
             {
                 "Inicio" => "\uE80F",
-                "Disco C" => "\uEDA2",
-                "Programas" => "\uE7F4",
-                "Archivos" => "\uE8B7",
-                "Rendimiento" => "\uE9D9",
-                "Gaming" => "\uE7FC",
+                "Espacio" => "\uEDA2",
+                "Programas" => "\uE71D",
+                "Juegos" => "\uE7FC",
                 _ => "\uE713"
             };
-            navLabel.Children.Add(new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 13,
-                Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center });
+            navLabel.Children.Add(new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 16,
+                Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center });
             navLabel.Children.Add(new TextBlock { Text = area.Label, VerticalAlignment = VerticalAlignment.Center });
-            var nav = new Button { Content = navLabel, HorizontalContentAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 2, 0, 2),
-                Padding = new Thickness(7, 5, 3, 5) };
+            var nav = new Button { Content = navLabel, HorizontalContentAlignment = HorizontalAlignment.Left, FontSize = 14, MinHeight = 42,
+                Margin = new Thickness(12, 3, 12, 3), Padding = new Thickness(12, 6, 8, 6), BorderThickness = new Thickness(0) };
             nav.Click += (_, _) => NavigateRoute(area.Routes[0]);
             areaButtons.Add(area.Label, nav);
-            nav.Style = NavigationButtonStyle();
+            DockPanel.SetDock(nav, area.Label == "Ajustes" ? Dock.Bottom : Dock.Top);
             navigation.Children.Add(nav);
         }
-        var copy = new Button { Content = "Copiar resumen", Margin = new Thickness(0, 8, 0, 2), Padding = new Thickness(4) };
-        copy.Click += (_, _) => { try { CopyVisibleSummary(); } catch (Exception ex) { status.Text = "No se pudo copiar: " + ex.Message; } };
-        copy.Style = NavigationButtonStyle();
-        navigation.Children.Add(copy);
-        var theme = new Button { Content = "Tema del panel", Margin = new Thickness(0, 2, 0, 2), Padding = new Thickness(4) };
-        theme.Click += (_, _) => ToggleDashboardTheme();
-        theme.Style = NavigationButtonStyle();
-        navigation.Children.Add(theme);
         DockPanel.SetDock(navigation, Dock.Left);
         root.Children.Add(navigation);
         menu.ItemsSource = ModuleCatalog.All;
@@ -120,28 +110,6 @@ status.Text = "Hay una operación activa. Cancela la consulta o termina el insta
         Closed += (_, _) => { CancelDiagnostic(); dashboardTimer?.Stop(); };
         Content = root;
         menu.SelectedIndex = 0;
-    }
-    private Style NavigationButtonStyle()
-    {
-        var style = new Style(typeof(Button));
-        style.Setters.Add(new Setter(Control.ForegroundProperty, Brushes.White));
-        style.Setters.Add(new Setter(Control.BackgroundProperty, Brush("#243247")));
-        style.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0)));
-        style.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, 36d));
-        var template = new ControlTemplate(typeof(Button));
-        var border = new FrameworkElementFactory(typeof(Border));
-        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
-        border.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding("Background") { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
-        var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
-        presenter.SetValue(FrameworkElement.MarginProperty, new Thickness(8, 5, 8, 5));
-        presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        border.AppendChild(presenter);
-        template.VisualTree = border;
-        var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-        hover.Setters.Add(new Setter(Control.BackgroundProperty, Brush("#405675")));
-        template.Triggers.Add(hover);
-        style.Setters.Add(new Setter(Control.TemplateProperty, template));
-        return style;
     }
     private static Brush Brush(string color) => (Brush)new BrushConverter().ConvertFromString(color)!;
     private void AddText(string text, int size = 14, bool bold = false)
@@ -185,6 +153,27 @@ status.Text = "Hay una operación activa. Cancela la consulta o termina el insta
             updateNotice.Visibility != Visibility.Visible || updateNotice.HorizontalAlignment != HorizontalAlignment.Right)
             throw new InvalidOperationException("El actualizador debe permanecer visible en la cabecera superior derecha.");
     }
+    // Solo para la CI: guarda una imagen de Inicio si se indica la ruta. No abre la ventana.
+    private void SaveScreenshot()
+    {
+        var path = Environment.GetEnvironmentVariable("CONFIGMIPC_CAPTURE");
+        if (string.IsNullOrWhiteSpace(path) || Content is not FrameworkElement root)
+            return;
+        var size = new Size(1140, 720);
+        root.Measure(size);
+        root.Arrange(new Rect(size));
+        root.UpdateLayout();
+        var back = new DrawingVisual();
+        using (var context = back.RenderOpen())
+            context.DrawRectangle(Background, null, new Rect(size));
+        var image = new System.Windows.Media.Imaging.RenderTargetBitmap(1140, 720, 96, 96, PixelFormats.Pbgra32);
+        image.Render(back);
+        image.Render(root);
+        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+        using var file = File.Create(path);
+        encoder.Save(file);
+    }
     internal void VerifyNavigation()
     {
         VerifyUpdateHeader();
@@ -216,6 +205,7 @@ status.Text = "Hay una operación activa. Cancela la consulta o termina el insta
         content.Measure(new Size(680, double.PositiveInfinity));
         if (content.DesiredSize.Height > 470)
             throw new InvalidOperationException("Resumen demasiado alto para una ventana compacta: " + content.DesiredSize.Height);
+        SaveScreenshot();
         var original = content.Children.Cast<UIElement>().ToArray();
         var index = renderedIndex;
         externalOperation = true;
@@ -295,9 +285,19 @@ r.Module == module && r.Section == guardianSection), MinWidth = 220, MaxWidth = 
         renderError = null;
         dashboardTimer?.Stop();
         content.Children.Clear();
+        if (module.Id == 1 && guardianSection == "")
+        {
+            HighlightArea(NavigationLayout.Areas[0]);
+            try
+            {
+                HomeView();
+            }
+            catch (Exception ex) { renderError = ex.Message; AddText("No se pudo leer el estado: " + ex.Message); }
+            return;
+        }
         var route = NavigationLayout.AreaFor(module.Id, guardianSection).Routes.FirstOrDefault(r => r.Module == module.Id && r.Section == guardianSection);
         var heading = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 4) };
-        var label = new TextBox { Text = module.Id == 1 && guardianSection == "" ? "Mi computador" : route?.Label ?? module.Title, IsReadOnly = true, FontSize = 18, FontWeight = FontWeights.SemiBold,
+        var label = new TextBox { Text = route?.Label ?? module.Title, IsReadOnly = true, FontSize = 18, FontWeight = FontWeights.SemiBold,
             Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
         AddWorkspaceNavigation(module.Id, heading);
         heading.Children.Add(label);
