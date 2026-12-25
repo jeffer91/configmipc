@@ -161,7 +161,7 @@ internal static class OneClickTests
     {
         var volume = VolumeService.Read().First(v => v.Eligible && v.Format == "NTFS");
         var before = PreferenceStore.Load();
-        var name = "Discord-ConfigMiPC-prueba";
+        var name = "Discord-prueba";
         var mark = "ConfigMiPC-clic-" + Guid.NewGuid().ToString("N");
         var file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Documents", mark, "video.mp4");
         const string run = @"Software\Microsoft\Windows\CurrentVersion\Run";
