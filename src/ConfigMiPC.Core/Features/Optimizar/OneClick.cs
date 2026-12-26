@@ -3,7 +3,7 @@ using System.IO;
 using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
 
-internal enum OneClickKind { Energy, Startup, Temporaries, Files, Bin, Game, App }
+internal enum OneClickKind { Energy, Startup, Temporaries, Files, Bin, Game, App, Tweak }
 internal sealed record OneClickItem(string Key, OneClickKind Kind, string Title, string Detail, bool Suggested, long Bytes = 0, string[]? Paths = null,
     StartupEntry? Startup = null, VolumeInfo? Target = null);
 // Manual: hay algo que mejorar, pero lo tiene que decidir el usuario.
@@ -23,15 +23,16 @@ internal sealed record OneClickProblem(string Title, string Fix, bool Suggested,
 internal enum StepState { Running, Done, Attention }
 // Lo que se está haciendo ahora mismo, para mostrarlo en pantalla.
 internal sealed record OneClickStep(int Index, int Total, string Text, StepState State, string? More = null);
-internal sealed record OneClickUndo(DateTimeOffset Date, Guid[] Settings, string[] Startup, Guid[] Files, bool Game = false)
+internal sealed record OneClickUndo(DateTimeOffset Date, Guid[] Settings, string[] Startup, Guid[] Files, bool Game = false, string[]? Tweaks = null)
 {
-    internal bool Empty => Settings.Length + Startup.Length + Files.Length == 0 && !Game;
+    internal bool Empty => Settings.Length + Startup.Length + Files.Length == 0 && !Game && Tweaks is not { Length: > 0 };
 }
 internal sealed record OneClickResult(string[] Done, string[] Pending, bool Cancelled);
 
 // Un solo botón: revisa sin cambiar nada, propone una lista corta y aplica solo lo que el usuario aceptó.
 internal static class OneClick
 {
+    internal const string TweakKey = "ajuste:";
     private const string UndoKey = "one-click-undo", IgnoredKey = "one-click-ignored";
     private const long FileMinimum = 20L * 1048576, TemporaryMinimum = 10L * 1048576;
     // Archivos que indican un proyecto o programa: mover algo de su carpeta podría romperlo.
@@ -105,9 +106,15 @@ internal static class OneClick
         foreach (var item in items.Where(i => i.Kind == OneClickKind.Bin))
             found.Add(new($"La papelera ocupa {SizeText(item.Bytes)}", "Opcional: la vaciaré solo si la marcas. No se podrá recuperar.", item.Suggested, [item]));
         // Jugando, primero el juego y el programa que más memoria le quita.
-        foreach (var item in items.Where(i => i.Kind is OneClickKind.Game or OneClickKind.App))
+        foreach (var item in items.Where(i => i.Kind is OneClickKind.Game or OneClickKind.App or OneClickKind.Tweak))
             found.Add(new(item.Title, item.Detail, item.Suggested, [item]));
-        return found.OrderBy(p => p.Items[0].Kind switch { OneClickKind.Game => 0, OneClickKind.App => 1, _ => p.Suggested ? 2 : 3 }).ToArray();
+        return found.OrderBy(p => p.Items[0].Kind switch
+        {
+            OneClickKind.Game => 0,
+            OneClickKind.Tweak when p.Items[0].Key.StartsWith(TweakKey + GameTweaks.Gpu, StringComparison.Ordinal) => 1,
+            OneClickKind.App => 2,
+            _ => p.Suggested ? 3 : 4
+        }).ToArray();
     }
     internal static string SizeText(long bytes) => bytes >= 1073741824 ? $"{bytes / 1073741824d:N1} GB" : bytes >= 1048576 ? $"{bytes / 1048576d:N0} MB" : "menos de 1 MB";
 
@@ -168,7 +175,7 @@ internal static class OneClick
     {
         var items = new List<OneClickItem>();
         var lines = new List<ReviewLine>();
-        int step = 0, total = playing is { Game: true } ? 5 : 4;
+        int step = 0, total = playing is { Game: true } ? 7 : 6;
         bool manual = false;
         void Part(string area, string doing, string? page, Func<(OneClickItem[] Found, string Text)> read)
         {
@@ -209,16 +216,22 @@ internal static class OneClick
                         _ => $"{playing.Name} ya tiene toda la energía."
                     });
             });
-            Part("Programas abiertos", "Viendo qué programas gastan memoria", "juegos", () =>
+            Part("Tu gráfica", "Viendo qué gráfica usa y si se calienta", "juegos", () =>
             {
-                // Con npm start la app vive dentro del terminal de VS Code: cerrarlo la cerraría también.
-                var heavy = GamingApplications.Closable().Where(a => a.MemoryMB >= 500 && !(BuildChannel.IsDevelopment && a.Process == "Code")).ToArray();
-                if (heavy.Length == 0)
-                    return ([], "Ninguno le quita memoria al juego.");
-                var top = heavy[0];
-                // Cerrar un programa lo decide siempre el usuario.
-                return ([new("programa:" + top.Process, OneClickKind.App, $"{top.Name} usa {SizeText(top.MemoryMB * 1048576)} de memoria",
-                    "Opcional: márcalo y lo cierro, como si pulsaras la X. Si tienes algo sin guardar, te preguntará.", false)], $"{top.Name} es el que más memoria usa.");
+                var heat = GameGraphics.Heat(token);
+                if (GameGraphics.RunningGame() is not { } running)
+                    return ([], "El juego se cerró.");
+                var (two, use) = GameGraphics.Read(running.Id, token);
+                var path = two ? ProcessTable.PathOf(running.Id) : null;
+                var found = new List<OneClickItem>();
+                if (path is not null && use != GraphicsUse.Fast && !GameTweaks.Default.UsesFastGpu(path) && !ignored.Contains(TweakKey + GameTweaks.Gpu + path))
+                    found.Add(new(TweakKey + GameTweaks.Gpu + path, OneClickKind.Tweak,
+                        use == GraphicsUse.Slow ? $"{playing.Name} usa la gráfica lenta" : $"Windows podría darle la gráfica lenta a {playing.Name}",
+                        "Le diré a Windows que use siempre tu NVIDIA. Se nota la próxima vez que abras el juego.", true, Paths: [path]));
+                manual = heat is { Slowed: true } || use == GraphicsUse.Slow;
+                var text = use == GraphicsUse.Fast ? $"{playing.Name} usa tu NVIDIA. " : use == GraphicsUse.Slow ? $"{playing.Name} usa la gráfica lenta. " : "";
+                text += heat is null ? "" : heat.Slowed ? $"Va frenada por calor ({heat.Celsius:N0} °C): levanta la laptop por detrás y destapa las rejillas." : $"Está a {heat.Celsius:N0} °C, sin frenarse.";
+                return (found.ToArray(), text.Length > 0 ? text.Trim() : "No pude ver los datos de tu gráfica.");
             });
         }
         else
@@ -229,6 +242,35 @@ internal static class OneClick
             var found = Energy(engine).Where(i => !ignored.Contains(i.Key)).ToArray();
             return (found, found.Length > 0 ? "Se puede mejorar." : checks.FirstOrDefault(c => c.State == CheckState.Deferred) is { } wait ? wait.Reason :
                 checks.Any(c => c.State == CheckState.Correct) ? "Ya está al máximo." : "Windows no ofrece ajustes en este PC.");
+        });
+        Part("Programas abiertos", "Midiendo qué programas gastan más", "juegos", () =>
+        {
+            using var speed = new DiskActivityProbe();
+            var uses = ProcessTable.Measure(token);
+            var slowed = Slowed(speed.Read().TryGetValue("CPU performance", out var rate) ? rate : null, uses.Sum(u => u.Percent));
+            var games = GameList.Names();
+            uses = uses.Where(u => u.Percent >= 3 && u.Name != "ConfigMiPC" && !games.Contains(u.Name, StringComparer.OrdinalIgnoreCase)).ToArray();
+            // Con npm start la app vive dentro del terminal de VS Code: cerrarlo la cerraría también.
+            var apps = GamingApplications.Closable().Where(a => !(BuildChannel.IsDevelopment && a.Process == "Code"))
+                .Select(a => (App: a, Cpu: uses.FirstOrDefault(u => string.Equals(u.Name, a.Process, StringComparison.OrdinalIgnoreCase))?.Percent ?? 0))
+                .Where(a => a.Cpu >= 8 || playing is not null && a.App.MemoryMB >= 500).OrderByDescending(a => a.Cpu >= 8 ? a.Cpu : 0).ThenByDescending(a => a.App.MemoryMB).ToArray();
+            // Cerrar un programa lo decide siempre el usuario.
+            OneClickItem[] found = apps.Length == 0 ? [] : [new("programa:" + apps[0].App.Process, OneClickKind.App,
+                apps[0].Cpu >= 8 ? $"{apps[0].App.Name} usa el {apps[0].Cpu:N0} % del procesador" : $"{apps[0].App.Name} usa {SizeText(apps[0].App.MemoryMB * 1048576)} de memoria",
+                "Opcional: márcalo y lo cierro, como si pulsaras la X. Si tienes algo sin guardar, te preguntará.", false)];
+            manual = slowed || uses.Any(u => u.Percent >= 10);
+            return (found, UseText(uses) + (slowed ? " El procesador va frenado, casi siempre por calor: levanta la laptop por detrás." : ""));
+        });
+        Part("Ajustes para jugar", "Revisando los ajustes de Windows para jugar", "juegos", () =>
+        {
+            var found = new List<OneClickItem>();
+            if (GameTweaks.Default.RecordsAlways)
+                found.Add(new(TweakKey + GameTweaks.Recording, OneClickKind.Tweak, "Windows graba tus juegos todo el tiempo",
+                    "Apagaré esa grabación automática, que gasta fuerza. Podrás seguir grabando cuando tú quieras.", true));
+            if (GameTweaks.Default.ModeOff)
+                found.Add(new(TweakKey + GameTweaks.Mode, OneClickKind.Tweak, "El Modo Juego de Windows está apagado", "Lo encenderé para que Windows le dé prioridad al juego.", true));
+            found.RemoveAll(i => ignored.Contains(i.Key));
+            return (found.ToArray(), found.Count > 0 ? "Se pueden mejorar." : "Están bien.");
         });
         Part("Encendido", "Revisando qué programas se abren solos", "programas", () =>
         {
@@ -270,6 +312,17 @@ internal static class OneClick
         });
         return new(items.ToArray(), lines.ToArray(), playing);
     }
+    // Por debajo de su velocidad normal mientras trabaja de verdad: algo lo está frenando.
+    internal static bool Slowed(double? rate, double load) => rate is > 5 and < 85 && load >= 50;
+    internal static string UseText(IReadOnlyList<ProcessUse> uses)
+    {
+        if (uses.Count == 0)
+            return "Ninguno gasta de más.";
+        var top = uses.GroupBy(u => GamingApplications.Friendly(u.Name)).Select(g => (Name: g.Key, Percent: g.Sum(u => u.Percent), Own: GamingApplications.FromWindows(g.First().Name)))
+            .OrderByDescending(u => u.Percent).Take(2).ToArray();
+        return "Lo que más procesador usa: " + Names(top.Select(u => $"{u.Name} ({u.Percent:N0} %)").ToArray()) + "." +
+            (top[0].Percent < 10 ? "" : top[0].Own ? " Es de Windows y suele bajar solo." : " Ciérralo si no lo necesitas.");
+    }
     internal static OneClickItem[] Energy(OptimizationEngine engine)
     {
         var policy = engine.Policy();
@@ -289,9 +342,10 @@ internal static class OneClick
         var startup = new List<string>();
         var files = new List<Guid>();
         bool cancelled = false, game = false;
+        var tweaks = new List<string>();
         void Remember()
         {
-            var undo = new OneClickUndo(DateTimeOffset.Now, settings.ToArray(), startup.ToArray(), files.ToArray(), game);
+            var undo = new OneClickUndo(DateTimeOffset.Now, settings.ToArray(), startup.ToArray(), files.ToArray(), game, tweaks.ToArray());
             if (!undo.Empty)
                 SaveUndo(undo);
         }
@@ -334,7 +388,7 @@ internal static class OneClick
                 done.Add("Tu juego ya tiene toda la energía.");
             });
         foreach (var item in items.Where(i => i.Kind == OneClickKind.App))
-            Part("Cerrando el programa que más memoria usa", "Programa", _ =>
+            Part("Cerrando " + GamingApplications.Friendly(item.Key["programa:".Length..]), "Programa", _ =>
             {
                 var process = item.Key["programa:".Length..];
                 var name = GamingApplications.Closable().FirstOrDefault(a => a.Process == process).Name;
@@ -351,6 +405,29 @@ internal static class OneClick
                     }
                 }
                 done.Add($"{name ?? "El programa"} está cerrado.");
+            });
+        var changes = items.Where(i => i.Kind == OneClickKind.Tweak).Select(i => i.Key[TweakKey.Length..]).ToArray();
+        if (changes.Length > 0)
+            Part("Ajustando Windows para jugar", "Ajustes para jugar", say =>
+            {
+                foreach (var id in changes)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var gpu = id.StartsWith(GameTweaks.Gpu, StringComparison.Ordinal);
+                    say(gpu ? "Eligiendo la gráfica potente" : id == GameTweaks.Recording ? "Apagando la grabación automática" : "Encendiendo el Modo Juego de Windows");
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    // Se anota antes: si algo falla a medias, también se puede deshacer.
+                    tweaks.Add(id);
+                    Remember();
+                    try
+                    {
+                        GameTweaks.Default.Apply(id);
+                        done.Add(gpu ? $"{GameList.Display(Path.GetFileNameWithoutExtension(id))} usará tu NVIDIA la próxima vez que lo abras." :
+                            id == GameTweaks.Recording ? "Windows ya no graba solo." : "Modo Juego de Windows encendido.");
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException) { pending.Add("Ajustes para jugar: " + ex.Message); }
+                    Pause(watch, pace / 2, token);
+                }
             });
         var categories = items.Where(i => i.Kind == OneClickKind.Energy).Select(i => i.Key).ToArray();
         if (categories.Length > 0)
@@ -466,10 +543,11 @@ internal static class OneClick
         var startup = undo.Startup.ToList();
         var files = undo.Files.ToList();
         var games = undo.Game ? new List<bool> { true } : [];
+        var tweaks = (undo.Tweaks ?? []).ToList();
         var pending = new List<string>();
         var ignored = new List<string>();
-        int total = settings.Count + startup.Count + files.Count + games.Count, count = 0, step = 0;
-        int groups = new[] { settings.Count, startup.Count, files.Count, games.Count }.Count(c => c > 0);
+        int total = settings.Count + startup.Count + files.Count + games.Count + tweaks.Count, count = 0, step = 0;
+        int groups = new[] { settings.Count, startup.Count, files.Count, games.Count, tweaks.Count }.Count(c => c > 0);
         bool cancelled = false;
         void Each<T>(List<T> list, string stage, string finished, Action<T> run)
         {
@@ -491,7 +569,7 @@ internal static class OneClick
                 }
                 catch (OperationCanceledException) { cancelled = true; }
                 catch (Exception ex) { pending.Add(ex.Message); }
-                finally { SaveUndo(new(undo.Date, settings.ToArray(), startup.ToArray(), files.ToArray(), games.Count > 0)); }
+                finally { SaveUndo(new(undo.Date, settings.ToArray(), startup.ToArray(), files.ToArray(), games.Count > 0, tweaks.ToArray())); }
             }
             Pause(watch, pace, token);
             var bad = pending.Skip(before).ToArray();
@@ -502,6 +580,11 @@ internal static class OneClick
         {
             GameBoostRuntime.Default.SetEnabled(false);
             GameBoostRuntime.RestoreNow();
+        });
+        Each(tweaks, "Devolviendo los ajustes para jugar", "Los ajustes para jugar volvieron a como estaban.", id =>
+        {
+            GameTweaks.Default.Restore(id);
+            ignored.Add(TweakKey + id);
         });
         Each(settings, "Devolviendo la energía", "La energía volvió a como estaba.", id =>
         {

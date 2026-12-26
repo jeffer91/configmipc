@@ -92,7 +92,9 @@ internal sealed class GpuEngineProbe : IDisposable
         }
         return (Vendor(0x8086), Vendor(0x10de));
     }
-    internal (double? Intel, double? Nvidia) Read()
+    // Laptop con gráfica básica (Intel o AMD) y NVIDIA.
+    internal bool TwoVendors => vendors.ContainsValue(0x10de) && vendors.Values.Any(v => v is 0x8086 or 0x1002);
+    internal (double? Intel, double? Nvidia) Read(int? process = null)
     {
         if (query == IntPtr.Zero || counter == IntPtr.Zero)
             return (null, null);
@@ -121,7 +123,11 @@ internal sealed class GpuEngineProbe : IDisposable
                 if (status is 0 or 1 && name is not null)
                     rows.Add((name, BitConverter.Int64BitsToDouble(Marshal.ReadInt64(item, 16))));
             }
-            return Aggregate(rows, vendors);
+            if (process is not int id)
+                return Aggregate(rows, vendors);
+            // Solo el programa pedido; una gráfica básica AMD cuenta igual que una Intel.
+            return Aggregate(rows.Where(r => r.Item1.StartsWith($"pid_{id}_", StringComparison.OrdinalIgnoreCase)),
+                vendors.ToDictionary(v => v.Key, v => v.Value == 0x1002 ? 0x8086 : v.Value, StringComparer.OrdinalIgnoreCase));
         }
         catch { return (null, null); }
         finally { if (buffer != IntPtr.Zero) Marshal.FreeHGlobal(buffer); }

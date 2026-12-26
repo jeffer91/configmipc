@@ -47,6 +47,16 @@ internal static class GamingApplications
         ("opera", "Opera"), ("Code", "VS Code"), ("Claude", "Claude"), ("ChatGPT", "ChatGPT"), ("WhatsApp", "WhatsApp"), ("Telegram", "Telegram"),
         ("Spotify", "Spotify"), ("GitHubDesktop", "GitHub Desktop"), ("FoxitPDFReader", "Foxit PDF"), ("ms-teams", "Teams"), ("WINWORD", "Word"), ("EXCEL", "Excel"),
         ("POWERPNT", "PowerPoint")];
+    // Lo que pertenece a Windows no se cierra: suele calmarse solo.
+    private static readonly Dictionary<string, string> OwnedByWindows = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["MsMpEng"] = "el antivirus de Windows", ["SearchIndexer"] = "la búsqueda de Windows", ["SearchProtocolHost"] = "la búsqueda de Windows", ["System"] = "Windows", ["dwm"] = "Windows",
+        ["svchost"] = "los servicios de Windows", ["TiWorker"] = "Windows Update", ["TrustedInstaller"] = "Windows Update", ["explorer"] = "el Explorador", ["Registry"] = "Windows",
+        ["WmiPrvSE"] = "Windows", ["csrss"] = "Windows", ["audiodg"] = "el sonido de Windows", ["CompatTelRunner"] = "Windows", ["Memory Compression"] = "Windows"
+    };
+    internal static bool FromWindows(string process) => OwnedByWindows.ContainsKey(process);
+    internal static string Friendly(string process) => OwnedByWindows.TryGetValue(process, out var own) ? own :
+        Heavy.FirstOrDefault(h => string.Equals(h.Process, process, StringComparison.OrdinalIgnoreCase)).Name ?? process;
     internal static (string Process, string Name, long MemoryMB)[] Closable()
     {
         var rows = new List<(string, string, long)>();

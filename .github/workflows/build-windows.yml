@@ -102,6 +102,9 @@ jobs:
           $fake = Join-Path $env:RUNNER_TEMP 'FC26.exe'
           Copy-Item "$env:SystemRoot\System32\cmd.exe" $fake
           Set-ItemProperty $run 'Steam-prueba' '"C:\x\steam.exe"'
+          $dvr = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR'
+          if (!(Test-Path $dvr)) { New-Item $dvr -Force | Out-Null }
+          Set-ItemProperty $dvr 'HistoricalCaptureEnabled' 1 -Type DWord
           $game = Start-Process -FilePath $fake -ArgumentList '/c ping -n 900 127.0.0.1 >nul' -PassThru
           Start-Sleep -Seconds 2
           if ($game.HasExited) { throw 'El juego de prueba no quedó abierto' }

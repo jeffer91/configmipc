@@ -10,6 +10,7 @@ internal static class OneClickTests
         GameMode(assert);
         Watcher(assert);
         Rules(assert);
+        Playing(assert);
         if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
             Real(assert);
     }
@@ -144,6 +145,53 @@ internal static class OneClickTests
             "Vigilante: un aviso al día, salvo urgencias");
         assert(!NoticePolicy.Allows(NoticePolicy.Mark(log, now, true), now.AddHours(5), true), "Vigilante: lo urgente tampoco se repite");
     }
+    private static void Playing(Action<bool, string> assert)
+    {
+        assert(GameTweaks.WithFastGpu(null) == "GpuPreference=2;" && GameTweaks.WithFastGpu("AutoHDREnable=1;GpuPreference=1;") == "AutoHDREnable=1;GpuPreference=2;",
+            "Gráfica: elige la potente y conserva lo demás");
+        assert(GameGraphics.Decide((12, 80)) == GraphicsUse.Fast && GameGraphics.Decide((70, 0)) == GraphicsUse.Slow && GameGraphics.Decide((3, 1)) == GraphicsUse.Unknown &&
+            GameGraphics.Decide((null, null)) == GraphicsUse.Unknown, "Gráfica: solo afirma lo que está claro");
+        assert(GameGraphics.Parse("87, 0x0000000000000020\r\n") is { Slowed: true, Celsius: 87 } && GameGraphics.Parse("70, 0x0000000000000004") is { Slowed: false } &&
+            GameGraphics.Parse("[N/A], [N/A]") is null && GameGraphics.Parse("70, [N/A]") is null && GameGraphics.Parse("") is null, "Calor: distingue calor de otros límites");
+        assert(OneClick.Slowed(70, 80) && !OneClick.Slowed(70, 10) && !OneClick.Slowed(150, 90) && !OneClick.Slowed(null, 90), "Calor: el procesador en reposo no cuenta como frenado");
+        assert(OneClick.UseText([new("Code", 18), new("MsMpEng", 7)]) == "Lo que más procesador usa: VS Code (18 %) y el antivirus de Windows (7 %). Ciérralo si no lo necesitas." &&
+            OneClick.UseText([new("MsMpEng", 30)]).Contains("suele bajar solo") && OneClick.UseText([]) == "Ninguno gasta de más.", "Programas: dice quién gasta en palabras sencillas");
+        assert(string.Equals(ProcessTable.PathOf(Environment.ProcessId), Environment.ProcessPath, StringComparison.OrdinalIgnoreCase),
+            "Programas: conoce la ruta sin abrir el proceso · " + ProcessTable.PathOf(Environment.ProcessId));
+        using (var stop = new CancellationTokenSource())
+        {
+            var busy = Task.Run(() => { while (!stop.IsCancellationRequested) { } });
+            var uses = ProcessTable.Measure(CancellationToken.None, 1000);
+            stop.Cancel();
+            using var self = System.Diagnostics.Process.GetCurrentProcess();
+            var mine = uses.FirstOrDefault(u => string.Equals(u.Name, self.ProcessName, StringComparison.OrdinalIgnoreCase))?.Percent ?? 0;
+            var expected = 100d / Environment.ProcessorCount;
+            assert(mine > expected * .5 && uses.Sum(u => u.Percent) <= 105, $"Programas: mide el procesador de verdad · {mine:N1} de {expected:N1} esperado");
+        }
+        var folder = @"Software\ConfigMiPC-prueba-" + Guid.NewGuid().ToString("N") + "\\";
+        const string dvr = @"Software\Microsoft\Windows\CurrentVersion\GameDVR", game = @"C:\Juegos\FC26.exe";
+        try
+        {
+            var tweaks = new GameTweaks(new MemoryStore(), folder);
+            assert(!tweaks.RecordsAlways && !tweaks.ModeOff && !tweaks.UsesFastGpu(game), "Ajustes: sin datos no inventa problemas");
+            using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(folder + dvr))
+                key.SetValue("HistoricalCaptureEnabled", 1);
+            assert(tweaks.RecordsAlways, "Ajustes: detecta la grabación automática");
+            tweaks.Apply(GameTweaks.Recording);
+            tweaks.Apply(GameTweaks.Gpu + game);
+            assert(!tweaks.RecordsAlways && tweaks.UsesFastGpu(game) && tweaks.Journal().Length == 2, "Ajustes: los cambia y guarda lo anterior");
+            tweaks.Restore(GameTweaks.Recording);
+            tweaks.Restore(GameTweaks.Gpu + game);
+            assert(tweaks.RecordsAlways && !tweaks.UsesFastGpu(game) && tweaks.Journal().Length == 0, "Ajustes: los devuelve como estaban");
+            tweaks.Apply(GameTweaks.Recording);
+            using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(folder + dvr))
+                key.SetValue("HistoricalCaptureEnabled", 2);
+            tweaks.Restore(GameTweaks.Recording);
+            using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(folder + dvr))
+                assert(key!.GetValue("HistoricalCaptureEnabled") is 2, "Ajustes: respeta un cambio hecho por ti");
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(folder.TrimEnd('\\'), false); }
+    }
     private static void Rules(Action<bool, string> assert)
     {
         static StartupEntry Entry(string name, string command) => new(name, command, Microsoft.Win32.RegistryValueKind.String);
@@ -242,11 +290,11 @@ internal static class OneClickTests
             File.Delete(big);
             var steps = new StepLog();
             var review = OneClick.Review(CancellationToken.None, 5, null, steps);
-            assert(steps.Items.Count == 8 && steps.Items.Count(x => x.State == StepState.Running) == 4, "Analizar real: cuenta cada paso");
+            assert(steps.Items.Count == 12 && steps.Items.Count(x => x.State == StepState.Running) == 6, "Analizar real: cuenta cada paso");
             steps.Items.Clear();
             foreach (var line in review.Lines)
                 Console.WriteLine($"REVISIÓN: {line.Area} · {line.State} · {line.Text}");
-            assert(review.Lines.Length == 4 && review.Complete, "Optimizar real: siempre cuenta qué revisó");
+            assert(review.Lines.Length == 6 && review.Complete, "Optimizar real: siempre cuenta qué revisó");
             PreferenceStore.Save(new(volume.Root, volume.Serial!, MigrationNative.VolumeId(volume.Root)));
             Temporaries(assert, mark);
             var found = review.Items;
@@ -263,6 +311,28 @@ internal static class OneClickTests
             assert(undone.Pending.Length == 0 && key.GetValue(name) is "\"C:\\x\\Discord.exe\"" && File.Exists(file) && OneClick.LastUndo() is null,
                 "Deshacer real: todo vuelve a como estaba · " + string.Join(" | ", undone.Pending));
             assert(OneClick.Review(CancellationToken.None, 5).Items.All(i => i.Startup?.Name != name), "Deshacer real: no vuelve a proponer lo que deshiciste");
+            // Ajustes para jugar, de principio a fin con los valores reales de Windows.
+            using (var bar = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\GameBar"))
+            {
+                var old = bar.GetValue("AutoGameModeEnabled");
+                try
+                {
+                    bar.SetValue("AutoGameModeEnabled", 0);
+                    var mode = OneClick.Review(CancellationToken.None, 5).Items.Single(i => i.Kind == OneClickKind.Tweak);
+                    var fixedUp = OneClick.Apply([mode], CancellationToken.None);
+                    assert(fixedUp.Pending.Length == 0 && bar.GetValue("AutoGameModeEnabled") is 1, "Jugar real: enciende el Modo Juego · " + string.Join(" | ", fixedUp.Pending));
+                    var back = OneClick.Undo(CancellationToken.None);
+                    assert(back.Pending.Length == 0 && bar.GetValue("AutoGameModeEnabled") is 0 && OneClick.LastUndo() is null, "Jugar real: deshacer lo devuelve");
+                    assert(OneClick.Review(CancellationToken.None, 5).Items.All(i => i.Kind != OneClickKind.Tweak), "Jugar real: no insiste con lo que deshiciste");
+                }
+                finally
+                {
+                    if (old is null)
+                        bar.DeleteValue("AutoGameModeEnabled", false);
+                    else
+                        bar.SetValue("AutoGameModeEnabled", old);
+                }
+            }
             var speed = SpeedProbe.Measure(CancellationToken.None);
             assert(speed is > 1 and < 5000, $"Medición real: {speed:N1} ms");
         }
