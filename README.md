@@ -17,6 +17,7 @@ npm start
 
 La compilación queda marcada como **desarrollo** (título «(desarrollo)»): no inicia Guardian desde `bin` —lo bloquearía para la siguiente compilación— y el actualizador interno no la reemplaza; se actualiza con `git pull` + `npm start`. Comparte los datos de `%LOCALAPPDATA%\ConfigMiPC` con cualquier otra copia instalada.
 
+- `npm run instalar`: actualiza el proyecto, descarga el instalador que GitHub generó y probó para esa versión, comprueba su SHA-256 y lo abre. Sirve para instalar y para actualizar encima.
 - `npm run verify`: compila y recorre todas las pantallas sin pulsar acciones (`--verify-ui`), igual que la CI.
 - `npm run portable`: lanzador anterior (`Iniciar.ps1`), que prepara el EXE autocontenido verificado.
 

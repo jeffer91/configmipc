@@ -44,7 +44,7 @@ public sealed partial class MainWindow
             var system = working ? null : VolumeService.Read().FirstOrDefault(v => v.IsSystem);
             title.Text = working ? stepsTitle : homeResult?.Title ?? (system is null ? "Espacio" : $"Tienes {SizeText(system.FreeBytes)} libres en C");
             detail.Text = working ? last is null ? "Empezando…" : $"Paso {last.Index + 1} de {last.Total}" : homeResult?.Detail ?? (space is not null ? space.Items.Length > 0
-                ? "Marca lo que quieras y pulsa «Liberar espacio»." : "Busqué en todo el disco y no hay nada que valga la pena liberar."
+                ? "Marca lo que quieras y pulsa «Liberar espacio»." : space.Lines.Any(l => l.Text.Contains("Se detuvo")) ? "No terminé de buscar. Vuelve a intentarlo cuando no uses el PC." : "Busqué en todo el disco y no hay nada que valga la pena liberar."
                 : system is not null && OneClick.Tight(system.FreeBytes, system.TotalBytes) ? "Es poco. Vamos a ver qué se puede liberar." : "Está bien. Si quieres más, busco qué se puede liberar.");
             var found = !working && steps.Count == 0 && space is { Items.Length: > 0 };
             search.Visibility = space is null ? Visibility.Visible : Visibility.Collapsed;
@@ -145,7 +145,7 @@ public sealed partial class MainWindow
             host.Children.Add(ProblemBox(problem));
         problemsShownAt = DateTimeOffset.Now;
         if (report.Items.Length == 0)
-            host.Children.Add(MarkedRow("✓", "#15803D", HomeText("No hay nada que valga la pena liberar.", 15, "#172033", true)));
+            host.Children.Add(MarkedRow("✓", "#15803D", HomeText("No encontré nada que valga la pena liberar.", 15, "#172033", true)));
         foreach (var file in report.Shown)
             host.Children.Add(LineWithButton("●", "#2563EB", file.Text + ". Guárdalo donde quieras y bórralo desde WhatsApp.", "Ver", () =>
             {
