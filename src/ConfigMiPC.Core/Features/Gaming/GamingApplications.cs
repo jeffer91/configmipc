@@ -54,6 +54,7 @@ internal static class GamingApplications
         ["svchost"] = "los servicios de Windows", ["TiWorker"] = "Windows Update", ["TrustedInstaller"] = "Windows Update", ["explorer"] = "el Explorador", ["Registry"] = "Windows",
         ["WmiPrvSE"] = "Windows", ["csrss"] = "Windows", ["audiodg"] = "el sonido de Windows", ["CompatTelRunner"] = "Windows", ["Memory Compression"] = "Windows"
     };
+    internal static bool Known(string process) => Heavy.Any(h => string.Equals(h.Process, process, StringComparison.OrdinalIgnoreCase));
     internal static bool FromWindows(string process) => OwnedByWindows.ContainsKey(process);
     // El antitrampas forma parte del juego: nunca se aconseja cerrarlo.
     internal static bool AntiCheat(string process) => process.Contains("AntiCheat", StringComparison.OrdinalIgnoreCase) || process.StartsWith("BEService", StringComparison.OrdinalIgnoreCase);

@@ -372,7 +372,8 @@ internal static class OneClick
             .OrderByDescending(u => u.Percent).Take(2).ToArray();
         return "Lo que más procesador usa: " + Names(top.Select(u => $"{u.Name} ({u.Percent:N0} %)").ToArray()) + "." +
             (top[0].Percent < 10 || GamingApplications.AntiCheat(top[0].Process) ? "" :
-                GamingApplications.FromWindows(top[0].Process) ? " Es de Windows y suele bajar solo." : $" Cierra {top[0].Name} si no lo necesitas.");
+                GamingApplications.FromWindows(top[0].Process) ? " Es de Windows y suele bajar solo." :
+                !GamingApplications.Known(top[0].Process) ? " No lo conozco: si no sabes qué es, déjalo." : $" Cierra {top[0].Name} si no lo necesitas.");
     }
     internal static OneClickItem[] Energy(OptimizationEngine engine)
     {

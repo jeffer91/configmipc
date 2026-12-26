@@ -238,7 +238,7 @@ internal static class OneClickTests
         assert(OneClick.BrakeAdvice(.8, true).Contains("cargador") && OneClick.BrakeAdvice(.8, false).Contains("técnico"), "Procesador frenado: dice qué probar");
         assert(OneClick.UseText([new("Code", 18), new("MsMpEng", 7)]) == "Lo que más procesador usa: VS Code (18 %) y el antivirus de Windows (7 %). Cierra VS Code si no lo necesitas." &&
             !OneClick.UseText([new("EAAntiCheat.GameService", 20), new("Code", 5)]).Contains("Cierra") &&
-            OneClick.UseText([new("MsMpEng", 30)]).Contains("suele bajar solo") && OneClick.UseText([]) == "Ninguno gasta de más.", "Programas: dice quién gasta en palabras sencillas");
+            OneClick.UseText([new("MsMpEng", 30)]).Contains("suele bajar solo") && OneClick.UseText([new("raro", 30)]).Contains("déjalo") && OneClick.UseText([]) == "Ninguno gasta de más.", "Programas: dice quién gasta en palabras sencillas");
         assert(string.Equals(ProcessTable.PathOf(Environment.ProcessId), Environment.ProcessPath, StringComparison.OrdinalIgnoreCase),
             "Programas: conoce la ruta sin abrir el proceso · " + ProcessTable.PathOf(Environment.ProcessId));
         using (var stop = new CancellationTokenSource())
