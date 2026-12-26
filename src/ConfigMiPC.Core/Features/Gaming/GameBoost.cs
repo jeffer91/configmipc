@@ -3,6 +3,7 @@ namespace ConfigMiPC.Modules;
 
 internal sealed record GameBoostState(string Game, DateTimeOffset Date, string Kind, Guid Before, Guid After);
 internal enum GameBoostEvent { None, Started, Ended }
+internal enum GameBoostCheck { Ready, CanRaise, NoPower, Blocked }
 
 // Modo juego: sube la energía al abrir un juego y la deja como estaba al cerrarlo.
 // Solo usa ajustes de energía de Windows con corriente; no toca el proceso del juego.
@@ -18,6 +19,25 @@ internal sealed class GameBoost(IPowerPlatform power, IOptimizationStore store, 
     internal bool Raised => State() is { Kind: not Nothing };
     private void Save(GameBoostState? state) => store.Write(StateKey, state);
 
+    // Solo lectura: si el juego ya tiene la energía o se le puede dar.
+    internal GameBoostCheck Check() => Raised ? GameBoostCheck.Ready : power.OnAcPower() != true ? GameBoostCheck.NoPower :
+        blocked() ? GameBoostCheck.Blocked : Choose() is null ? GameBoostCheck.Ready : GameBoostCheck.CanRaise;
+    // Pedido por el usuario con el juego ya abierto: activa el modo juego y sube la energía ahora.
+    internal bool RaiseNow()
+    {
+        if (game() is not { } running)
+            return false;
+        SetEnabled(true);
+        var state = State();
+        if (state is null)
+        {
+            state = new(running, (clock ?? (() => DateTimeOffset.Now))(), Nothing, Guid.Empty, Guid.Empty);
+            Save(state);
+        }
+        if (state.Kind == Nothing)
+            Raise(state, power.OnAcPower());
+        return Raised;
+    }
     internal GameBoostEvent Tick(bool allowStart = true)
     {
         var state = State();
@@ -128,6 +148,7 @@ internal static class GameBoostRuntime
         finally { mutex.ReleaseMutex(); }
     }
     internal static GameBoostEvent Tick(bool allowStart = true) => Exclusive(() => Default.Tick(allowStart), 0);
+    internal static bool RaiseNow() => Exclusive(Default.RaiseNow, 5000);
     internal static void RestoreNow()
     {
         if (!Exclusive(Default.Restore, 5000))

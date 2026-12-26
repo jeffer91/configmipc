@@ -86,6 +86,25 @@ internal static class OneClickTests
             assert(power.Writes == 0, "Juego: conserva el plan del fabricante");
             game = null;
         }
+        {
+            var (power, boost, _) = Make();
+            game = "FC26";
+            assert(boost.Check() == GameBoostCheck.CanRaise && power.Writes == 0, "Jugando: analizar solo mira la energía");
+            assert(boost.RaiseNow() && boost.Enabled && power.Plan == PowerIds.HighPerformance && boost.Check() == GameBoostCheck.Ready, "Jugando: Optimizar da la energía con el juego ya abierto");
+            game = null;
+            boost.Tick();
+            assert(boost.Tick() == GameBoostEvent.Ended && power.Plan == PowerIds.Balanced, "Jugando: al cerrar el juego vuelve la energía");
+            (power, boost, _) = Make();
+            power.Ac = false;
+            game = "FC26";
+            assert(boost.Check() == GameBoostCheck.NoPower && !boost.RaiseNow() && power.Writes == 0, "Jugando: sin cargador no cambia la energía");
+            game = null;
+        }
+        var playing = OneClick.Problems([
+            new("temporales", OneClickKind.Temporaries, "", "", true, 50L * 1048576),
+            new("programa:msedge", OneClickKind.App, "Edge", "", false),
+            new("juego", OneClickKind.Game, "Juego", "", true)]);
+        assert(playing[0].Title == "Juego" && playing[1].Title == "Edge" && !playing[1].Suggested, "Jugando: primero el juego, y cerrar programas no se marca solo");
         assert(GameList.NameFrom(@"D:\Juegos\Mi Juego.exe") == "Mi Juego" && GameList.Display("FC26") == "FC 26", "Juego: nombre desde el ejecutable");
         foreach (var bad in new[] { @"C:\Windows\explorer.exe", @"D:\a.lnk" })
         {

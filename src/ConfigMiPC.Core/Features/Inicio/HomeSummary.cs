@@ -13,8 +13,8 @@ internal static class HomeSummary
     {
         double? free = system is { TotalBytes: > 0 } ? (double)system.FreeBytes / system.TotalBytes : null;
         var level = system is null ? "" : SystemStorageReview.Level(system.FreeBytes, system.TotalBytes);
-        if (game is not null)
-            return new("Estás jugando", $"Todo lo pesado espera a que cierres {game}.", HomeTone.Good);
+        if (game is not null && improvements is not > 0)
+            return new("Estás jugando", $"Pulsa Analizar para darle prioridad a {game}.", HomeTone.Good);
         if (improvements is not > 0 && level is "CRÍTICO" or "ALERTA")
             return new("Necesitas más espacio", $"El disco {Letter(system!)} se está llenando.", HomeTone.Urgent, true);
         if (improvements is null)

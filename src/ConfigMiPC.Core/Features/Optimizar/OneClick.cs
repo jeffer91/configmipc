@@ -3,14 +3,14 @@ using System.IO;
 using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
 
-internal enum OneClickKind { Energy, Startup, Temporaries, Files, Bin }
+internal enum OneClickKind { Energy, Startup, Temporaries, Files, Bin, Game, App }
 internal sealed record OneClickItem(string Key, OneClickKind Kind, string Title, string Detail, bool Suggested, long Bytes = 0, string[]? Paths = null,
     StartupEntry? Startup = null, VolumeInfo? Target = null);
 // Manual: hay algo que mejorar, pero lo tiene que decidir el usuario.
 internal enum ReviewState { Good, Improve, Manual, Unknown }
 // Lo que se comprobó en cada parte, para que el usuario siempre vea un resultado.
 internal sealed record ReviewLine(string Area, string Text, ReviewState State, string? Page = null);
-internal sealed record OneClickReview(OneClickItem[] Items, ReviewLine[] Lines)
+internal sealed record OneClickReview(OneClickItem[] Items, ReviewLine[] Lines, PlayingNow? Playing = null)
 {
     internal int Suggested => Items.Count(i => i.Suggested);
     internal bool Complete => Lines.All(l => l.State != ReviewState.Unknown);
@@ -23,9 +23,9 @@ internal sealed record OneClickProblem(string Title, string Fix, bool Suggested,
 internal enum StepState { Running, Done, Attention }
 // Lo que se está haciendo ahora mismo, para mostrarlo en pantalla.
 internal sealed record OneClickStep(int Index, int Total, string Text, StepState State, string? More = null);
-internal sealed record OneClickUndo(DateTimeOffset Date, Guid[] Settings, string[] Startup, Guid[] Files)
+internal sealed record OneClickUndo(DateTimeOffset Date, Guid[] Settings, string[] Startup, Guid[] Files, bool Game = false)
 {
-    internal bool Empty => Settings.Length + Startup.Length + Files.Length == 0;
+    internal bool Empty => Settings.Length + Startup.Length + Files.Length == 0 && !Game;
 }
 internal sealed record OneClickResult(string[] Done, string[] Pending, bool Cancelled);
 
@@ -45,7 +45,7 @@ internal static class OneClick
     internal static string[] KeysToIgnore(OneClickItem item) => item.Kind switch
     {
         OneClickKind.Files => item.Paths!.Select(p => "archivo:" + p).ToArray(),
-        OneClickKind.Temporaries or OneClickKind.Bin => [],
+        OneClickKind.Temporaries or OneClickKind.Bin or OneClickKind.Game or OneClickKind.App => [],
         _ => [item.Key]
     };
     internal static OneClickUndo? LastUndo(LocalDatabase? db = null) => (db ?? LocalDatabase.Default).Read<OneClickUndo>(UndoKey) is { Empty: false } undo ? undo : null;
@@ -104,7 +104,10 @@ internal static class OneClick
             found.Add(new("Hay basura vieja guardada", $"Borraré hasta {SizeText(item.Bytes)} de temporales sin usar desde hace más de dos semanas. No se puede deshacer.", item.Suggested, [item]));
         foreach (var item in items.Where(i => i.Kind == OneClickKind.Bin))
             found.Add(new($"La papelera ocupa {SizeText(item.Bytes)}", "Opcional: la vaciaré solo si la marcas. No se podrá recuperar.", item.Suggested, [item]));
-        return found.OrderByDescending(p => p.Suggested).ToArray();
+        // Jugando, primero el juego y el programa que más memoria le quita.
+        foreach (var item in items.Where(i => i.Kind is OneClickKind.Game or OneClickKind.App))
+            found.Add(new(item.Title, item.Detail, item.Suggested, [item]));
+        return found.OrderBy(p => p.Items[0].Kind switch { OneClickKind.Game => 0, OneClickKind.App => 1, _ => p.Suggested ? 2 : 3 }).ToArray();
     }
     internal static string SizeText(long bytes) => bytes >= 1073741824 ? $"{bytes / 1073741824d:N1} GB" : bytes >= 1048576 ? $"{bytes / 1048576d:N0} MB" : "menos de 1 MB";
 
@@ -160,17 +163,18 @@ internal static class OneClick
             token.WaitHandle.WaitOne(left);
     }
     // Solo lectura. Cada parte es independiente: si una falla, se dice y las demás continúan.
-    internal static OneClickReview Review(CancellationToken token, int maxSeconds = 15, Func<bool>? shouldYield = null, IProgress<OneClickStep>? progress = null, int pace = 0)
+    internal static OneClickReview Review(CancellationToken token, int maxSeconds = 15, Func<bool>? shouldYield = null, IProgress<OneClickStep>? progress = null, int pace = 0,
+        PlayingNow? playing = null)
     {
         var items = new List<OneClickItem>();
         var lines = new List<ReviewLine>();
-        int step = 0;
+        int step = 0, total = playing is { Game: true } ? 5 : 4;
         bool manual = false;
         void Part(string area, string doing, string? page, Func<(OneClickItem[] Found, string Text)> read)
         {
             token.ThrowIfCancellationRequested();
             var index = step++;
-            progress?.Report(new(index, 4, doing + "…", StepState.Running));
+            progress?.Report(new(index, total, doing + "…", StepState.Running));
             var watch = System.Diagnostics.Stopwatch.StartNew();
             try
             {
@@ -186,10 +190,39 @@ internal static class OneClick
             }
             Pause(watch, pace, token);
             token.ThrowIfCancellationRequested();
-            progress?.Report(new(index, 4, $"{area}: {lines[^1].Text}", lines[^1].State == ReviewState.Good ? StepState.Done : StepState.Attention));
+            progress?.Report(new(index, total, $"{area}: {lines[^1].Text}", lines[^1].State == ReviewState.Good ? StepState.Done : StepState.Attention));
         }
         var ignored = Ignored().ToHashSet(StringComparer.OrdinalIgnoreCase);
-        Part("Energía", "Revisando la energía", null, () =>
+        if (playing is { Game: true })
+        {
+            Part("Tu juego", $"Viendo si {playing.Name} tiene prioridad", "juegos", () =>
+            {
+                var check = GameBoostRuntime.Default.Check();
+                manual = check is GameBoostCheck.NoPower or GameBoostCheck.Blocked;
+                return check == GameBoostCheck.CanRaise
+                    ? ([new("juego", OneClickKind.Game, $"{playing.Name} no tiene toda la energía",
+                        "Se la daré ahora y cada vez que juegues. Al cerrar el juego, vuelve a como estaba. No toco el juego.", true)], $"Se le puede dar más energía a {playing.Name}.")
+                    : ([], check switch
+                    {
+                        GameBoostCheck.NoPower => "Conecta el cargador para darle más energía.",
+                        GameBoostCheck.Blocked => "Hay otro ajuste de energía puesto. No lo cambio.",
+                        _ => $"{playing.Name} ya tiene toda la energía."
+                    });
+            });
+            Part("Programas abiertos", "Viendo qué programas gastan memoria", "juegos", () =>
+            {
+                // Con npm start la app vive dentro del terminal de VS Code: cerrarlo la cerraría también.
+                var heavy = GamingApplications.Closable().Where(a => a.MemoryMB >= 500 && !(BuildChannel.IsDevelopment && a.Process == "Code")).ToArray();
+                if (heavy.Length == 0)
+                    return ([], "Ninguno le quita memoria al juego.");
+                var top = heavy[0];
+                // Cerrar un programa lo decide siempre el usuario.
+                return ([new("programa:" + top.Process, OneClickKind.App, $"{top.Name} usa {SizeText(top.MemoryMB * 1048576)} de memoria",
+                    "Opcional: márcalo y lo cierro, como si pulsaras la X. Si tienes algo sin guardar, te preguntará.", false)], $"{top.Name} es el que más memoria usa.");
+            });
+        }
+        else
+            Part("Energía", "Revisando la energía", null, () =>
         {
             var engine = OptimizationRuntime.Default;
             var checks = engine.Plan();
@@ -208,7 +241,7 @@ internal static class OneClick
         Part("Basura", "Buscando archivos basura", "espacio", () =>
         {
             var found = new List<OneClickItem>();
-            var old = OldTemporaries.Find(token);
+            var old = OldTemporaries.Find(token, playing is null ? 10 : 4);
             if (old.Bytes >= TemporaryMinimum)
                 found.Add(new("temporales", OneClickKind.Temporaries, "Borrar temporales viejos", $"Hasta {SizeText(old.Bytes)} sin usar desde hace más de dos semanas.", true, old.Bytes));
             var root = Path.GetPathRoot(Environment.SystemDirectory)!;
@@ -224,12 +257,18 @@ internal static class OneClick
             var missing = SystemDiskAnalyzer.GoalShortfall(system.FreeBytes, system.TotalBytes);
             if (missing <= 0)
                 return ([], "Tiene espacio de sobra.");
+            // Buscar y mover archivos grandes carga el disco: puede esperar.
+            if (playing is not null)
+            {
+                manual = true;
+                return ([], $"Le faltan {SizeText(missing)} para ir holgado. Lo vemos cuando termines.");
+            }
             var file = FindFiles(missing, token, maxSeconds, shouldYield, ignored);
             manual = file is null;
             return file is not null ? ([file], $"Se pueden pasar {SizeText(file.Bytes)} a {file.Target!.Root[..1]}.")
                 : ([], $"Le faltan {SizeText(missing)} para ir holgado, pero no encontré archivos grandes que mover.");
         });
-        return new(items.ToArray(), lines.ToArray());
+        return new(items.ToArray(), lines.ToArray(), playing);
     }
     internal static OneClickItem[] Energy(OptimizationEngine engine)
     {
@@ -249,10 +288,10 @@ internal static class OneClick
         var settings = new List<Guid>();
         var startup = new List<string>();
         var files = new List<Guid>();
-        bool cancelled = false;
+        bool cancelled = false, game = false;
         void Remember()
         {
-            var undo = new OneClickUndo(DateTimeOffset.Now, settings.ToArray(), startup.ToArray(), files.ToArray());
+            var undo = new OneClickUndo(DateTimeOffset.Now, settings.ToArray(), startup.ToArray(), files.ToArray(), game);
             if (!undo.Empty)
                 SaveUndo(undo);
         }
@@ -286,6 +325,33 @@ internal static class OneClick
             progress?.Report(new(index, total, text.Length > 0 ? text : "Sin cambios.", bad.Length > 0 || cancelled ? StepState.Attention : StepState.Done,
                 bad.Length > 1 ? string.Join("\n", bad.Take(30)) : null));
         }
+        if (items.Any(i => i.Kind == OneClickKind.Game))
+            Part("Dándole toda la energía a tu juego", "Juego", _ =>
+            {
+                game = true;
+                if (!GameBoostRuntime.RaiseNow())
+                    throw new IOException("Windows no dejó subir la energía. Lo intentaré cada vez que juegues.");
+                done.Add("Tu juego ya tiene toda la energía.");
+            });
+        foreach (var item in items.Where(i => i.Kind == OneClickKind.App))
+            Part("Cerrando el programa que más memoria usa", "Programa", _ =>
+            {
+                var process = item.Key["programa:".Length..];
+                var name = GamingApplications.Closable().FirstOrDefault(a => a.Process == process).Name;
+                if (name is not null)
+                {
+                    GamingApplications.AskToClose(process);
+                    var wait = System.Diagnostics.Stopwatch.StartNew();
+                    while (GamingApplications.Closable().Any(a => a.Process == process))
+                    {
+                        if (wait.Elapsed > TimeSpan.FromSeconds(8))
+                            throw new IOException($"{name} sigue abierto. Mira si te pregunta algo antes de cerrarse.");
+                        token.WaitHandle.WaitOne(400);
+                        token.ThrowIfCancellationRequested();
+                    }
+                }
+                done.Add($"{name ?? "El programa"} está cerrado.");
+            });
         var categories = items.Where(i => i.Kind == OneClickKind.Energy).Select(i => i.Key).ToArray();
         if (categories.Length > 0)
             Part("Midiendo la velocidad de ahora", "Energía", say =>
@@ -399,10 +465,11 @@ internal static class OneClick
         var settings = undo.Settings.ToList();
         var startup = undo.Startup.ToList();
         var files = undo.Files.ToList();
+        var games = undo.Game ? new List<bool> { true } : [];
         var pending = new List<string>();
         var ignored = new List<string>();
-        int total = settings.Count + startup.Count + files.Count, count = 0, step = 0;
-        int groups = new[] { settings.Count, startup.Count, files.Count }.Count(c => c > 0);
+        int total = settings.Count + startup.Count + files.Count + games.Count, count = 0, step = 0;
+        int groups = new[] { settings.Count, startup.Count, files.Count, games.Count }.Count(c => c > 0);
         bool cancelled = false;
         void Each<T>(List<T> list, string stage, string finished, Action<T> run)
         {
@@ -424,13 +491,18 @@ internal static class OneClick
                 }
                 catch (OperationCanceledException) { cancelled = true; }
                 catch (Exception ex) { pending.Add(ex.Message); }
-                finally { SaveUndo(new(undo.Date, settings.ToArray(), startup.ToArray(), files.ToArray())); }
+                finally { SaveUndo(new(undo.Date, settings.ToArray(), startup.ToArray(), files.ToArray(), games.Count > 0)); }
             }
             Pause(watch, pace, token);
             var bad = pending.Skip(before).ToArray();
             progress?.Report(new(index, groups, bad.Length > 0 ? "Quedó pendiente: " + bad[0] : cancelled ? "Se detuvo aquí." : finished,
                 bad.Length > 0 || cancelled ? StepState.Attention : StepState.Done, bad.Length > 1 ? string.Join("\n", bad.Take(30)) : null));
         }
+        Each(games, "Quitando la prioridad del juego", "El modo juego quedó desactivado.", _ =>
+        {
+            GameBoostRuntime.Default.SetEnabled(false);
+            GameBoostRuntime.RestoreNow();
+        });
         Each(settings, "Devolviendo la energía", "La energía volvió a como estaba.", id =>
         {
             var result = OptimizationRuntime.Default.Restore(id);

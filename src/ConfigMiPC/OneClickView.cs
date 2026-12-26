@@ -59,17 +59,6 @@ public sealed partial class MainWindow
         finally { reviewing = false; }
         refreshHome?.Invoke();
     }
-    // Con un juego o una grabación no se empieza, y se dice en grande.
-    private bool BlockedByGame()
-    {
-        if (!GamingSession.KnownGameOrRecordingRunning())
-            return false;
-        var game = GameList.Running();
-        homeResult = ("Cierra " + (game is null ? "OBS" : GameList.Display(game)) + " primero", "Para no molestarte, no hago nada mientras juegas o grabas.");
-        steps.Clear();
-        refreshHome?.Invoke();
-        return true;
-    }
     private async Task RunSteps(string title, Func<CancellationToken, IProgress<OneClickStep>, Task> work)
     {
         reviewVersion++;
@@ -84,19 +73,21 @@ public sealed partial class MainWindow
                 refreshHome?.Invoke();
                 await work(token, StepProgress());
                 status.Text = "";
-            }, deferDuringGaming: true);
+            });
         }
         finally { quietProgress = false; }
     }
     // Analizar: solo lee. Muestra cada paso y después los tres problemas más importantes.
     private async Task AnalyzeFlow()
     {
-        if (OperationActive || BlockedByGame())
+        if (OperationActive)
             return;
+        // Jugando también funciona: se centra en el juego y deja lo pesado para después.
+        var playing = GamingSession.Playing();
         OneClickReview? review = null;
         improvements = null;
         await RunSteps("Analizando tu PC…", async (token, progress) =>
-            review = await Task.Run(() => OneClick.Review(token, 15, GamingSession.KnownGameOrRecordingRunning, progress, StepPace), token));
+            review = await Task.Run(() => OneClick.Review(token, 15, playing is null ? GamingSession.KnownGameOrRecordingRunning : null, progress, StepPace, playing), token));
         steps.Clear();
         if (review is null)
             homeResult = ("No terminé de analizar", status.Text);
@@ -105,7 +96,8 @@ public sealed partial class MainWindow
             improvements = review;
             reviewedAt = DateTimeOffset.Now;
             if (review.Problems.Length == 0)
-                homeResult = !review.Complete ? ("No pude revisar todo", "Abajo te digo qué falta.")
+                homeResult = playing is not null && review.Complete ? ("Puedes seguir jugando", "No hay nada que corregir ahora.")
+                    : !review.Complete ? ("No pude revisar todo", "Abajo te digo qué falta.")
                     : review.Lines.Any(l => l.State == ReviewState.Manual) ? ("Solo falta espacio en C", "No hay nada que pueda corregir solo. Pulsa «Liberar espacio» para elegir tú.")
                     : ("Todo está bien", "Analicé tu PC y no hay problemas que corregir.");
         }
@@ -114,9 +106,10 @@ public sealed partial class MainWindow
     // Optimizar: corrige lo que está marcado en pantalla. Si aún no hay nada a la vista, primero analiza.
     private async Task OptimizeFlow()
     {
-        if (OperationActive || BlockedByGame())
+        if (OperationActive)
             return;
-        if (steps.Count > 0 || problemBoxes.Count == 0 || DateTimeOffset.Now - problemsShownAt < TimeSpan.FromSeconds(1))
+        // Si abriste o cerraste un juego desde el análisis, la lista ya no sirve.
+        if (steps.Count > 0 || problemBoxes.Count == 0 || improvements?.Playing != GamingSession.Playing() || DateTimeOffset.Now - problemsShownAt < TimeSpan.FromSeconds(1))
         {
             await AnalyzeFlow();
             return;
@@ -211,8 +204,16 @@ public sealed partial class MainWindow
     {
         if (!Ask("Deshacer", "¿Devolver el PC a como estaba antes de la última optimización?\n\nVuelven los ajustes, los programas de inicio y los archivos movidos. Los temporales borrados no se pueden recuperar."))
             return;
-        if (OperationActive || BlockedByGame())
+        if (OperationActive)
             return;
+        // Devolver archivos o la energía general mientras juegas sí molestaría al juego.
+        if (OneClick.LastUndo() is { } last && last.Settings.Length + last.Files.Length > 0 && GamingSession.Playing() is { } playing)
+        {
+            homeResult = ("Lo deshago cuando termines", $"Mover archivos ahora podría frenar {playing.Name}. Todo sigue guardado.");
+            steps.Clear();
+            refreshHome?.Invoke();
+            return;
+        }
         OneClickResult? result = null;
         await RunSteps("Deshaciendo…", async (token, progress) =>
             result = await Task.Run(() => OneClick.Undo(token, progress, StepPace), CancellationToken.None));
@@ -288,7 +289,7 @@ public sealed partial class MainWindow
         {
             await Click("Analizar");
             Require(seen.Count >= 4, "analizar debe mostrar sus cuatro pasos: " + string.Join(" | ", seen));
-            Require(improvements is { Lines.Length: 4 } && problemBoxes.Count is >= 1 and <= 3, "analizar debe mostrar entre uno y tres problemas");
+            Require(improvements is { Lines.Length: 4 or 5 } && problemBoxes.Count is >= 1 and <= 3, "analizar debe mostrar entre uno y tres problemas");
             Require(Starts(), "analizar no debe cambiar nada");
             Capture("problemas");
             improvements = null;

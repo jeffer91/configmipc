@@ -5,6 +5,8 @@ namespace ConfigMiPC.Modules;
 
 internal sealed record GameIdentity(string Name, int Id, long Started);
 internal sealed record GamingAuthorization(GameIdentity Game, DateTimeOffset Date, bool AdaptiveReview = false);
+// Lo que está abierto ahora: un juego o una grabación.
+internal sealed record PlayingNow(string Name, bool Game);
 internal static class GamingSession
 {
     private static readonly string[] RecordingNames = ["obs64", "obs32"];
@@ -27,6 +29,7 @@ internal static class GamingSession
             }
         return found.ToArray();
     }
+    internal static PlayingNow? Playing() => GameList.Running() is { } game ? new(GameList.Display(game), true) : RecordingRunning() ? new("OBS", false) : null;
     internal static bool KnownGameRunning() => GameList.Running() is not null;
     internal static bool KnownGameOrRecordingRunning() => GameList.FirstRunning([.. GameList.Names(), .. RecordingNames]) is not null;
     internal enum IdentityStatus
