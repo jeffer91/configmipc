@@ -347,7 +347,8 @@ public sealed partial class MainWindow
             seen.Clear();
             if (GamingSession.Playing() is null)
             {
-                await Click("Buscar qué liberar", 400);
+                spaceSeconds = 25;
+                await Click("Buscar qué liberar", 180);
                 Require(space is { Lines.Length: 4 } && seen.Count >= 4 && homeResult is null, "buscar espacio debe terminar y mostrar sus pasos: " + string.Join(" | ", seen));
                 Capture("espacio-lista");
                 foreach (var (box, _) in problemBoxes)

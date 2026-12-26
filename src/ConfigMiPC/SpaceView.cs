@@ -9,6 +9,7 @@ namespace ConfigMiPC;
 public sealed partial class MainWindow
 {
     private SpaceReport? space;
+    private int spaceSeconds = 900;
     // Espacio: un botón busca y otro libera lo que marques. Los pasos y el resultado salen en la misma tarjeta.
     private void SpaceView()
     {
@@ -114,7 +115,7 @@ public sealed partial class MainWindow
         SpaceReport? report = null;
         space = null;
         await RunSteps("Buscando qué liberar…", async (token, progress) =>
-            report = await Task.Run(() => OneClick.Space(token, progress, StepPace), token));
+            report = await Task.Run(() => OneClick.Space(token, progress, StepPace, spaceSeconds), token));
         steps.Clear();
         space = report;
         if (report is null)

@@ -361,8 +361,9 @@ internal static class OneClick
         return new(items.ToArray(), lines.ToArray(), playing, braked);
     }
     // Espacio: mide C y junta todo lo que se puede liberar. No borra ni mueve nada.
-    internal static SpaceReport Space(CancellationToken token, IProgress<OneClickStep>? progress = null, int pace = 0)
+    internal static SpaceReport Space(CancellationToken token, IProgress<OneClickStep>? progress = null, int pace = 0, int maxSeconds = 900)
     {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         var items = new List<OneClickItem>();
         var lines = new List<ReviewLine>();
         var shown = Array.Empty<SpaceShown>();
@@ -399,7 +400,7 @@ internal static class OneClick
                     return;
                 last = Environment.TickCount64;
                 say("Midiendo el disco C: " + text.Split(" · ")[^1]);
-            }), GamingSession.KnownGameOrRecordingRunning);
+            }), () => clock.Elapsed.TotalSeconds > maxSeconds || GamingSession.KnownGameOrRecordingRunning());
             shown = SpaceCleaner.Received(analysis);
             if (Hibernation.Enabled() && Hibernation.Bytes() is >= Hibernation.Minimum and var bytes)
                 items.Add(new("hibernacion", OneClickKind.Hibernation, $"La hibernación ocupa {SizeText(bytes)} en C",
