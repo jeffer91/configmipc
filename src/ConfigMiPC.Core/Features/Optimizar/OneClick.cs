@@ -113,7 +113,8 @@ internal static class OneClick
             OneClickKind.Game => 0,
             OneClickKind.Tweak when p.Items[0].Key.StartsWith(TweakKey + GameTweaks.Gpu, StringComparison.Ordinal) => 1,
             OneClickKind.App => 2,
-            _ => p.Suggested ? 3 : 4
+            OneClickKind.Tweak => 3,
+            _ => p.Suggested ? 4 : 5
         }).ToArray();
     }
     internal static string SizeText(long bytes) => bytes >= 1073741824 ? $"{bytes / 1073741824d:N1} GB" : bytes >= 1048576 ? $"{bytes / 1048576d:N0} MB" : "menos de 1 MB";
