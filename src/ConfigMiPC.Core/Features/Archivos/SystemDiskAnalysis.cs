@@ -55,12 +55,26 @@ internal static class SystemDiskAnalyzer
 {
     internal const string Key = "system-disk-analysis";
     // Aumentar al cambiar las recomendaciones: los análisis guardados con otra versión dejan de mostrarse.
-    internal const int RulesVersion = 3;
+    internal const int RulesVersion = 4;
     internal const string Move = "Mover a D", Clean = "Limpiar", Optimize = "Optimizar", Review = "Revisar", Keep = "No tocar";
     private const long MB = 1048576, GB = 1073741824;
     private const int MaxDepth = 6;
     private static readonly TimeSpan MaxDuration = TimeSpan.FromMinutes(15);
 
+    private const string PreviousKey = "system-disk-previous";
+    internal static SystemDiskAnalysis? Previous() => LocalDatabase.Default.Read<SystemDiskAnalysis>(PreviousKey);
+    // Las dos carpetas que más crecieron, sin repetir la carpeta que las contiene. Windows no cuenta: se administra solo.
+    internal static (string Path, long Bytes)[] Grown(SystemDiskAnalysis before, SystemDiskAnalysis now)
+    {
+        if (before.Partial || now.Partial || !Same(before.Root, now.Root))
+            return [];
+        var old = before.LargestFolders.ToDictionary(f => f.Path, f => f.Bytes, StringComparer.OrdinalIgnoreCase);
+        var windows = Path.Combine(now.Root, "Windows");
+        var grown = now.LargestFolders.Where(f => old.ContainsKey(f.Path) && !Same(f.Path, windows) && !IsUnder(windows, f.Path))
+            .Select(f => (f.Path, Bytes: f.Bytes - old[f.Path])).Where(f => f.Bytes >= 500 * MB).ToArray();
+        return grown.Where(f => !grown.Any(g => !Same(g.Path, f.Path) && IsUnder(f.Path, g.Path) && g.Bytes >= f.Bytes * .7))
+            .OrderByDescending(f => f.Bytes).Take(2).ToArray();
+    }
     internal static SystemDiskAnalysis? Last() => LocalDatabase.Default.Read<SystemDiskAnalysis>(Key);
     internal static SystemDiskAnalysis? Current() => Last() is { } last && last.IsCurrent(DateTimeOffset.Now) ? last : null;
     // 40 % in integer arithmetic (rounded up) so the goal is exact to the byte.
@@ -73,6 +87,9 @@ internal static class SystemDiskAnalyzer
         token.ThrowIfCancellationRequested();
         var fresh = VolumeService.Read().FirstOrDefault(v => v.IsSystem) ?? sys;
         var analysis = Build(measured, DiskLayout.Current(sys.Root), fresh.TotalBytes, fresh.FreeBytes, DateTimeOffset.Now);
+        // El análisis anterior, si no es de hoy, queda para decir qué creció.
+        if (Last() is { Partial: false } old && analysis.Date - old.Date > TimeSpan.FromHours(20))
+            LocalDatabase.Default.Write(PreviousKey, old);
         LocalDatabase.Default.Write(Key, analysis);
         return analysis;
     }
@@ -240,8 +257,7 @@ internal static class SystemDiskAnalyzer
         // System files in the root.
         var hiber = Path.Combine(m.Root, "hiberfil.sys");
         Add(Optimize, "Archivo de hibernación", hiber, FileSize(hiber),
-            "Si no usas hibernación, en una terminal de administrador: «powercfg /h off» lo elimina; «powercfg /h /type reduced» lo reduce " +
-            "(mantiene el inicio rápido). ConfigMiPC no lo cambia.", "", 100 * MB);
+            "Si solo usas Apagar y Suspender, puedes quitarlo en Espacio. Se puede volver a activar. El PC puede encender algo más lento.", "", 100 * MB);
         var page = Path.Combine(m.Root, "pagefile.sys");
         Add(Review, "Memoria virtual (archivo de paginación)", page, FileSize(page),
             "Puede ubicarse en D: Rendimiento > Opciones avanzadas > Memoria virtual. Deja uno pequeño en C si quieres volcados de error. " +
@@ -465,6 +481,9 @@ internal static class SystemDiskAnalyzer
     // Programs that cannot simply be reinstalled on D.
     private static readonly Dictionary<string, (string Action, string How)> FixedPrograms = new(StringComparer.OrdinalIgnoreCase)
     {
+        ["EA"] = (Keep, "Antitrampas de los juegos de EA. Debe quedarse en C."),
+        ["Electronic Arts"] = (Keep, "La app de EA. Los juegos se mueven desde ella; la app se queda en C."),
+        ["Dropbox"] = (Keep, "Ocupa poco y se actualiza solo; no compensa moverlo."),
         ["Microsoft"] = (Keep, "Componentes de Windows (Edge, WebView2, Copilot). Se actualizan solos y no se pueden mover."),
         ["Microsoft Office"] = (Review, "Office no permite elegir la unidad al instalarse; se queda en C salvo con la Herramienta de " +
             "implementación de Office (avanzado)."),
@@ -488,7 +507,6 @@ internal static class SystemDiskAnalyzer
         new("Steam", "Steam > Configuración > Almacenamiento: agrega una biblioteca en D y mueve cada juego con «Mover»."),
         new("Epic Games", "Epic: desinstala el juego y vuelve a instalarlo en D, o muévelo y usa «Verificar» desde la biblioteca."),
         new("EA Games", "EA app > Configuración > Descarga: ubicación en D; reinstala o mueve los juegos desde la app."),
-        new("Electronic Arts", "EA app > Configuración > Descarga: ubicación en D; reinstala o mueve los juegos desde la app."),
         new("Ubisoft", "Ubisoft Connect > Configuración > Descargas: ubicación en D; mueve o reinstala los juegos."),
         new("Riot Games", "Reinstala los juegos de Riot eligiendo D."),
         new("Battle.net", "Battle.net > Configuración > Descargas: ubicación en D; usa «Mover» en cada juego."),

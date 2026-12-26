@@ -11,8 +11,12 @@ internal static class OneClickTests
         Watcher(assert);
         Rules(assert);
         Playing(assert);
+        Startup(assert);
         if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+        {
+            RealStartup(assert);
             Real(assert);
+        }
     }
     private static void GameMode(Action<bool, string> assert)
     {
@@ -145,6 +149,81 @@ internal static class OneClickTests
             "Vigilante: un aviso al día, salvo urgencias");
         assert(!NoticePolicy.Allows(NoticePolicy.Mark(log, now, true), now.AddHours(5), true), "Vigilante: lo urgente tampoco se repite");
     }
+    private static void Startup(Action<bool, string> assert)
+    {
+        static StartupProgram D(string name, string command = "") => StartupPrograms.Describe("x", name, command);
+        assert(StartupPrograms.PackageName("5319275A.WhatsAppDesktop_cv1g1gvanyjgm") == "Whats App Desktop" && D("Whats App Desktop", "5319275A.WhatsAppDesktop_cv1g1gvanyjgm") is { Name: "WhatsApp", Advice: StartupAdvice.Remove },
+            "Encendido: reconoce WhatsApp de la Tienda");
+        assert(D("Dropbox", @"C:\Program Files (x86)\Dropbox\Client\Dropbox.exe") is { Advice: StartupAdvice.Decide, Offer: true } && D("RtkAudUService", @"C:\x\RtkAudUService64.exe").Advice == StartupAdvice.Keep &&
+            D("SecurityHealth", @"C:\Windows\system32\SecurityHealthSystray.exe").Advice == StartupAdvice.Keep && D("Cross Device", "MicrosoftWindows.CrossDevice_cw5n1h2txyewy") is { Name: "Dispositivos móviles", Advice: StartupAdvice.Decide } &&
+            D("Raro", @"C:\x\raro.exe") is { Advice: StartupAdvice.Decide, Offer: false }, "Encendido: dice qué quitar, qué decidir y qué dejar");
+        var problems = OneClick.Problems([
+            new("inicio:a", OneClickKind.Startup, "", "Déjalo si lo usas.", false, Program: D("Dropbox")),
+            new("inicio:b", OneClickKind.Startup, "", "", true, Program: D("WhatsApp", "WhatsApp.exe")),
+            new("hibernacion", OneClickKind.Hibernation, "La hibernación ocupa 12,7 GB en C", "", true)]);
+        assert(problems.Length == 3 && problems[0].Title.StartsWith("La hibernación") && problems[1].Title.StartsWith("WhatsApp") && problems[2] is { Suggested: false } && problems[2].Title.StartsWith("Dropbox"),
+            "Inicio: hibernación, WhatsApp y Dropbox sin marcar");
+        const long G = 1073741824;
+        assert(!OneClick.Tight(37 * G, 118 * G) && OneClick.Tight(20 * G, 118 * G), "Disco C: con 37 GB libres no alarma");
+        assert(DiskHealth.Parse(@"<Data>\Device\Harddisk1\DR1</Data><Data>\Device\Harddisk0\DR0</Data>").SequenceEqual([1, 0]) && DiskHealth.Parse("").Length == 0, "Errores de disco: sabe de qué disco son");
+        SystemDiskAnalysis Disk(int days, params DiskSize[] folders) => new(DateTimeOffset.Now.AddDays(days), @"C:\", 118 * G, 37 * G, 0, 0, 0, 0, 0, 0, false, 1, folders, [], []);
+        var grown = SystemDiskAnalyzer.Grown(Disk(-10, new(@"C:\Users", 10 * G, 1), new(@"C:\Users\a", 9 * G, 1), new(@"C:\Windows", 20 * G, 1)),
+            Disk(0, new(@"C:\Users", 13 * G, 1), new(@"C:\Users\a", 12 * G, 1), new(@"C:\Windows", 30 * G, 1)));
+        assert(grown.Length == 1 && grown[0].Path == @"C:\Users\a" && grown[0].Bytes == 3 * G, "Espacio: dice qué carpeta creció, sin repetir ni contar Windows");
+    }
+    // En el Windows desechable de GitHub: apps de la Tienda, programas del equipo con administrador y carpeta de inicio.
+    private static void RealStartup(Action<bool, string> assert)
+    {
+        const string store = @"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData\Prueba.WhatsAppPrueba_abc", run = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        var link = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "Raro prueba.cmd");
+        using var machine = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Registry32);
+        using var wide = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Registry64);
+        try
+        {
+            using (var task = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(store + @"\Inicio"))
+                task.SetValue("State", 2);
+            using (var key = machine.CreateSubKey(run))
+                key.SetValue("Dropbox prueba", "\"C:\\x\\Dropbox.exe\" /systemstartup");
+            Directory.CreateDirectory(Path.GetDirectoryName(link)!);
+            File.WriteAllText(link, "rem");
+            var all = StartupPrograms.Read();
+            foreach (var p in all)
+                Console.WriteLine($"ENCENDIDO: {p.Id} · {p.Name} · {p.Advice}");
+            var mine = all.Where(p => p.Id.Contains("prueba", StringComparison.OrdinalIgnoreCase)).ToArray();
+            assert(mine.Length == 3 && mine.Any(p => p is { Name: "WhatsApp", Advice: StartupAdvice.Remove }) && mine.Any(p => p is { Name: "Dropbox", Admin: true }), "Encendido real: ve la Tienda, el equipo y la carpeta de inicio");
+            foreach (var p in mine)
+                StartupPrograms.Disable(p);
+            assert(!StartupPrograms.Read().Any(p => mine.Any(m => m.Id == p.Id)) && StartupPrograms.Journal().Length == 3 && File.Exists(link), "Encendido real: los quita sin borrar nada");
+            foreach (var p in mine)
+                StartupPrograms.Restore(p.Id);
+            assert(mine.All(m => StartupPrograms.Read().Any(p => p.Id == m.Id)) && StartupPrograms.Journal().Length == 0, "Encendido real: los devuelve todos");
+            var item = OneClick.Review(CancellationToken.None, 5).Items.Single(i => i.Program?.Id.Contains("WhatsAppPrueba") == true);
+            var result = OneClick.Apply([item], CancellationToken.None);
+            assert(result.Pending.Length == 0 && StartupPrograms.Read().All(p => p.Id != item.Program!.Id), "Encendido real: Optimizar quita una app de la Tienda · " + string.Join(" | ", result.Pending));
+            var undone = OneClick.Undo(CancellationToken.None);
+            assert(undone.Pending.Length == 0 && StartupPrograms.Read().Any(p => p.Id == item.Program!.Id), "Encendido real: Deshacer la devuelve · " + string.Join(" | ", undone.Pending));
+        }
+        finally
+        {
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(store, false);
+            using (var key = machine.OpenSubKey(run, true))
+                key?.DeleteValue("Dropbox prueba", false);
+            using (var key = wide.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run32", true))
+                key?.DeleteValue("Dropbox prueba", false);
+            using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder", true))
+                key?.DeleteValue("Raro prueba.cmd", false);
+            File.Delete(link);
+        }
+        var root = Path.GetPathRoot(Environment.SystemDirectory)!;
+        assert(DiskHealth.NumberOf(root) is >= 0 && DiskHealth.Errors(root, CancellationToken.None) >= 0, "Errores de disco reales: lee el registro de Windows sin fallar");
+        Console.WriteLine($"HIBERNACIÓN: activada {Hibernation.Enabled()} · {OneClick.SizeText(Hibernation.Bytes())}");
+        if (!Hibernation.Enabled() || Hibernation.Bytes() == 0)
+            return;
+        Hibernation.Set(false);
+        assert(!Hibernation.Enabled() && Hibernation.Bytes() == 0, "Hibernación real: se quita");
+        Hibernation.Set(true);
+        assert(Hibernation.Enabled(), "Hibernación real: vuelve a activarse");
+    }
     private static void Playing(Action<bool, string> assert)
     {
         assert(GameTweaks.WithFastGpu(null) == "GpuPreference=2;" && GameTweaks.WithFastGpu("AutoHDREnable=1;GpuPreference=1;") == "AutoHDREnable=1;GpuPreference=2;",
@@ -154,8 +233,8 @@ internal static class OneClickTests
         assert(GameGraphics.Parse("87, 0x0000000000000020\r\n") is { Slowed: true, Celsius: 87 } && GameGraphics.Parse("70, 0x0000000000000004") is { Slowed: false } &&
             GameGraphics.Parse("[N/A], [N/A]") is null && GameGraphics.Parse("70, [N/A]") is null && GameGraphics.Parse("") is null, "Calor: distingue calor de otros límites");
         assert(OneClick.Slowed(70, 80) && !OneClick.Slowed(70, 10) && !OneClick.Slowed(150, 90) && !OneClick.Slowed(null, 90), "Calor: el procesador en reposo no cuenta como frenado");
-        assert(OneClick.Braked(30.8, 45, .8) && !OneClick.Braked(30.8, 5, .8) && !OneClick.Braked(30.8, 45, 3.5) && !OneClick.Braked(120, 45, .8) &&
-            Math.Abs(SpeedProbe.Gigahertz(187.5) - .8) < .01, "Procesador frenado: exige trabajo y dos medidas de acuerdo");
+        assert(OneClick.Braked(30.8, .8) && !OneClick.Braked(null, .8) && !OneClick.Braked(30.8, 3.5) && !OneClick.Braked(120, .8) &&
+            Math.Abs(SpeedProbe.Gigahertz(187.5) - .8) < .01, "Procesador frenado: exige dos medidas de acuerdo");
         assert(OneClick.BrakeAdvice(.8, true).Contains("cargador") && OneClick.BrakeAdvice(.8, false).Contains("técnico"), "Procesador frenado: dice qué probar");
         assert(OneClick.UseText([new("Code", 18), new("MsMpEng", 7)]) == "Lo que más procesador usa: VS Code (18 %) y el antivirus de Windows (7 %). Cierra VS Code si no lo necesitas." &&
             !OneClick.UseText([new("EAAntiCheat.GameService", 20), new("Code", 5)]).Contains("Cierra") &&
@@ -294,11 +373,11 @@ internal static class OneClickTests
             File.Delete(big);
             var steps = new StepLog();
             var review = OneClick.Review(CancellationToken.None, 5, null, steps);
-            assert(steps.Items.Count == 12 && steps.Items.Count(x => x.State == StepState.Running) == 6, "Analizar real: cuenta cada paso");
+            assert(steps.Items.Count == 14 && steps.Items.Count(x => x.State == StepState.Running) == 7, "Analizar real: cuenta cada paso");
             steps.Items.Clear();
             foreach (var line in review.Lines)
                 Console.WriteLine($"REVISIÓN: {line.Area} · {line.State} · {line.Text}");
-            assert(review.Lines.Length == 6 && review.Complete, "Optimizar real: siempre cuenta qué revisó");
+            assert(review.Lines.Length == 7 && review.Complete, "Optimizar real: siempre cuenta qué revisó");
             PreferenceStore.Save(new(volume.Root, volume.Serial!, MigrationNative.VolumeId(volume.Root)));
             Temporaries(assert, mark);
             var found = review.Items;

@@ -21,9 +21,10 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) { status.Text = "No se pudo leer el análisis: " + ex.Message; }
         var missing = system is null ? 0 : SystemDiskAnalyzer.GoalShortfall(system.FreeBytes, system.TotalBytes);
-        page.Children.Add(HomeText(system is null ? "No se pudo leer el disco" : missing > 0 ? $"Libera {SizeText(missing)}" : "Tienes espacio suficiente", 30, "#172033", true));
-        var detail = HomeText(system is null ? "Vuelve a abrir esta pantalla." : missing > 0 ? $"Así tendrás libre el 40 % del disco {HomeSummary.Letter(system)}."
-            : $"El disco {HomeSummary.Letter(system)} ya tiene libre al menos el 40 %.", 16, "#64748B");
+        var tight = system is not null && OneClick.Tight(system.FreeBytes, system.TotalBytes);
+        page.Children.Add(HomeText(system is null ? "No se pudo leer el disco" : tight ? $"Libera {SizeText(missing)}" : $"Tienes {SizeText(system.FreeBytes)} libres", 30, "#172033", true));
+        var detail = HomeText(system is null ? "Vuelve a abrir esta pantalla." : tight ? $"El disco {HomeSummary.Letter(system)} se está llenando."
+            : missing > 0 ? "Está bien. Si quieres más espacio, aquí tienes cómo." : "Está muy bien. No tienes que hacer nada.", 16, "#64748B");
         detail.Margin = new Thickness(0, 4, 0, 22);
         page.Children.Add(detail);
 
@@ -35,8 +36,16 @@ public sealed partial class MainWindow
             NavigateRoute(route);
             return Task.CompletedTask;
         }
+        var hibernation = 0L;
+        try
+        {
+            hibernation = Hibernation.Enabled() ? Hibernation.Bytes() : 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { System.Diagnostics.Trace.WriteLine("Hibernación: " + ex.Message); }
+        if (hibernation >= Hibernation.Minimum)
+            Row($"Hibernación: {SizeText(hibernation)}", "Si solo usas Apagar y Suspender, no te hace falta. Se puede volver a activar.", "Quitar", RemoveHibernation, primary: true);
         if (analysis is null)
-            Row("Busca qué ocupa espacio", "Solo mira el tamaño de los archivos. No borra nada. Tarda unos minutos.", "Analizar", AnalyzeDisk, primary: true);
+            Row("Busca qué ocupa espacio", "Solo mira el tamaño de los archivos. No borra nada. Tarda unos minutos.", "Analizar", AnalyzeDisk, primary: hibernation < Hibernation.Minimum);
         if (system is not null)
         {
             try
@@ -48,8 +57,10 @@ public sealed partial class MainWindow
             catch (Exception ex) { System.Diagnostics.Trace.WriteLine("Papelera: " + ex.Message); }
         }
         var advice = analysis?.Recommendations ?? [];
-        var windows = advice.Where(r => r.Action == SystemDiskAnalyzer.Clean && r.Tool is "windows-storage" or "limpieza").Sum(r => r.Bytes);
-        if (windows > 0)
+        // Lo que un programa abierto o un juego vuelve a crear no es basura: no se cuenta.
+        var windows = advice.Where(r => r.Action == SystemDiskAnalyzer.Clean && r.Tool is "windows-storage" or "limpieza").Sum(r => Math.Max(0, r.Bytes -
+            analysis!.LargestFiles.Where(f => f.Path.StartsWith(Path.TrimEndingDirectorySeparator(r.Path) + "\\", StringComparison.OrdinalIgnoreCase)).Sum(f => f.Bytes)));
+        if (windows >= 300L * 1048576)
             Row("Archivos temporales", $"Hasta {SizeText(windows)} · se limpian con la herramienta de Windows", "Abrir", () =>
             {
                 WindowsQuery.Open("ms-settings:storagesense");
@@ -78,10 +89,14 @@ public sealed partial class MainWindow
                     () => Go(new("Descargas", 11)));
         }
         var programs = advice.Where(r => r.Action == SystemDiskAnalyzer.Move && r.Tool == "programas").ToArray();
-        if (programs.Length > 0)
+        // Reinstalar un programa solo compensa si ocupa de verdad.
+        if (programs.Sum(r => r.Bytes) >= 5L * 1073741824)
             Row("Programas que pueden cambiar de disco", $"{SizeText(programs.Sum(r => r.Bytes))} · hay que reinstalarlos", "Ver cuáles",
                 () => Go(new("Detalles del disco C", 4, "disk")));
         page.Children.Add(rows);
+        if (analysis is not null && SystemDiskAnalyzer.Previous() is { } previous && SystemDiskAnalyzer.Grown(previous, analysis) is { Length: > 0 } grown)
+            page.Children.Add(HomeText($"Desde el {previous.Date:d 'de' MMMM} creció: " + string.Join(" y ", grown.Select(g =>
+                $"{Path.GetFileName(g.Path)} (+{SizeText(g.Bytes)})")) + ".", 14, "#64748B"));
 
         var links = new WrapPanel { Margin = new Thickness(-12, 6, 0, 0) };
         void Link(string label, Func<Task> action) => links.Children.Add(LinkButton(label, action));
@@ -89,6 +104,8 @@ public sealed partial class MainWindow
             Link("Analizar de nuevo", AnalyzeDisk);
         if (target is not null)
             Link("Ver o devolver lo movido", () => Go(new("Traslados", 7)));
+        if (hibernation == 0 && Hibernation.Removed)
+            Link("Volver a activar la hibernación", RestoreHibernation);
         Link("Ver detalles", () => Go(new("Detalles del disco C", 4, "disk")));
         page.Children.Add(links);
     }
@@ -104,6 +121,29 @@ public sealed partial class MainWindow
     private bool? answer;
     private bool Ask(string title, string question) => answer ?? MessageBox.Show(this, question, title, MessageBoxButton.YesNo, MessageBoxImage.Question,
         MessageBoxResult.No) == MessageBoxResult.Yes;
+    private async Task RemoveHibernation()
+    {
+        if (!Ask("Hibernación", "¿Quitar la hibernación?\n\nLibera espacio en C. Seguirás pudiendo Apagar y Suspender, pero no Hibernar, y el PC puede encender algo más lento.\n\nWindows te pedirá permiso. Puedes volver a activarla aquí."))
+            return;
+        await RunDiagnostic("Quitando la hibernación…", async token =>
+        {
+            await Task.Run(() => Hibernation.Set(false), token);
+            status.Text = "Hibernación quitada.";
+        }, deferDuringGaming: true);
+        improvements = null;
+        RefreshView();
+    }
+    private async Task RestoreHibernation()
+    {
+        await RunDiagnostic("Activando la hibernación…", async token =>
+        {
+            await Task.Run(() => Hibernation.Set(true), token);
+            OneClick.Ignore(["hibernacion"]);
+            status.Text = "Hibernación activada.";
+        }, deferDuringGaming: true);
+        improvements = null;
+        RefreshView();
+    }
     private async Task AnalyzeDisk()
     {
         await RunDiagnostic("Buscando qué ocupa espacio…", async token =>
@@ -143,7 +183,13 @@ public sealed partial class MainWindow
         bool ready = false;
         await RunDiagnostic("Revisando archivos…", async token =>
         {
-            (plans, skipped) = await Task.Run(() => MigrationService.PreviewMany(paths, token), token);
+            (plans, skipped) = await Task.Run(() =>
+            {
+                var target = PreferredPaths.Target();
+                if (DiskHealth.Errors(target.Root, token) is > 0 and var errors)
+                    throw new IOException($"Windows registró {errors} errores de lectura en {target.Root[..1]} el último mes. No se mueve nada allí para proteger tus archivos.");
+                return MigrationService.PreviewMany(paths, token);
+            }, token);
             ready = true;
             status.Text = "";
         });

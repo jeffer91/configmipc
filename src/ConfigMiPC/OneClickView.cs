@@ -99,7 +99,7 @@ public sealed partial class MainWindow
             if (review.Problems.Length == 0 && review.BrakedAt is null)
                 homeResult = playing is not null && review.Complete ? ("Puedes seguir jugando", review.Lines.Any(l => l.State == ReviewState.Manual) ? "No hay nada que corregir. Abajo tienes un consejo." : "No hay nada que corregir ahora.")
                     : !review.Complete ? ("No pude revisar todo", "Abajo te digo qué falta.")
-                    : review.Lines.Any(l => l.State == ReviewState.Manual && l.Area == "Disco C") ? ("Solo falta espacio en C", "No hay nada que pueda corregir solo. Pulsa «Liberar espacio» para elegir tú.")
+                    : review.Lines.Any(l => l.State == ReviewState.Manual && l.Area == "Disco C") ? ("Revisa el disco C", "Abajo te explico qué pasa.")
                     : review.Lines.Any(l => l.State == ReviewState.Manual) ? ("Nada que corregir", "Abajo tienes un consejo para ir mejor.")
                     : ("Todo está bien", "Analicé tu PC y no hay problemas que corregir.");
         }
@@ -124,7 +124,7 @@ public sealed partial class MainWindow
             return;
         }
         // Lo que el usuario desmarcó no se vuelve a proponer.
-        OneClick.Ignore(problemBoxes.Where(b => b.Problem.Suggested && b.Box.IsChecked != true).SelectMany(b => b.Problem.Items).SelectMany(OneClick.KeysToIgnore));
+        OneClick.Ignore(problemBoxes.Where(b => (b.Problem.Suggested || b.Problem.Items[0].Kind == OneClickKind.Startup) && b.Box.IsChecked != true).SelectMany(b => b.Problem.Items).SelectMany(OneClick.KeysToIgnore));
         var items = marked.SelectMany(p => p.Items).ToArray();
         OneClickResult? result = null;
         await RunSteps("Optimizando tu PC…", async (token, progress) =>
@@ -136,6 +136,7 @@ public sealed partial class MainWindow
             { Cancelled: true } => ("Se detuvo a medias", "Abajo ves lo que alcancé a hacer."),
             { Done.Length: 0 } => ("No se pudo corregir", "Abajo te digo por qué. No se cambió nada."),
             { Pending.Length: > 0 } => ("Listo, casi todo corregido", "Abajo ves lo que hice y lo que quedó igual."),
+            { Space: { } space } => ("Listo, ya está optimizado", space + " Pulsa Analizar para buscar más."),
             _ => ("Listo, ya está optimizado", "Esto es lo que hice. Pulsa Analizar para buscar más.")
         };
         refreshHome?.Invoke();
@@ -209,9 +210,9 @@ public sealed partial class MainWindow
         if (OperationActive)
             return;
         // Devolver archivos o la energía general mientras juegas sí molestaría al juego.
-        if (OneClick.LastUndo() is { } last && last.Settings.Length + last.Files.Length > 0 && GamingSession.Playing() is { } playing)
+        if (OneClick.LastUndo() is { } last && (last.Settings.Length + last.Files.Length > 0 || last.Hibernation) && GamingSession.Playing() is { } playing)
         {
-            homeResult = ("Lo deshago cuando termines", $"Mover archivos ahora podría frenar {playing.Name}. Todo sigue guardado.");
+            homeResult = ("Lo deshago cuando termines", $"Hacerlo ahora podría frenar {playing.Name}. Todo sigue guardado.");
             steps.Clear();
             refreshHome?.Invoke();
             return;
@@ -289,8 +290,8 @@ public sealed partial class MainWindow
         try
         {
             await Click("Analizar");
-            Require(seen.Count >= 6, "analizar debe mostrar todos sus pasos: " + string.Join(" | ", seen));
-            Require(improvements is { Lines.Length: 6 or 7 } && problemBoxes.Count is >= 1 and <= 3, "analizar debe mostrar entre uno y tres problemas");
+            Require(seen.Count >= 7, "analizar debe mostrar todos sus pasos: " + string.Join(" | ", seen));
+            Require(improvements is { Lines.Length: 7 or 8 } && problemBoxes.Count is >= 1 and <= 3, "analizar debe mostrar entre uno y tres problemas");
             Require(Starts(), "analizar no debe cambiar nada");
             Capture("problemas");
             improvements = null;
@@ -319,6 +320,7 @@ public sealed partial class MainWindow
                 OpenPage(page);
                 await Task.Delay(400);
                 Require(renderError is null or "", "pantalla " + page + ": " + renderError);
+                Capture(page);
             }
         }
         finally { stepShown = null; answer = null; }

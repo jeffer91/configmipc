@@ -3,9 +3,9 @@ using System.IO;
 using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
 
-internal enum OneClickKind { Energy, Startup, Temporaries, Files, Bin, Game, App, Tweak }
+internal enum OneClickKind { Energy, Startup, Temporaries, Files, Bin, Game, App, Tweak, Hibernation }
 internal sealed record OneClickItem(string Key, OneClickKind Kind, string Title, string Detail, bool Suggested, long Bytes = 0, string[]? Paths = null,
-    StartupEntry? Startup = null, VolumeInfo? Target = null);
+    StartupEntry? Startup = null, VolumeInfo? Target = null, StartupProgram? Program = null);
 // Manual: hay algo que mejorar, pero lo tiene que decidir el usuario.
 internal enum ReviewState { Good, Improve, Manual, Unknown }
 // Lo que se comprobó en cada parte, para que el usuario siempre vea un resultado.
@@ -23,11 +23,11 @@ internal sealed record OneClickProblem(string Title, string Fix, bool Suggested,
 internal enum StepState { Running, Done, Attention }
 // Lo que se está haciendo ahora mismo, para mostrarlo en pantalla.
 internal sealed record OneClickStep(int Index, int Total, string Text, StepState State, string? More = null);
-internal sealed record OneClickUndo(DateTimeOffset Date, Guid[] Settings, string[] Startup, Guid[] Files, bool Game = false, string[]? Tweaks = null)
+internal sealed record OneClickUndo(DateTimeOffset Date, Guid[] Settings, string[] Startup, Guid[] Files, bool Game = false, string[]? Tweaks = null, bool Hibernation = false)
 {
-    internal bool Empty => Settings.Length + Startup.Length + Files.Length == 0 && !Game && Tweaks is not { Length: > 0 };
+    internal bool Empty => Settings.Length + Startup.Length + Files.Length == 0 && !Game && Tweaks is not { Length: > 0 } && !Hibernation;
 }
-internal sealed record OneClickResult(string[] Done, string[] Pending, bool Cancelled);
+internal sealed record OneClickResult(string[] Done, string[] Pending, bool Cancelled, string? Space = null);
 
 // Un solo botón: revisa sin cambiar nada, propone una lista corta y aplica solo lo que el usuario aceptó.
 internal static class OneClick
@@ -86,13 +86,17 @@ internal static class OneClick
         <= 4 => string.Join(", ", names.Take(names.Count - 1)) + " y " + names[^1],
         _ => string.Join(", ", names.Take(3)) + $" y {names.Count - 3} más"
     };
-    private static string ProgramName(OneClickItem item) => StartupReview.KnownName(item.Startup!) ?? item.Startup!.Name;
+    private static string ProgramName(OneClickItem item) => item.Program?.Name ?? StartupReview.KnownName(item.Startup!) ?? item.Startup!.Name;
     internal static OneClickProblem[] Problems(IReadOnlyList<OneClickItem> items)
     {
         var found = new List<OneClickProblem>();
         foreach (var item in items.Where(i => i.Kind == OneClickKind.Files))
-            found.Add(new("El disco C tiene poco espacio libre", $"{item.Title}. {item.Detail}.", item.Suggested, [item]));
-        var startup = items.Where(i => i.Kind == OneClickKind.Startup).ToArray();
+            found.Add(new(item.Suggested ? "El disco C tiene poco espacio libre" : "Puedes tener más espacio en C", $"{item.Title}. {item.Detail}.", item.Suggested, [item]));
+        foreach (var item in items.Where(i => i.Kind == OneClickKind.Hibernation))
+            found.Add(new(item.Title, item.Detail, item.Suggested, [item]));
+        foreach (var item in items.Where(i => i.Kind == OneClickKind.Startup && !i.Suggested))
+            found.Add(new($"{ProgramName(item)} se abre solo al encender", item.Detail, false, [item]));
+        var startup = items.Where(i => i.Kind == OneClickKind.Startup && i.Suggested).ToArray();
         if (startup.Length > 0)
             found.Add(startup.Length == 1
                 ? new($"{ProgramName(startup[0])} se abre solo al encender", "Haré que no se abra solo. Tú podrás abrirlo cuando quieras.", true, startup)
@@ -177,7 +181,7 @@ internal static class OneClick
         var items = new List<OneClickItem>();
         var lines = new List<ReviewLine>();
         double? braked = null;
-        int step = 0, total = playing is { Game: true } ? 7 : 6;
+        int step = 0, total = playing is { Game: true } ? 8 : 7;
         bool manual = false;
         void Part(string area, string doing, string? page, Func<(OneClickItem[] Found, string Text)> read)
         {
@@ -245,6 +249,18 @@ internal static class OneClick
             return (found, found.Length > 0 ? "Se puede mejorar." : checks.FirstOrDefault(c => c.State == CheckState.Deferred) is { } wait ? wait.Reason :
                 checks.Any(c => c.State == CheckState.Correct) ? "Ya está al máximo." : "Windows no ofrece ajustes en este PC.");
         });
+        Part("Procesador", "Comprobando la velocidad del procesador", null, () =>
+        {
+            using var speed = new DiskActivityProbe();
+            // La propia prueba lo pone a trabajar: así se ve aunque el PC esté tranquilo.
+            var real = SpeedProbe.Gigahertz(SpeedProbe.Measure(token));
+            var read = speed.Read();
+            // Dos medidas distintas antes de afirmarlo: lo que informa Windows y un cálculo cronometrado.
+            if (read.TryGetValue("CPU performance", out var rate) && read.TryGetValue("CPU MHz", out var mhz) && Braked(rate, real))
+                braked = rate * mhz / 100000;
+            manual = braked is not null;
+            return ([], braked is double at ? BrakeAdvice(at, WindowsPowerPlatform.Instance.OnAcPower()) : "Trabaja a buena velocidad.");
+        });
         Part("Programas abiertos", "Midiendo qué programas gastan más", "juegos", () =>
         {
             using var speed = new DiskActivityProbe();
@@ -252,10 +268,7 @@ internal static class OneClick
             var read = speed.Read();
             double? rate = read.TryGetValue("CPU performance", out var value) ? value : null;
             var load = uses.Sum(u => u.Percent);
-            // Dos pruebas distintas antes de afirmarlo: lo que informa Windows y un cálculo cronometrado.
-            if (rate is > 5 and < 50 && load >= 25 && read.TryGetValue("CPU MHz", out var mhz) && Braked(rate, load, SpeedProbe.Gigahertz(SpeedProbe.Measure(token))))
-                braked = rate * mhz / 100000;
-            var slowed = Slowed(rate, load);
+            var slowed = braked is null && Slowed(rate, load);
             var games = GameList.Names();
             uses = uses.Where(u => u.Percent >= 3 && u.Name != "ConfigMiPC" && !games.Contains(u.Name, StringComparer.OrdinalIgnoreCase)).ToArray();
             // Con npm start la app vive dentro del terminal de VS Code: cerrarlo la cerraría también.
@@ -266,9 +279,8 @@ internal static class OneClick
             OneClickItem[] found = apps.Length == 0 ? [] : [new("programa:" + apps[0].App.Process, OneClickKind.App,
                 apps[0].Cpu >= 8 ? $"{apps[0].App.Name} usa el {apps[0].Cpu:N0} % del procesador" : $"{apps[0].App.Name} usa {SizeText(apps[0].App.MemoryMB * 1048576)} de memoria",
                 "Opcional: márcalo y lo cierro, como si pulsaras la X. Si tienes algo sin guardar, te preguntará.", false)];
-            manual = slowed || braked is not null || uses.Any(u => u.Percent >= 10);
-            return (found, UseText(uses) + (braked is double at ? " " + BrakeAdvice(at, WindowsPowerPlatform.Instance.OnAcPower())
-                : slowed ? " El procesador va por debajo de su velocidad normal. Suele ser calor: levanta la laptop por detrás." : ""));
+            manual = slowed || uses.Any(u => u.Percent >= 10);
+            return (found, UseText(uses) + (slowed ? " El procesador va por debajo de su velocidad normal. Suele ser calor: levanta la laptop por detrás." : ""));
         });
         Part("Ajustes para jugar", "Revisando los ajustes de Windows para jugar", "juegos", () =>
         {
@@ -283,11 +295,15 @@ internal static class OneClick
         });
         Part("Encendido", "Revisando qué programas se abren solos", "programas", () =>
         {
-            var active = StartupReview.Active();
-            var found = StartupReview.Optional().Select(s => new OneClickItem("inicio:" + s.Entry.Name, OneClickKind.Startup, s.Name + ": no abrir al encender el PC",
-                "El PC arranca más ligero. Podrás abrirlo tú cuando quieras.", true, Startup: s.Entry)).Where(i => !ignored.Contains(i.Key)).ToArray();
-            return (found, found.Length == 1 ? "1 programa no necesita abrirse solo." : found.Length > 1 ? $"{found.Length} programas no necesitan abrirse solos." :
-                active.Length == 0 ? "Ningún programa tuyo se abre solo." : active.Length == 1 ? "1 programa se abre solo. Puedes revisarlo." : $"{active.Length} programas se abren solos. Puedes revisarlos.");
+            var all = StartupPrograms.Read();
+            var entries = StartupReview.Optional().Select(o => o.Entry.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var found = all.Where(p => p.Advice == StartupAdvice.Remove ? p.Entry is null || entries.Contains(p.Entry.Name) : p.Offer)
+                .Select(p => new OneClickItem("inicio:" + (p.Entry?.Name ?? p.Id), OneClickKind.Startup, p.Name + ": no abrir al encender el PC",
+                    (p.Advice == StartupAdvice.Remove ? "Podrás abrirlo tú cuando quieras." : p.Why) + (p.Admin ? " Windows te pedirá permiso." : ""),
+                    p.Advice == StartupAdvice.Remove, Startup: p.Entry, Program: p)).Where(i => !ignored.Contains(i.Key)).ToArray();
+            var extra = found.Count(i => i.Suggested);
+            return (found, all.Length == 0 ? "Ningún programa se abre solo." : (all.Length == 1 ? "1 programa se abre solo" : $"{all.Length} programas se abren solos") +
+                (extra == 0 ? "." : extra == 1 ? " y 1 no hace falta." : $" y {extra} no hacen falta."));
         });
         Part("Basura", "Buscando archivos basura", "espacio", () =>
         {
@@ -306,25 +322,45 @@ internal static class OneClick
         {
             var system = VolumeService.Read().FirstOrDefault(v => v.IsSystem) ?? throw new IOException("no se encontró el disco de Windows.");
             var missing = SystemDiskAnalyzer.GoalShortfall(system.FreeBytes, system.TotalBytes);
-            if (missing <= 0)
-                return ([], "Tiene espacio de sobra.");
-            // Buscar y mover archivos grandes carga el disco: puede esperar.
+            var tight = Tight(system.FreeBytes, system.TotalBytes);
+            var free = $"Tiene {SizeText(system.FreeBytes)} libres. ";
+            // Limpiar o mover carga el disco: puede esperar.
             if (playing is not null)
             {
-                manual = true;
-                return ([], $"Le faltan {SizeText(missing)} para ir holgado. Lo vemos cuando termines.");
+                manual = tight;
+                return ([], free + (tight ? "Es poco: lo vemos cuando termines." : "Está bien."));
             }
-            var file = FindFiles(missing, token, maxSeconds, shouldYield, ignored);
-            manual = file is null;
-            return file is not null ? ([file], $"Se pueden pasar {SizeText(file.Bytes)} a {file.Target!.Root[..1]}.")
-                : ([], $"Le faltan {SizeText(missing)} para ir holgado, pero no encontré archivos grandes que mover.");
+            VolumeInfo? target = null;
+            try
+            {
+                target = FindTarget();
+            }
+            catch (IOException) when (!tight) { }
+            // Nada se manda a un disco con errores.
+            int own = DiskHealth.Errors(system.Root, token), other = target is null ? 0 : DiskHealth.Errors(target.Root, token);
+            var warning = own > 0 ? $" Windows registró {own} errores de lectura en C el último mes: guarda copia de lo importante." :
+                other > 0 ? $" Windows registró {other} errores de lectura en {target!.Root[..1]} el último mes: no moveré nada allí." : "";
+            var found = new List<OneClickItem>();
+            var hibernation = missing > 0 && !ignored.Contains("hibernacion") && Hibernation.Enabled() ? Hibernation.Bytes() : 0;
+            if (hibernation >= Hibernation.Minimum)
+            {
+                found.Add(new("hibernacion", OneClickKind.Hibernation, $"La hibernación ocupa {SizeText(hibernation)} en C",
+                    "Si solo usas Apagar y Suspender, no te hace falta. El PC puede encender algo más lento. Windows te pedirá permiso y se puede deshacer.", true, hibernation));
+                missing -= hibernation;
+            }
+            if (missing > 0 && target is not null && other == 0 && FindFiles(missing, token, maxSeconds, shouldYield, ignored) is { } file)
+                found.Add(file with { Suggested = tight });
+            manual = warning.Length > 0 || tight && found.Count == 0;
+            return (found.ToArray(), free + (found.Count > 0 ? $"Puedes liberar {SizeText(found.Sum(f => f.Bytes))} más." : tight ? "Es poco, pero no encontré archivos grandes que mover." : "Está bien.") + warning);
         });
         return new(items.ToArray(), lines.ToArray(), playing, braked);
     }
     // Por debajo de su velocidad normal mientras trabaja de verdad: algo lo está frenando.
     internal static bool Slowed(double? rate, double load) => rate is > 5 and < 85 && load >= 50;
-    // Clavado muy por debajo de lo normal aunque hay trabajo: no es calor pasajero, es un freno de seguridad de la laptop.
-    internal static bool Braked(double? rate, double load, double gigahertz) => rate is > 5 and < 50 && load >= 25 && gigahertz is > 0 and < 1.3;
+    // Clavado muy por debajo de lo normal mientras trabaja: no es calor pasajero, es un freno de seguridad de la laptop.
+    internal static bool Braked(double? rate, double gigahertz) => rate is > 5 and < 50 && gigahertz is > 0 and < 1.3;
+    // Por debajo de una cuarta parte libre sí conviene actuar; por encima es opcional.
+    internal static bool Tight(long free, long total) => total > 0 && free < total / 4;
     internal static string BrakeAdvice(double gigahertz, bool? plugged) => $"El procesador está clavado en {gigahertz:N1} GHz. " + (plugged == false
         ? "También pasa sin cargador: puede ser la batería o un sensor. Conviene que la revise un técnico."
         : "Suele ser el cargador: desenchúfalo un minuto y pulsa Analizar. Si este aviso desaparece, el problema es el cargador o su conexión.");
@@ -356,11 +392,12 @@ internal static class OneClick
         var settings = new List<Guid>();
         var startup = new List<string>();
         var files = new List<Guid>();
-        bool cancelled = false, game = false;
+        bool cancelled = false, game = false, hibernation = false;
+        var before = FreeSpace();
         var tweaks = new List<string>();
         void Remember()
         {
-            var undo = new OneClickUndo(DateTimeOffset.Now, settings.ToArray(), startup.ToArray(), files.ToArray(), game, tweaks.ToArray());
+            var undo = new OneClickUndo(DateTimeOffset.Now, settings.ToArray(), startup.ToArray(), files.ToArray(), game, tweaks.ToArray(), hibernation);
             if (!undo.Empty)
                 SaveUndo(undo);
         }
@@ -481,6 +518,13 @@ internal static class OneClick
                 }
                 done.Add(change > 0 ? $"El procesador responde un {change} % más rápido." : "Energía ajustada. La velocidad máxima sigue igual.");
             });
+        if (items.FirstOrDefault(i => i.Kind == OneClickKind.Hibernation) is { } sleep)
+            Part("Quitando la hibernación. Acepta el permiso de Windows", "Hibernación", _ =>
+            {
+                Hibernation.Set(false);
+                hibernation = true;
+                done.Add($"Hibernación quitada: {SizeText(sleep.Bytes)}.");
+            });
         var programs = items.Where(i => i.Kind == OneClickKind.Startup).ToArray();
         if (programs.Length > 0)
             Part("Aligerando el encendido", "Encendido", say =>
@@ -491,12 +535,15 @@ internal static class OneClick
                     foreach (var item in programs)
                     {
                         token.ThrowIfCancellationRequested();
-                        say($"Quitando {ProgramName(item)} del encendido");
+                        say($"Quitando {ProgramName(item)} del encendido" + (item.Program?.Admin == true ? ". Acepta el permiso de Windows" : ""));
                         var watch = System.Diagnostics.Stopwatch.StartNew();
                         try
                         {
-                            StartupReview.Disable(item.Startup!);
-                            startup.Add(item.Startup!.Name);
+                            if (item.Startup is not null)
+                                StartupReview.Disable(item.Startup);
+                            else
+                                StartupPrograms.Disable(item.Program!);
+                            startup.Add(item.Startup?.Name ?? Mark + item.Program!.Id);
                             names.Add(ProgramName(item));
                             Remember();
                         }
@@ -543,8 +590,13 @@ internal static class OneClick
                 if (report.Moved > 0)
                     done.Add($"{(report.Moved == 1 ? "1 archivo movido" : report.Moved + " archivos movidos")}: {SizeText(report.Bytes)} libres en C.");
             });
-        return new(done.ToArray(), pending.ToArray(), cancelled);
+        // Antes y después, solo si se nota.
+        var after = FreeSpace();
+        return new(done.ToArray(), pending.ToArray(), cancelled, after - before >= 50L * 1048576 ? $"Disco C: {SizeText(before)} → {SizeText(after)} libres." : null);
     }
+    // Distingue en «deshacer» los programas que no están en tu cuenta.
+    private const string Mark = "*";
+    private static long FreeSpace() => new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory)!).AvailableFreeSpace;
     private sealed class Relay<T>(Action<T> report) : IProgress<T>
     {
         public void Report(T value) => report(value);
@@ -559,10 +611,11 @@ internal static class OneClick
         var files = undo.Files.ToList();
         var games = undo.Game ? new List<bool> { true } : [];
         var tweaks = (undo.Tweaks ?? []).ToList();
+        var sleep = undo.Hibernation ? new List<bool> { true } : [];
         var pending = new List<string>();
         var ignored = new List<string>();
-        int total = settings.Count + startup.Count + files.Count + games.Count + tweaks.Count, count = 0, step = 0;
-        int groups = new[] { settings.Count, startup.Count, files.Count, games.Count, tweaks.Count }.Count(c => c > 0);
+        int total = settings.Count + startup.Count + files.Count + games.Count + tweaks.Count + sleep.Count, count = 0, step = 0;
+        int groups = new[] { settings.Count, startup.Count, files.Count, games.Count, tweaks.Count, sleep.Count }.Count(c => c > 0);
         bool cancelled = false;
         void Each<T>(List<T> list, string stage, string finished, Action<T> run)
         {
@@ -584,7 +637,7 @@ internal static class OneClick
                 }
                 catch (OperationCanceledException) { cancelled = true; }
                 catch (Exception ex) { pending.Add(ex.Message); }
-                finally { SaveUndo(new(undo.Date, settings.ToArray(), startup.ToArray(), files.ToArray(), games.Count > 0, tweaks.ToArray())); }
+                finally { SaveUndo(new(undo.Date, settings.ToArray(), startup.ToArray(), files.ToArray(), games.Count > 0, tweaks.ToArray(), sleep.Count > 0)); }
             }
             Pause(watch, pace, token);
             var bad = pending.Skip(before).ToArray();
@@ -595,6 +648,11 @@ internal static class OneClick
         {
             GameBoostRuntime.Default.SetEnabled(false);
             GameBoostRuntime.RestoreNow();
+        });
+        Each(sleep, "Activando la hibernación. Acepta el permiso de Windows", "La hibernación volvió a activarse.", _ =>
+        {
+            Hibernation.Set(true);
+            ignored.Add("hibernacion");
         });
         Each(tweaks, "Devolviendo los ajustes para jugar", "Los ajustes para jugar volvieron a como estaban.", id =>
         {
@@ -610,6 +668,12 @@ internal static class OneClick
         });
         Each(startup, "Devolviendo programas de inicio", "Tus programas vuelven a abrirse solos.", name =>
         {
+            if (name.StartsWith(Mark, StringComparison.Ordinal))
+            {
+                StartupPrograms.Restore(name[Mark.Length..]);
+                ignored.Add("inicio:" + name[Mark.Length..]);
+                return;
+            }
             var backup = StartupReview.History().FirstOrDefault(b => string.Equals(b.Entry.Name, name, StringComparison.OrdinalIgnoreCase));
             if (backup is not null && backup.State != "Restaurado")
                 StartupReview.Restore(backup);

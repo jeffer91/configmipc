@@ -126,24 +126,29 @@ public sealed partial class MainWindow
     }
     private void StartupHomeView()
     {
-        var active = StartupReview.Active();
-        var page = SimplePage("Programas de inicio", active.Length == 0 ? "Ningún programa de tu cuenta se abre solo al encender." :
+        var active = StartupPrograms.Read();
+        var page = SimplePage("Programas de inicio", active.Length == 0 ? "Ningún programa se abre solo al encender." :
             "Se abren solos al encender el PC. Cuantos menos haya, antes estará listo.");
-        foreach (var entry in active)
-        {
-            var known = StartupReview.KnownName(entry);
-            page.Children.Add(SimpleRow(known ?? entry.Name, known is null ? "No lo conozco. Si no sabes qué es, déjalo." : "No hace falta que se abra solo.", "Quitar del inicio", () =>
+        foreach (var program in active.Where(p => p.Advice != StartupAdvice.Keep))
+            page.Children.Add(SimpleRow(program.Name, program.Why, "Quitar del inicio", async () =>
             {
-                if (!Ask("Programas de inicio", $"¿Dejar de abrir {known ?? entry.Name} al encender el PC?\n\nEl programa no se desinstala y puedes devolverlo aquí."))
-                    return Task.CompletedTask;
-                StartupReview.Disable(entry);
-                improvements = null;
-                Render();
-                return Task.CompletedTask;
+                if (!Ask("Programas de inicio", $"¿Dejar de abrir {program.Name} al encender el PC?\n\nEl programa no se desinstala y puedes devolverlo aquí." +
+                    (program.Admin ? "\n\nWindows te pedirá permiso de administrador." : "")))
+                    return;
+                await ChangeStartup("Quitando " + program.Name + "…", () => StartupPrograms.Disable(program));
             }));
+        var keep = active.Where(p => p.Advice == StartupAdvice.Keep).ToArray();
+        if (keep.Length > 0)
+        {
+            var list = new StackPanel();
+            list.Children.Add(HomeText("Déjalos: hacen falta", 16, "#172033", true));
+            foreach (var program in keep)
+                list.Children.Add(MarkedRow("✓", "#15803D", HomeText($"{program.Name}: {program.Why}", 14, "#475569")));
+            page.Children.Add(HomeCard(list, new Thickness(20, 14, 20, 12), new Thickness(0, 0, 0, 10)));
         }
-        var removed = StartupReview.History().Where(b => b.State != "Restaurado" && !active.Any(a => string.Equals(a.Name, b.Entry.Name, StringComparison.OrdinalIgnoreCase))).ToArray();
-        if (removed.Length > 0)
+        var removed = StartupReview.History().Where(b => b.State != "Restaurado" && !active.Any(a => string.Equals(a.Entry?.Name, b.Entry.Name, StringComparison.OrdinalIgnoreCase))).ToArray();
+        var others = StartupPrograms.Journal().Where(c => !active.Any(a => a.Id == c.Id)).ToArray();
+        if (removed.Length + others.Length > 0)
         {
             var heading = HomeText("Quitados por ti", 18, "#172033", true);
             heading.Margin = new Thickness(0, 12, 0, 8);
@@ -158,10 +163,26 @@ public sealed partial class MainWindow
                 Render();
                 return Task.CompletedTask;
             }));
+        foreach (var change in others)
+            page.Children.Add(SimpleRow(change.Name, "Ya no se abre solo.", "Devolver", () => ChangeStartup("Devolviendo " + change.Name + "…", () =>
+            {
+                StartupPrograms.Restore(change.Id);
+                OneClick.Ignore(["inicio:" + change.Id]);
+            })));
         var links = new WrapPanel { Margin = new Thickness(-12, 6, 0, 0) };
         links.Children.Add(LinkButton("Desinstalar programas", () => { WindowsQuery.Open("ms-settings:appsfeatures"); return Task.CompletedTask; }));
         links.Children.Add(LinkButton("Ver detalles", () => Open(new("Ubicación de programas", 10))));
         page.Children.Add(links);
+    }
+    private async Task ChangeStartup(string label, Action change)
+    {
+        await RunDiagnostic(label, async token =>
+        {
+            await Task.Run(change, token);
+            status.Text = "Listo.";
+        });
+        improvements = null;
+        RefreshView();
     }
     private void SimpleSettingsView()
     {

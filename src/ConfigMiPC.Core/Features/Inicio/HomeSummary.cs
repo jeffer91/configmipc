@@ -28,7 +28,7 @@ internal static class HomeSummary
         if (free is null)
             return new("Hola", "No se pudo leer el espacio del disco.", HomeTone.Notice);
         return free < FreeGoal
-            ? new("Tu PC está bien", "Solo conviene liberar un poco de espacio.", HomeTone.Good, true)
+            ? new("Tu PC está bien", "Si quieres, puedes liberar más espacio.", HomeTone.Good, true)
             : new("Todo está bien", "No tienes que hacer nada.", HomeTone.Good);
     }
     internal static string Processor(double? value) => value switch
