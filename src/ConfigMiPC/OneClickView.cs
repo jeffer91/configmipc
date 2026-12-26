@@ -96,7 +96,7 @@ public sealed partial class MainWindow
         {
             improvements = review;
             reviewedAt = DateTimeOffset.Now;
-            if (review.Problems.Length == 0)
+            if (review.Problems.Length == 0 && review.BrakedAt is null)
                 homeResult = playing is not null && review.Complete ? ("Puedes seguir jugando", review.Lines.Any(l => l.State == ReviewState.Manual) ? "No hay nada que corregir. Abajo tienes un consejo." : "No hay nada que corregir ahora.")
                     : !review.Complete ? ("No pude revisar todo", "Abajo te digo qué falta.")
                     : review.Lines.Any(l => l.State == ReviewState.Manual && l.Area == "Disco C") ? ("Solo falta espacio en C", "No hay nada que pueda corregir solo. Pulsa «Liberar espacio» para elegir tú.")

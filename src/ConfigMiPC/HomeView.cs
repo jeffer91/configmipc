@@ -97,6 +97,9 @@ public sealed partial class MainWindow
                 message = message with { Title = "No pude revisar todo", Detail = "Abajo te digo qué falta." };
             if (improvements is { Suggested: 0, Problems.Length: > 0 } && message.Tone != HomeTone.Urgent)
                 message = message with { Detail = "Abajo hay algo opcional. Márcalo si quieres." };
+            // Lo más importante primero: ningún otro ajuste compensa un procesador frenado.
+            if (improvements?.BrakedAt is double speed)
+                message = new("Tu procesador está frenado", $"Va a {speed:N1} GHz, muy por debajo de lo normal. Abajo te digo qué hacer.", HomeTone.Urgent, message.FreeSpace);
             var working = quietProgress && OperationActive;
             var last = steps.Count > 0 ? steps.Values.Last() : null;
             title.Text = working ? stepsTitle : homeResult?.Title ?? message.Title;

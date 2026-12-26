@@ -10,7 +10,7 @@ internal sealed record OneClickItem(string Key, OneClickKind Kind, string Title,
 internal enum ReviewState { Good, Improve, Manual, Unknown }
 // Lo que se comprobó en cada parte, para que el usuario siempre vea un resultado.
 internal sealed record ReviewLine(string Area, string Text, ReviewState State, string? Page = null);
-internal sealed record OneClickReview(OneClickItem[] Items, ReviewLine[] Lines, PlayingNow? Playing = null)
+internal sealed record OneClickReview(OneClickItem[] Items, ReviewLine[] Lines, PlayingNow? Playing = null, double? BrakedAt = null)
 {
     internal int Suggested => Items.Count(i => i.Suggested);
     internal bool Complete => Lines.All(l => l.State != ReviewState.Unknown);
@@ -176,6 +176,7 @@ internal static class OneClick
     {
         var items = new List<OneClickItem>();
         var lines = new List<ReviewLine>();
+        double? braked = null;
         int step = 0, total = playing is { Game: true } ? 7 : 6;
         bool manual = false;
         void Part(string area, string doing, string? page, Func<(OneClickItem[] Found, string Text)> read)
@@ -248,7 +249,13 @@ internal static class OneClick
         {
             using var speed = new DiskActivityProbe();
             var uses = ProcessTable.Measure(token);
-            var slowed = Slowed(speed.Read().TryGetValue("CPU performance", out var rate) ? rate : null, uses.Sum(u => u.Percent));
+            var read = speed.Read();
+            double? rate = read.TryGetValue("CPU performance", out var value) ? value : null;
+            var load = uses.Sum(u => u.Percent);
+            // Dos pruebas distintas antes de afirmarlo: lo que informa Windows y un cálculo cronometrado.
+            if (rate is > 5 and < 50 && load >= 25 && read.TryGetValue("CPU MHz", out var mhz) && Braked(rate, load, SpeedProbe.Gigahertz(SpeedProbe.Measure(token))))
+                braked = rate * mhz / 100000;
+            var slowed = Slowed(rate, load);
             var games = GameList.Names();
             uses = uses.Where(u => u.Percent >= 3 && u.Name != "ConfigMiPC" && !games.Contains(u.Name, StringComparer.OrdinalIgnoreCase)).ToArray();
             // Con npm start la app vive dentro del terminal de VS Code: cerrarlo la cerraría también.
@@ -259,8 +266,9 @@ internal static class OneClick
             OneClickItem[] found = apps.Length == 0 ? [] : [new("programa:" + apps[0].App.Process, OneClickKind.App,
                 apps[0].Cpu >= 8 ? $"{apps[0].App.Name} usa el {apps[0].Cpu:N0} % del procesador" : $"{apps[0].App.Name} usa {SizeText(apps[0].App.MemoryMB * 1048576)} de memoria",
                 "Opcional: márcalo y lo cierro, como si pulsaras la X. Si tienes algo sin guardar, te preguntará.", false)];
-            manual = slowed || uses.Any(u => u.Percent >= 10);
-            return (found, UseText(uses) + (slowed ? " El procesador va frenado, casi siempre por calor: levanta la laptop por detrás." : ""));
+            manual = slowed || braked is not null || uses.Any(u => u.Percent >= 10);
+            return (found, UseText(uses) + (braked is double at ? " " + BrakeAdvice(at, WindowsPowerPlatform.Instance.OnAcPower())
+                : slowed ? " El procesador va por debajo de su velocidad normal. Suele ser calor: levanta la laptop por detrás." : ""));
         });
         Part("Ajustes para jugar", "Revisando los ajustes de Windows para jugar", "juegos", () =>
         {
@@ -311,18 +319,24 @@ internal static class OneClick
             return file is not null ? ([file], $"Se pueden pasar {SizeText(file.Bytes)} a {file.Target!.Root[..1]}.")
                 : ([], $"Le faltan {SizeText(missing)} para ir holgado, pero no encontré archivos grandes que mover.");
         });
-        return new(items.ToArray(), lines.ToArray(), playing);
+        return new(items.ToArray(), lines.ToArray(), playing, braked);
     }
     // Por debajo de su velocidad normal mientras trabaja de verdad: algo lo está frenando.
     internal static bool Slowed(double? rate, double load) => rate is > 5 and < 85 && load >= 50;
+    // Clavado muy por debajo de lo normal aunque hay trabajo: no es calor pasajero, es un freno de seguridad de la laptop.
+    internal static bool Braked(double? rate, double load, double gigahertz) => rate is > 5 and < 50 && load >= 25 && gigahertz is > 0 and < 1.3;
+    internal static string BrakeAdvice(double gigahertz, bool? plugged) => $"El procesador está clavado en {gigahertz:N1} GHz. " + (plugged == false
+        ? "También pasa sin cargador: puede ser la batería o un sensor. Conviene que la revise un técnico."
+        : "Suele ser el cargador: desenchúfalo un minuto y pulsa Analizar. Si este aviso desaparece, el problema es el cargador o su conexión.");
     internal static string UseText(IReadOnlyList<ProcessUse> uses)
     {
         if (uses.Count == 0)
             return "Ninguno gasta de más.";
-        var top = uses.GroupBy(u => GamingApplications.Friendly(u.Name)).Select(g => (Name: g.Key, Percent: g.Sum(u => u.Percent), Own: GamingApplications.FromWindows(g.First().Name)))
+        var top = uses.GroupBy(u => GamingApplications.Friendly(u.Name)).Select(g => (Name: g.Key, Percent: g.Sum(u => u.Percent), Process: g.First().Name))
             .OrderByDescending(u => u.Percent).Take(2).ToArray();
         return "Lo que más procesador usa: " + Names(top.Select(u => $"{u.Name} ({u.Percent:N0} %)").ToArray()) + "." +
-            (top[0].Percent < 10 ? "" : top[0].Own ? " Es de Windows y suele bajar solo." : " Ciérralo si no lo necesitas.");
+            (top[0].Percent < 10 || GamingApplications.AntiCheat(top[0].Process) ? "" :
+                GamingApplications.FromWindows(top[0].Process) ? " Es de Windows y suele bajar solo." : $" Cierra {top[0].Name} si no lo necesitas.");
     }
     internal static OneClickItem[] Energy(OptimizationEngine engine)
     {

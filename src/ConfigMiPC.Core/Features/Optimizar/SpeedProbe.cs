@@ -31,6 +31,8 @@ internal static class SpeedProbe
         GC.KeepAlive(keep);
         return best;
     }
+    // Velocidad real aproximada: el cálculo encadena seis operaciones de un ciclo por vuelta.
+    internal static double Gigahertz(double milliseconds) => milliseconds <= 0 ? 0 : 25_000_000d * 6 / milliseconds / 1_000_000;
     // Diferencias pequeñas son ruido de medición.
     internal static int Change(double before, double after)
     {

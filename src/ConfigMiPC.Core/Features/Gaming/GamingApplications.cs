@@ -55,7 +55,9 @@ internal static class GamingApplications
         ["WmiPrvSE"] = "Windows", ["csrss"] = "Windows", ["audiodg"] = "el sonido de Windows", ["CompatTelRunner"] = "Windows", ["Memory Compression"] = "Windows"
     };
     internal static bool FromWindows(string process) => OwnedByWindows.ContainsKey(process);
-    internal static string Friendly(string process) => OwnedByWindows.TryGetValue(process, out var own) ? own :
+    // El antitrampas forma parte del juego: nunca se aconseja cerrarlo.
+    internal static bool AntiCheat(string process) => process.Contains("AntiCheat", StringComparison.OrdinalIgnoreCase) || process.StartsWith("BEService", StringComparison.OrdinalIgnoreCase);
+    internal static string Friendly(string process) => AntiCheat(process) ? "el antitrampas del juego" : OwnedByWindows.TryGetValue(process, out var own) ? own :
         Heavy.FirstOrDefault(h => string.Equals(h.Process, process, StringComparison.OrdinalIgnoreCase)).Name ?? process;
     internal static (string Process, string Name, long MemoryMB)[] Closable()
     {

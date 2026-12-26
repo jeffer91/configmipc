@@ -154,7 +154,11 @@ internal static class OneClickTests
         assert(GameGraphics.Parse("87, 0x0000000000000020\r\n") is { Slowed: true, Celsius: 87 } && GameGraphics.Parse("70, 0x0000000000000004") is { Slowed: false } &&
             GameGraphics.Parse("[N/A], [N/A]") is null && GameGraphics.Parse("70, [N/A]") is null && GameGraphics.Parse("") is null, "Calor: distingue calor de otros límites");
         assert(OneClick.Slowed(70, 80) && !OneClick.Slowed(70, 10) && !OneClick.Slowed(150, 90) && !OneClick.Slowed(null, 90), "Calor: el procesador en reposo no cuenta como frenado");
-        assert(OneClick.UseText([new("Code", 18), new("MsMpEng", 7)]) == "Lo que más procesador usa: VS Code (18 %) y el antivirus de Windows (7 %). Ciérralo si no lo necesitas." &&
+        assert(OneClick.Braked(30.8, 45, .8) && !OneClick.Braked(30.8, 5, .8) && !OneClick.Braked(30.8, 45, 3.5) && !OneClick.Braked(120, 45, .8) &&
+            Math.Abs(SpeedProbe.Gigahertz(187.5) - .8) < .01, "Procesador frenado: exige trabajo y dos medidas de acuerdo");
+        assert(OneClick.BrakeAdvice(.8, true).Contains("cargador") && OneClick.BrakeAdvice(.8, false).Contains("técnico"), "Procesador frenado: dice qué probar");
+        assert(OneClick.UseText([new("Code", 18), new("MsMpEng", 7)]) == "Lo que más procesador usa: VS Code (18 %) y el antivirus de Windows (7 %). Cierra VS Code si no lo necesitas." &&
+            !OneClick.UseText([new("EAAntiCheat.GameService", 20), new("Code", 5)]).Contains("Cierra") &&
             OneClick.UseText([new("MsMpEng", 30)]).Contains("suele bajar solo") && OneClick.UseText([]) == "Ninguno gasta de más.", "Programas: dice quién gasta en palabras sencillas");
         assert(string.Equals(ProcessTable.PathOf(Environment.ProcessId), Environment.ProcessPath, StringComparison.OrdinalIgnoreCase),
             "Programas: conoce la ruta sin abrir el proceso · " + ProcessTable.PathOf(Environment.ProcessId));
@@ -334,7 +338,8 @@ internal static class OneClickTests
                 }
             }
             var speed = SpeedProbe.Measure(CancellationToken.None);
-            assert(speed is > 1 and < 5000, $"Medición real: {speed:N1} ms");
+            assert(speed is > 1 and < 5000, $"Medición real: {speed:N1} ms · {SpeedProbe.Gigahertz(speed):N1} GHz");
+            assert(SpeedProbe.Gigahertz(speed) > 1.3 && review.BrakedAt is null, "Medición real: un equipo normal no sale como frenado");
         }
         finally
         {
