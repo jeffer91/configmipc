@@ -14,7 +14,7 @@ internal sealed record MatchReport(string Game, DateTimeOffset Started, DateTime
     internal static string Length(TimeSpan time) => time.TotalMinutes < 60 ? $"{Math.Max(1, (int)time.TotalMinutes)} min" : $"{(int)time.TotalHours} h" + (time.Minutes > 0 ? $" {time.Minutes} min" : "");
 
     // Convierte las medidas en lo que frenó el juego: tres cosas como máximo, de más a menos importante.
-    internal static MatchReport? Build(string game, IReadOnlyList<MatchSample> all, Func<BrakeFacts, BrakeFacts>? complete = null)
+    internal static MatchReport? Build(string game, IReadOnlyList<MatchSample> all, Func<BrakeFacts, BrakeFacts>? complete = null, bool development = false)
     {
         if (all.Count < Minimum)
             return null;
@@ -56,9 +56,11 @@ internal sealed record MatchReport(string Game, DateTimeOffset Started, DateTime
         if (samples.Where(s => s.Program is not null).GroupBy(s => s.Program!).Select(g => (Name: g.Key, Use: g.Sum(s => s.ProgramUse) / samples.Count)).OrderByDescending(p => p.Use).FirstOrDefault() is { Name: not null, Use: >= 10 } top)
         {
             var name = GamingApplications.Friendly(top.Name);
-            found.Add(new("Otro programa le quitó fuerza al juego", Certainty.Sure, $"{char.ToUpper(name[0])}{name[1..]}: {top.Use:N0} % del procesador mientras jugabas.",
-                GamingApplications.FromWindows(top.Name) ? "Es de Windows y suele terminar solo." : GamingApplications.Known(top.Name) ? "Elígelo en «Jugar limpio» y lo cierro cuando juegas." : "No lo conozco. Si no lo necesitas, ciérralo antes de jugar.",
-                GamingApplications.Known(top.Name) ? NextStep.Games : NextStep.None));
+            // Con npm start la app vive en el terminal de VS Code: no puede cerrarlo sin cerrarse.
+            var host = development && top.Name == "Code";
+            found.Add(new("Otro programa le quitó fuerza al juego", Certainty.Sure, $"El {top.Use:N0} % del procesador se fue en {name}.",
+                host ? "Con npm start no puedo cerrarlo, porque se cerraría también la app. Con la app instalada, sí." : GamingApplications.FromWindows(top.Name) ? "Es de Windows y suele terminar solo." : GamingApplications.Known(top.Name) ? "Elígelo en «Jugar limpio» y lo cierro cuando juegas." : "No lo conozco. Si no lo necesitas, ciérralo antes de jugar.",
+                !host && GamingApplications.Known(top.Name) ? NextStep.Games : NextStep.None));
         }
         if (Share(s => s is { DiskBusy: not null, DiskDelay: not null }, s => s.DiskBusy >= 90 && s.DiskDelay >= 50) >= .2)
             found.Add(new($"El disco {samples.Where(s => s.DiskBusy >= 90 && s.Disk is not null).GroupBy(s => s.Disk).MaxBy(g => g.Count())?.Key?[..1]} no dio abasto", Certainty.Sure, "Tardaba en responder.", "Mientras juegas, no descargues ni copies archivos."));

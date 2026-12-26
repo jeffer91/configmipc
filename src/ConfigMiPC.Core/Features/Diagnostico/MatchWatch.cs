@@ -66,7 +66,7 @@ internal sealed class MatchWatch(IOptimizationStore store, Func<string?> game, F
     private void Save() => store.Write(ProgressKey, new MatchProgress(current!, last, samples.ToArray()));
     private MatchReport? Finish()
     {
-        var report = MatchReport.Build(GameList.Display(current!), samples, complete);
+        var report = MatchReport.Build(GameList.Display(current!), samples, complete, BuildChannel.IsDevelopment);
         current = null;
         absent = 0;
         samples.Clear();

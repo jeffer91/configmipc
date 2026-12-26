@@ -344,7 +344,7 @@ public sealed partial class MainWindow
             MatchRuntime.MarkSeen();
             Press(find("Ver"), "el botón Ver de la partida");
             await Task.Delay(400);
-            require(Says("Esto te frenó jugando") && Says("Te frenó el procesador: fue a") && Says("VS Code: 14 %") && Says("Lo demás estuvo bien"), "Inicio debe mostrar el resumen de la partida");
+            require(Says("Esto te frenó jugando") && Says("Te frenó el procesador: fue a") && Says("se fue en VS Code") && Says("Lo demás estuvo bien"), "Inicio debe mostrar el resumen de la partida");
             capture("partida");
             await analyze();
             require(MatchRuntime.Unseen() is null && !Says("Esto te frenó jugando"), "al analizar, el resumen ya se vio");

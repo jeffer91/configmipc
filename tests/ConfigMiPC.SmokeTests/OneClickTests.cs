@@ -365,6 +365,7 @@ internal static class OneClickTests
         assert(First(good with { VideoUsed = 4050 }).Contains("memoria de la gráfica") && First(good with { Memory = 94 }).Contains("RAM"), "Partida: memorias llenas");
         assert(First(good with { Plugged = false, Watts = -40 }).Contains("sin cargador") && First(good with { Watts = -9 }).Contains("batería bajó"), "Partida: energía");
         assert(Build(good with { ProgramUse = 20 })!.Problems[0] is { Next: NextStep.Games } app && app.Why.Contains("VS Code") && First(good, (i, s) => i == 3 ? s with { ProgramUse = 90 } : s) == "", "Partida: un programa que estorba siempre, no un pico");
+        assert(MatchReport.Build("FC 26", Enumerable.Repeat(good with { ProgramUse = 20 }, 10).ToArray(), null, true)!.Problems[0] is { Next: NextStep.None } self && self.Fix.Contains("npm start"), "Partida: con npm start no ofrece cerrar VS Code");
         assert(Build(good with { Program = "MsMpEng", ProgramUse = 20 })!.Problems[0] is { Next: NextStep.None } win && win.Fix.Contains("Windows"), "Partida: lo de Windows no se manda cerrar");
         assert(First(good with { DiskBusy = 97, DiskDelay = 120 }) == "El disco C no dio abasto" && First(good with { DiskBusy = 97 }) == "", "Partida: disco saturado de verdad");
         assert(First(good, (i, s) => i % 5 == 0 ? s with { Ping = null, Lost = true } : s).Contains("cortes") && First(good with { Ping = null, Lost = true }) == "" && First(good with { Ping = 220 }).Contains("lento"), "Partida: internet, sin culpar si no se puede medir");
