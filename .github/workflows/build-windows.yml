@@ -97,6 +97,23 @@ jobs:
           Remove-ItemProperty $run 'Spotify-prueba' -ErrorAction SilentlyContinue
           if (!$finished -or $p.ExitCode -ne 0) { throw "Falló la prueba de clics: $($p.ExitCode)" }
           Write-Host 'CLICS: Analizar, Optimizar, Deshacer y pantallas funcionan en la ventana real'
+          # Lo mismo con un juego abierto: un programa inofensivo con el nombre de FC 26.
+          $env:CONFIGMIPC_CAPTURE = Join-Path $env:RUNNER_TEMP 'inicio-jugando.png'
+          $fake = Join-Path $env:RUNNER_TEMP 'FC26.exe'
+          Copy-Item "$env:SystemRoot\System32\cmd.exe" $fake
+          Set-ItemProperty $run 'Steam-prueba' '"C:\x\steam.exe"'
+          $game = Start-Process -FilePath $fake -ArgumentList '/c ping -n 900 127.0.0.1 >nul' -PassThru
+          Start-Sleep -Seconds 2
+          if ($game.HasExited) { throw 'El juego de prueba no quedó abierto' }
+          $p = Start-Process -FilePath (Join-Path $pwd 'artifacts/ConfigMiPC.exe') -ArgumentList '--verify-clicks=Steam' -PassThru
+          $finished = $p.WaitForExit(300000)
+          if (!$finished) { $p.Kill() }
+          $alive = !$game.HasExited
+          $game.Kill()
+          Get-Content $log -ErrorAction SilentlyContinue
+          Remove-ItemProperty $run 'Steam-prueba' -ErrorAction SilentlyContinue
+          if (!$finished -or $p.ExitCode -ne 0 -or !$alive) { throw "Falló la prueba de clics jugando: $($p.ExitCode) · juego abierto: $alive" }
+          Write-Host 'CLICS JUGANDO: Analizar, Optimizar y Deshacer funcionan con FC26 abierto'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

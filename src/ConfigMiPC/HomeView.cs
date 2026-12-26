@@ -95,7 +95,7 @@ public sealed partial class MainWindow
             var message = HomeSummary.Build(system, cpu, lastMemory, improvements?.Top.Count(p => p.Suggested), game is null ? null : GameList.Display(game));
             if (improvements is { Complete: false, Problems.Length: 0 } && game is null && message.Tone != HomeTone.Urgent)
                 message = message with { Title = "No pude revisar todo", Detail = "Abajo te digo qué falta." };
-            if (improvements is { Suggested: 0, Problems.Length: > 0 } && game is null && message.Tone != HomeTone.Urgent)
+            if (improvements is { Suggested: 0, Problems.Length: > 0 } && message.Tone != HomeTone.Urgent)
                 message = message with { Detail = "Abajo hay algo opcional. Márcalo si quieres." };
             var working = quietProgress && OperationActive;
             var last = steps.Count > 0 ? steps.Values.Last() : null;
