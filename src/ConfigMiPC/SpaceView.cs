@@ -101,7 +101,8 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException) { return false; }
     });
-    private bool Ask(string title, string question) => MessageBox.Show(this, question, title, MessageBoxButton.YesNo, MessageBoxImage.Question,
+    private bool? answer;
+    private bool Ask(string title, string question) => answer ?? MessageBox.Show(this, question, title, MessageBoxButton.YesNo, MessageBoxImage.Question,
         MessageBoxResult.No) == MessageBoxResult.Yes;
     private async Task AnalyzeDisk()
     {

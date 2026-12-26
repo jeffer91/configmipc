@@ -53,7 +53,8 @@ public sealed partial class MainWindow
         OneClickReview? review = null;
         await RunDiagnostic("Revisando tu PC…", async token =>
         {
-            review = await Task.Run(() => OneClick.Review(token, 15, GamingSession.KnownGameOrRecordingRunning, StageProgress(token)), token);
+            var progress = StageProgress(token);
+            review = await Task.Run(() => OneClick.Review(token, 15, GamingSession.KnownGameOrRecordingRunning, progress), token);
             status.Text = "";
         }, deferDuringGaming: true);
         if (review is null)
@@ -84,7 +85,8 @@ public sealed partial class MainWindow
         if (accepted.Length > 0)
             await RunDiagnostic("Optimizando…", async token =>
             {
-                result = await Task.Run(() => OneClick.Apply(accepted, token, StageProgress(token)), CancellationToken.None);
+                var progress = StageProgress(token);
+                result = await Task.Run(() => OneClick.Apply(accepted, token, progress), CancellationToken.None);
                 status.Text = "";
             }, deferDuringGaming: true);
         improvements = null;
@@ -136,7 +138,8 @@ public sealed partial class MainWindow
         OneClickResult? result = null;
         await RunDiagnostic("Deshaciendo…", async token =>
         {
-            result = await Task.Run(() => OneClick.Undo(token, StageProgress(token)), CancellationToken.None);
+            var progress = StageProgress(token);
+            result = await Task.Run(() => OneClick.Undo(token, progress), CancellationToken.None);
             status.Text = "";
         }, deferDuringGaming: true);
         improvements = null;
@@ -144,11 +147,84 @@ public sealed partial class MainWindow
             ShowResult(result, result.Pending.Length == 0 && !result.Cancelled ? "Deshecho" : "Deshecho en parte");
         RefreshView();
     }
-    private IProgress<(int Done, int Total, string Stage)> StageProgress(CancellationToken token) => new Progress<(int Done, int Total, string Stage)>(p =>
+    // Debe crearse en el hilo de la ventana, nunca dentro de Task.Run: si no, los avisos llegan desde otro hilo y la app se cierra.
+    private IProgress<(int Done, int Total, string Stage)> StageProgress(CancellationToken token)
     {
-        if (OperationActive && !token.IsCancellationRequested)
-            ReportProgress(p.Done, p.Total, p.Stage);
-    });
+        Dispatcher.VerifyAccess();
+        return new Progress<(int Done, int Total, string Stage)>(p =>
+        {
+            if (OperationActive && !token.IsCancellationRequested)
+                ReportProgress(p.Done, p.Total, p.Stage);
+        });
+    }
+    // Solo para la CI: ventana real, lista real y botones reales. Acepta únicamente la entrada de inicio de prueba y la deshace.
+    internal async Task VerifyClicks(string entry)
+    {
+        static IEnumerable<T> Find<T>(DependencyObject node) where T : DependencyObject
+        {
+            foreach (var child in LogicalTreeHelper.GetChildren(node).OfType<DependencyObject>())
+            {
+                if (child is T match)
+                    yield return match;
+                foreach (var inner in Find<T>(child))
+                    yield return inner;
+            }
+        }
+        void Require(bool ok, string what)
+        {
+            if (!ok)
+                throw new InvalidOperationException("Prueba de clics: " + what + $" · título «{homeResult?.Title}» · estado «{status.Text}»");
+        }
+        async Task Click(string label)
+        {
+            var button = Find<Button>(content).FirstOrDefault(b => b.Content as string == label && b.Visibility == Visibility.Visible);
+            Require(button is not null, "falta el botón " + label);
+            button!.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            do
+            {
+                await Task.Delay(500);
+                Require(watch.Elapsed < TimeSpan.FromSeconds(120), "no terminó " + label);
+            }
+            while (OperationActive || OwnedWindows.Count > 0);
+            await Task.Delay(500);
+        }
+        answer = true;
+        bool accept = false, seen = false;
+        var clicker = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+        clicker.Tick += (_, _) =>
+        {
+            foreach (var dialog in OwnedWindows.OfType<Window>().Where(w => w.IsLoaded).ToArray())
+            {
+                foreach (var box in Find<CheckBox>(dialog))
+                    box.IsChecked = System.Windows.Automation.AutomationProperties.GetName(box).StartsWith(entry + ":", StringComparison.Ordinal);
+                seen |= Find<CheckBox>(dialog).Any(b => b.IsChecked == true);
+                Find<Button>(dialog).Single(b => accept ? b.IsDefault : b.IsCancel).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                if (!accept)
+                    dialog.Close();
+            }
+        };
+        clicker.Start();
+        try
+        {
+            await Click("Optimizar");
+            Require(seen && improvements is { Lines.Length: 4 } && homeResult is null, "«Ahora no» debe volver a Inicio con el resultado");
+            Require(StartupReview.Active().Any(e => e.Name.StartsWith(entry, StringComparison.Ordinal)), "«Ahora no» no debe cambiar nada");
+            accept = true;
+            await Click("Optimizar");
+            Require(homeResult?.Title == "Listo, ya está optimizado", "aceptar debe optimizar");
+            Require(!StartupReview.Active().Any(e => e.Name.StartsWith(entry, StringComparison.Ordinal)), "el programa debía salir del inicio");
+            await Click("Deshacer lo último");
+            Require(homeResult?.Title == "Deshecho" && StartupReview.Active().Any(e => e.Name.StartsWith(entry, StringComparison.Ordinal)), "deshacer debe devolverlo");
+            foreach (var page in new[] { "espacio", "programas", "juegos", "inicio" })
+            {
+                OpenPage(page);
+                await Task.Delay(400);
+                Require(renderError is null or "", "pantalla " + page + ": " + renderError);
+            }
+        }
+        finally { clicker.Stop(); answer = null; }
+    }
     private void ShowResult(OneClickResult result, string title)
     {
         homeResult = (title, string.Join("\n", result.Done.DefaultIfEmpty("No se hizo ningún cambio.")));

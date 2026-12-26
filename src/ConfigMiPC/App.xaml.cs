@@ -61,9 +61,32 @@ public partial class App : System.Windows.Application
             catch (Exception ex) { EntryPoint.WriteErrorLog(ex); Shutdown(1); }
             return;
         }
+        // Un fallo inesperado queda registrado y se explica; la ventana no desaparece sin más.
+        AppDomain.CurrentDomain.UnhandledException += (_, x) => { if (x.ExceptionObject is Exception ex) EntryPoint.WriteErrorLog(ex); };
+        var verify = e.Args.FirstOrDefault(a => a.StartsWith("--verify-clicks=", StringComparison.Ordinal));
+        if (verify is null)
+            DispatcherUnhandledException += (_, x) =>
+            {
+                EntryPoint.WriteErrorLog(x.Exception);
+                x.Handled = true;
+                System.Windows.MessageBox.Show("Algo falló y no se completó. La app sigue abierta.\n\n" + x.Exception.Message, "ConfigMiPC");
+            };
         var main = new MainWindow();
         MainWindow = main;
         main.Show();
+        if (verify is not null)
+        {
+            _ = Dispatcher.InvokeAsync(async () =>
+            {
+                try
+                {
+                    await main.VerifyClicks(verify["--verify-clicks=".Length..]);
+                    Shutdown(0);
+                }
+                catch (Exception ex) { EntryPoint.WriteErrorLog(ex); Shutdown(1); }
+            });
+            return;
+        }
         if (Page(e.Args) is string first)
             main.OpenPage(first);
         foreach (var page in Pages)
