@@ -87,14 +87,14 @@ jobs:
           # Pulsa Optimizar, Aceptar y Deshacer en la ventana real.
           $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
           if (!(Test-Path $run)) { New-Item $run | Out-Null }
-          Set-ItemProperty $run 'Discord-prueba' '"C:\x\Discord.exe"'
+          Set-ItemProperty $run 'Spotify-prueba' '"C:\x\Spotify.exe"'
           $log = Join-Path $env:LOCALAPPDATA 'ConfigMiPC/startup-error.log'
           Remove-Item $log -ErrorAction SilentlyContinue
-          $p = Start-Process -FilePath (Join-Path $pwd 'artifacts/ConfigMiPC.exe') -ArgumentList '--verify-clicks=Discord' -PassThru
+          $p = Start-Process -FilePath (Join-Path $pwd 'artifacts/ConfigMiPC.exe') -ArgumentList '--verify-clicks=Spotify' -PassThru
           $finished = $p.WaitForExit(300000)
           if (!$finished) { $p.Kill() }
           Get-Content $log -ErrorAction SilentlyContinue
-          Remove-ItemProperty $run 'Discord-prueba' -ErrorAction SilentlyContinue
+          Remove-ItemProperty $run 'Spotify-prueba' -ErrorAction SilentlyContinue
           if (!$finished -or $p.ExitCode -ne 0) { throw "Falló la prueba de clics: $($p.ExitCode)" }
           Write-Host 'CLICS: Optimizar, Ahora no, Aceptar, Deshacer y pantallas funcionan en la ventana real'
       - uses: actions/upload-artifact@v4
