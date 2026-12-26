@@ -10,7 +10,7 @@ internal static class HomeSummaryTests
         assert(HomeSummary.Build(Disk(40, 118), 20, 42, null) is { Title: "Hola" }, "Inicio: sin analizar no afirma nada");
         assert(HomeSummary.Build(Disk(40, 118), 20, 42, 0) is { Title: "Tu PC está bien", FreeSpace: true, Tone: HomeTone.Good }, "Inicio: poco espacio sugiere liberar sin alarmar");
         assert(HomeSummary.Build(Disk(80, 118), 20, 42, 0) is { Title: "Todo está bien", FreeSpace: false }, "Inicio: todo bien");
-        assert(HomeSummary.Build(Disk(8, 118), 20, 95, 3) is { FreeSpace: true, Tone: HomeTone.Urgent }, "Inicio: disco casi lleno va primero");
+        assert(HomeSummary.Build(Disk(8, 118), 20, 95, 0) is { FreeSpace: true, Tone: HomeTone.Urgent } && HomeSummary.Build(Disk(8, 118), 20, 95, 3) is { FreeSpace: true, Title: "Encontré 3 problemas" }, "Inicio: disco casi lleno va primero");
         assert(HomeSummary.Build(Disk(80, 118), 20, 42, 2).Title == "Encontré 2 problemas" && HomeSummary.Build(Disk(80, 118), 20, 42, 1).Title == "Encontré 1 problema", "Inicio: dice cuántos problemas encontró");
         assert(HomeSummary.Build(Disk(8, 118), 100, 95, 3, "FC 26").Title == "Estás jugando", "Inicio: el juego tiene prioridad");
         assert(HomeSummary.Build(null, null, null, 0).Tone == HomeTone.Notice, "Inicio: sin datos no afirma que todo esté bien");

@@ -105,7 +105,9 @@ public sealed partial class MainWindow
             improvements = review;
             reviewedAt = DateTimeOffset.Now;
             if (review.Problems.Length == 0)
-                homeResult = review.Complete ? ("Todo está bien", "Analicé tu PC y no hay problemas que corregir.") : ("No pude revisar todo", "Abajo te digo qué falta.");
+                homeResult = !review.Complete ? ("No pude revisar todo", "Abajo te digo qué falta.")
+                    : review.Lines.Any(l => l.State == ReviewState.Manual) ? ("Solo falta espacio en C", "No hay nada que pueda corregir solo. Pulsa «Liberar espacio» para elegir tú.")
+                    : ("Todo está bien", "Analicé tu PC y no hay problemas que corregir.");
         }
         refreshHome?.Invoke();
     }
@@ -201,8 +203,8 @@ public sealed partial class MainWindow
         if (more > 0)
             host.Children.Add(HomeText(more == 1 ? "Hay 1 más. Saldrá cuando termines con estos." : $"Hay {more} más. Saldrán cuando termines con estos.", 13, "#64748B"));
         // Sin problemas se cuenta todo lo revisado; con problemas, solo lo que no se pudo comprobar.
-        foreach (var line in review.Lines.Where(l => review.Problems.Length == 0 || l.State == ReviewState.Unknown))
-            host.Children.Add(MarkedRow(line.State == ReviewState.Unknown ? "!" : "✓", line.State == ReviewState.Unknown ? "#B45309" : "#15803D",
+        foreach (var line in review.Lines.Where(l => review.Problems.Length == 0 || l.State is ReviewState.Unknown or ReviewState.Manual))
+            host.Children.Add(MarkedRow(line.State == ReviewState.Good ? "✓" : "!", line.State == ReviewState.Good ? "#15803D" : "#B45309",
                 HomeText($"{line.Area}: {line.Text}", 14, "#475569")));
     }
     private async Task UndoOneClick()

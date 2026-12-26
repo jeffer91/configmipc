@@ -50,7 +50,7 @@ FontWeight = FontWeights.SemiBold, Padding = new Thickness(24, 8, 4, 8), Vertica
         ConfigureUpdates();
         // La barra inferior solo aparece cuando hay algo que decir.
         status.Visibility = Visibility.Collapsed;
-        status.TextChanged += (_, _) => status.Visibility = string.IsNullOrWhiteSpace(status.Text) ? Visibility.Collapsed : Visibility.Visible;
+        status.TextChanged += (_, _) => status.Visibility = string.IsNullOrWhiteSpace(status.Text) || quietProgress && status.Text == stepsTitle ? Visibility.Collapsed : Visibility.Visible;
         var footer = new StackPanel();
         footer.Children.Add(operationProgress);
         footer.Children.Add(operationTime);

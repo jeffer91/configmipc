@@ -15,8 +15,8 @@ internal static class HomeSummary
         var level = system is null ? "" : SystemStorageReview.Level(system.FreeBytes, system.TotalBytes);
         if (game is not null)
             return new("Estás jugando", $"Todo lo pesado espera a que cierres {game}.", HomeTone.Good);
-        if (level is "CRÍTICO" or "ALERTA")
-            return new("Necesitas más espacio", improvements > 0 ? Found(improvements.Value) : $"El disco {Letter(system!)} se está llenando.", HomeTone.Urgent, true);
+        if (improvements is not > 0 && level is "CRÍTICO" or "ALERTA")
+            return new("Necesitas más espacio", $"El disco {Letter(system!)} se está llenando.", HomeTone.Urgent, true);
         if (improvements is null)
             return new("Hola", "Pulsa Analizar para ver cómo está tu PC.", HomeTone.Good, free < FreeGoal);
         if (improvements > 0)
@@ -31,7 +31,6 @@ internal static class HomeSummary
             ? new("Tu PC está bien", "Solo conviene liberar un poco de espacio.", HomeTone.Good, true)
             : new("Todo está bien", "No tienes que hacer nada.", HomeTone.Good);
     }
-    private static string Found(int count) => count == 1 ? "Encontré 1 problema. Pulsa Optimizar y lo corrijo." : $"Encontré {count} problemas. Pulsa Optimizar y los corrijo.";
     internal static string Processor(double? value) => value switch
     {
         null => "Sin datos",

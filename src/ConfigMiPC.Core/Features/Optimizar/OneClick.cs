@@ -6,7 +6,8 @@ namespace ConfigMiPC.Modules;
 internal enum OneClickKind { Energy, Startup, Temporaries, Files, Bin }
 internal sealed record OneClickItem(string Key, OneClickKind Kind, string Title, string Detail, bool Suggested, long Bytes = 0, string[]? Paths = null,
     StartupEntry? Startup = null, VolumeInfo? Target = null);
-internal enum ReviewState { Good, Improve, Unknown }
+// Manual: hay algo que mejorar, pero lo tiene que decidir el usuario.
+internal enum ReviewState { Good, Improve, Manual, Unknown }
 // Lo que se comprobó en cada parte, para que el usuario siempre vea un resultado.
 internal sealed record ReviewLine(string Area, string Text, ReviewState State, string? Page = null);
 internal sealed record OneClickReview(OneClickItem[] Items, ReviewLine[] Lines)
@@ -89,11 +90,12 @@ internal static class OneClick
     {
         var found = new List<OneClickProblem>();
         foreach (var item in items.Where(i => i.Kind == OneClickKind.Files))
-            found.Add(new($"El disco C tiene poco espacio libre", $"{item.Title}. {item.Detail}.", item.Suggested, [item]));
+            found.Add(new("El disco C tiene poco espacio libre", $"{item.Title}. {item.Detail}.", item.Suggested, [item]));
         var startup = items.Where(i => i.Kind == OneClickKind.Startup).ToArray();
         if (startup.Length > 0)
-            found.Add(new(startup.Length == 1 ? "Un programa se abre solo al encender" : $"{startup.Length} programas se abren solos al encender",
-                $"Haré que no se abran solos: {Names(startup.Select(ProgramName).ToArray())}. Tú podrás abrirlos cuando quieras.", true, startup));
+            found.Add(startup.Length == 1
+                ? new($"{ProgramName(startup[0])} se abre solo al encender", "Haré que no se abra solo. Tú podrás abrirlo cuando quieras.", true, startup)
+                : new($"{startup.Length} programas se abren solos al encender", $"{Names(startup.Select(ProgramName).ToArray())}. Haré que no se abran solos; tú podrás abrirlos cuando quieras.", true, startup));
         foreach (var item in items.Where(i => i.Kind == OneClickKind.Energy))
             found.Add(item.Key == OptimizationCategories.Energy
                 ? new("Tu PC no está usando toda su fuerza", "Le daré más fuerza con el cargador puesto. Con batería no cambia nada.", item.Suggested, [item])
@@ -163,6 +165,7 @@ internal static class OneClick
         var items = new List<OneClickItem>();
         var lines = new List<ReviewLine>();
         int step = 0;
+        bool manual = false;
         void Part(string area, string doing, string? page, Func<(OneClickItem[] Found, string Text)> read)
         {
             token.ThrowIfCancellationRequested();
@@ -171,9 +174,10 @@ internal static class OneClick
             var watch = System.Diagnostics.Stopwatch.StartNew();
             try
             {
+                manual = false;
                 var (found, text) = read();
                 items.AddRange(found);
-                lines.Add(new(area, text, found.Any(i => i.Suggested) ? ReviewState.Improve : ReviewState.Good, page));
+                lines.Add(new(area, text, found.Any(i => i.Suggested) ? ReviewState.Improve : manual ? ReviewState.Manual : ReviewState.Good, page));
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -193,12 +197,12 @@ internal static class OneClick
             return (found, found.Length > 0 ? "Se puede mejorar." : checks.FirstOrDefault(c => c.State == CheckState.Deferred) is { } wait ? wait.Reason :
                 checks.Any(c => c.State == CheckState.Correct) ? "Ya está al máximo." : "Windows no ofrece ajustes en este PC.");
         });
-        Part("Arranque", "Revisando qué programas se abren solos", "programas", () =>
+        Part("Encendido", "Revisando qué programas se abren solos", "programas", () =>
         {
             var active = StartupReview.Active();
             var found = StartupReview.Optional().Select(s => new OneClickItem("inicio:" + s.Entry.Name, OneClickKind.Startup, s.Name + ": no abrir al encender el PC",
                 "El PC arranca más ligero. Podrás abrirlo tú cuando quieras.", true, Startup: s.Entry)).Where(i => !ignored.Contains(i.Key)).ToArray();
-            return (found, found.Length > 0 ? $"{found.Length} de {active.Length} programas no necesitan abrirse solos." :
+            return (found, found.Length == 1 ? "1 programa no necesita abrirse solo." : found.Length > 1 ? $"{found.Length} programas no necesitan abrirse solos." :
                 active.Length == 0 ? "Ningún programa tuyo se abre solo." : active.Length == 1 ? "1 programa se abre solo. Puedes revisarlo." : $"{active.Length} programas se abren solos. Puedes revisarlos.");
         });
         Part("Basura", "Buscando archivos basura", "espacio", () =>
@@ -221,8 +225,9 @@ internal static class OneClick
             if (missing <= 0)
                 return ([], "Tiene espacio de sobra.");
             var file = FindFiles(missing, token, maxSeconds, shouldYield, ignored);
+            manual = file is null;
             return file is not null ? ([file], $"Se pueden pasar {SizeText(file.Bytes)} a {file.Target!.Root[..1]}.")
-                : ([], $"Le faltan {SizeText(missing)} para ir holgado, pero no hay archivos tuyos grandes que mover.");
+                : ([], $"Le faltan {SizeText(missing)} para ir holgado, pero no encontré archivos grandes que mover.");
         });
         return new(items.ToArray(), lines.ToArray());
     }
@@ -370,7 +375,10 @@ internal static class OneClick
                 var (plans, skipped) = MigrationService.PreviewMany(item.Paths!, token);
                 pending.AddRange(skipped.Select(s => Path.GetFileName(s.Path) + ": " + s.Reason));
                 var report = MigrationService.MoveMany(plans, token, new Relay<(int Done, int Total, string Name)>(p =>
-                    say($"Moviendo {p.Name} ({Math.Min(p.Done + 1, p.Total)} de {p.Total})")));
+                {
+                    if (p.Name.Length > 0)
+                        say($"Moviendo {p.Name} ({Math.Min(p.Done + 1, p.Total)} de {p.Total})");
+                }));
                 files.AddRange(report.Ids);
                 pending.AddRange(report.Pending.Select(s => Path.GetFileName(s.Path) + ": " + s.Reason));
                 cancelled |= report.Cancelled;

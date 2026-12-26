@@ -101,7 +101,7 @@ public sealed partial class MainWindow
             var last = steps.Count > 0 ? steps.Values.Last() : null;
             title.Text = working ? stepsTitle : homeResult?.Title ?? message.Title;
             detail.Text = working ? last is null ? "Empezando…" : $"Paso {last.Index + 1} de {last.Total}" : homeResult?.Detail ?? message.Detail;
-            title.Foreground = Brush(homeResult is null && message.Tone == HomeTone.Urgent ? "#B91C1C" : "#172033");
+            title.Foreground = Brush(!working && homeResult is null && message.Tone == HomeTone.Urgent ? "#B91C1C" : "#172033");
             free.Visibility = message.FreeSpace ? Visibility.Visible : Visibility.Collapsed;
             undo.Visibility = OneClick.LastUndo() is null ? Visibility.Collapsed : Visibility.Visible;
             if (working || steps.Count > 0)
