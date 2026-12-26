@@ -13,6 +13,8 @@ internal static class OneClickTests
         Playing(assert);
         Startup(assert);
         Watch(assert);
+        Diagnose(assert);
+        Match(assert);
         if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
         {
             RealStartup(assert);
@@ -164,7 +166,7 @@ internal static class OneClickTests
         assert(Care.Decide(calm with { Startup = [Program("a"), Program("Spotify")] }, after, now.AddHours(12)).Notices.Length == 0, "Avisos: no repite lo ya dicho");
         var bad = calm with { BrakedAt = .8, DiskErrors = new() { ["C"] = 16 }, Problems = ["Uno", "Dos"], LostBytes = 6 * G };
         var (many, told) = Care.Decide(bad, memory, now.AddHours(6));
-        assert(many.Length == 2 && many.Count(n => n.Urgent) == 1 && many[0].Text.Contains("prueba") && Care.Status(bad).Level == CareLevel.Urgent, "Avisos: uno urgente y uno normal como máximo");
+        assert(many.Length == 2 && many.Count(n => n.Urgent) == 1 && many[0].Text.Contains("por qué") && Care.Status(bad).Level == CareLevel.Urgent, "Avisos: uno urgente y uno normal como máximo");
         var (later, _) = Care.Decide(bad, told, now.AddHours(12));
         assert(later.All(n => n.Key != "procesador") && later.Any(n => n.Key.StartsWith("disco-C")), "Avisos: lo pendiente sale después, sin repetir");
         assert(Care.Decide(calm, memory, now.AddDays(8)).Notices is [{ Key: "semana" }] && Care.Decide(calm, memory, now.AddDays(6)).Notices.Length == 0, "Avisos: resumen una vez por semana");
@@ -173,7 +175,7 @@ internal static class OneClickTests
         for (int i = 0; i <= 14; i++)
             alarm ??= swell.Observe(new Dictionary<string, long> { ["hincha"] = G + i * G / 4, ["normal"] = 3 * G + i % 2 * G }, now.AddMinutes(i * 5));
         assert(alarm is { Process: "hincha" }, "Memoria: avisa del programa que no deja de crecer");
-        assert(CpuTest.Verdict(new(.8, true), new(3, false)).Title.Contains("cargador") && CpuTest.Verdict(new(.8, true), new(.8, true)).Title == "No es el cargador" && CpuTest.Verdict(new(3, false), new(3, false)).Title == "Ahora va bien",
+        assert(CpuTest.Verdict(new(.8, true), new(3, false)).Title == "Se frena al enchufarlo" && CpuTest.Verdict(new(.8, true), new(.8, true)).Title == "Se frena con y sin cargador" && CpuTest.Verdict(new(3, false), new(3, false)).Title == "Ahora va bien",
             "Prueba del procesador: distingue cargador y laptop");
         assert(UnusedPrograms.Decode("Uryyb.rkr") == "Hello.exe" && UnusedPrograms.Expand(@"{6D809377-6AF0-444B-8957-A3773F02200E}\A\b.exe").EndsWith(@"\A\b.exe") && !UnusedPrograms.Expand(@"{6D809377-6AF0-444B-8957-A3773F02200E}\A").StartsWith('{'), "Sin usar: lee el registro de uso de Windows");
         var today = new DateTime(2026, 12, 26, 0, 0, 0, DateTimeKind.Utc);
@@ -309,6 +311,126 @@ internal static class OneClickTests
         Hibernation.Set(true);
         assert(Hibernation.Enabled(), "Hibernación real: vuelve a activarse");
     }
+    private static void Diagnose(Action<bool, string> assert)
+    {
+        var now = DateTimeOffset.Now;
+        CpuTrial plugged = new(now, true, false), both = new(now, true, true);
+        var facts = new BrakeFacts(.8, true, 100);
+        assert(BrakeCause.Explain(facts) is { Certainty: Certainty.Unknown, Next: NextStep.CpuTest } unsure && unsure.WhyText.Contains("aún no lo sé"), "Diagnóstico: sin pruebas no culpa a nadie");
+        assert(BrakeCause.Explain(facts with { WindowsPercent = 30, Trial = plugged }) is { Certainty: Certainty.Sure } cap && cap.Why.Contains("30 %"), "Diagnóstico: un tope de Windows se ve primero");
+        assert(BrakeCause.Explain(facts with { WindowsPercent = 99, Trial = plugged }).Why.Contains("al enchufarla"), "Diagnóstico: un tope leve no explica el freno");
+        assert(BrakeCause.Explain(facts with { Trial = plugged }) is { Certainty: Certainty.Likely, Next: NextStep.PowerReset } reset && !reset.Why.Contains("cargador"), "Diagnóstico: recuerda la prueba y propone el reinicio de energía");
+        assert(BrakeCause.Explain(facts with { Trial = plugged, ResetDone = true }) is { Next: NextStep.None } after && after.Fix.Contains("vatios"), "Diagnóstico: tras el reinicio da el siguiente paso, no lo repite");
+        assert(BrakeCause.Explain(facts with { Draining = true }).Why.Contains("la batería baja"), "Diagnóstico: reconoce que falta energía");
+        assert(BrakeCause.Explain(facts with { Trial = both, BatteryHealth = .4, ResetDone = true }) is var worn && worn.Why.Contains("40 %") && worn.Fix.Contains("técnico"), "Diagnóstico: con y sin cargador mira la batería");
+        assert(BrakeCause.Explain(facts with { Plugged = false, Trial = plugged }).Next == NextStep.CpuTest, "Diagnóstico: una prueba que no coincide con lo de ahora no cuenta");
+        assert(BrakeCause.Explain(facts with { Firmware = true }) is { Certainty: Certainty.Likely, Next: NextStep.CpuTest }, "Diagnóstico: aviso de la propia laptop");
+        assert(BatteryState.FromRate(int.MinValue) is null && BatteryState.FromRate(-12000) == -12 && new BatteryState(true, -12).Draining && !new BatteryState(false, -12).Draining && !new BatteryState(true, null).Draining,
+            "Batería: solo cuenta si baja estando enchufado");
+        assert(BatteryState.ParseHealth("<DesignCapacity>50000</DesignCapacity><FullChargeCapacity>20000</FullChargeCapacity>") == .4 && BatteryState.ParseHealth("<Batteries />") is null, "Batería: lee cuánto guarda");
+        var folder = Directory.CreateTempSubdirectory("configmipc-prueba");
+        try
+        {
+            var db = new LocalDatabase(Path.Combine(folder.FullName, "a.db"));
+            assert(BrakeCause.Trial(db) is null, "Diagnóstico: sin prueba anterior");
+            HistoryWriter.Add("Hecho", "Prueba del procesador", "Es el cargador o su conexión.", db);
+            assert(BrakeCause.Trial(db) is { PluggedBraked: true, BatteryBraked: false }, "Diagnóstico: aprovecha la prueba que ya se hizo");
+        }
+        finally { folder.Delete(true); }
+    }
+    private sealed class FakeProbe(Func<MatchSample?> next) : IMatchProbe
+    {
+        internal bool Closed;
+        public MatchSample? Read(string game) => next();
+        public void Dispose() => Closed = true;
+    }
+    private static void Match(Action<bool, string> assert)
+    {
+        var start = new DateTimeOffset(2026, 12, 26, 18, 0, 0, TimeSpan.Zero);
+        MatchReport? Build(MatchSample s, int count = 20, Func<int, MatchSample, MatchSample>? vary = null) =>
+            MatchReport.Build("FC 26", Enumerable.Range(0, count).Select(i => (vary?.Invoke(i, s) ?? s) with { At = start.AddSeconds(i * 30) }).ToArray());
+        var good = new MatchSample(start, true, 140, 2592, 55, Graphics: GraphicsUse.Fast, GpuUse: 96, GpuHeat: 74, VideoUsed: 2500, VideoTotal: 4096, Memory: 45, Plugged: true, Watts: 5,
+            Program: "Code", ProgramUse: 3, Disk: "C:", DiskBusy: 10, DiskDelay: 2, Ping: 40, Lost: false);
+        assert(Build(good) is { Problems.Length: 0, Title: "Tu PC rindió bien", Draining: false } fine && fine.Numbers.Contains("96 %") && fine.Numbers.Contains("74 °C"), "Partida: si todo va bien, lo dice sin inventar problemas");
+        assert(Build(good, 4) is null, "Partida: con pocas medidas no afirma nada");
+        assert(Build(new(start)) is { Problems.Length: 0, Numbers: "" }, "Partida: lo que no se pudo medir no cuenta como fallo");
+        var slow = good with { Performance = 31, Load = 80, Watts = -15 };
+        assert(Build(slow) is { BrakedAt: null }, "Partida: un freno sin confirmar no se afirma");
+        var braked = Build(slow, 20, (i, s) => i == 0 ? s with { Confirmed = .8 } : s);
+        assert(braked is { BrakedAt: not null, Draining: true, Problems.Length: 1 } && braked.Problems[0].What.Contains("GHz") && braked.Problems[0].Why.Contains("la batería baja"), "Partida: une el freno con la falta de energía");
+        assert(Build(good with { Performance = 31, Load = 10 }, 20, (i, s) => i == 0 ? s with { Confirmed = .8 } : s) is { BrakedAt: null }, "Partida: con poco trabajo no está frenado");
+        string First(MatchSample s, Func<int, MatchSample, MatchSample>? vary = null) => Build(s, 20, vary)!.Problems.FirstOrDefault()?.What ?? "";
+        assert(First(good with { Graphics = GraphicsUse.Slow }).Contains("gráfica lenta"), "Partida: gráfica lenta");
+        assert(Build(good with { GpuHot = true })!.Problems[0].Why.Contains("calentó") && Build(good with { GpuPower = true })!.Problems[0].Why.Contains("energía"), "Partida: por qué se frena la gráfica");
+        assert(First(good with { VideoUsed = 4050 }).Contains("memoria de la gráfica") && First(good with { Memory = 94 }).Contains("RAM"), "Partida: memorias llenas");
+        assert(First(good with { Plugged = false, Watts = -40 }).Contains("sin cargador") && First(good with { Watts = -9 }).Contains("batería bajó"), "Partida: energía");
+        assert(Build(good with { ProgramUse = 20 })!.Problems[0] is { Next: NextStep.Games } app && app.Why.Contains("VS Code") && First(good, (i, s) => i == 3 ? s with { ProgramUse = 90 } : s) == "", "Partida: un programa que estorba siempre, no un pico");
+        assert(Build(good with { Program = "MsMpEng", ProgramUse = 20 })!.Problems[0] is { Next: NextStep.None } win && win.Fix.Contains("Windows"), "Partida: lo de Windows no se manda cerrar");
+        assert(First(good with { DiskBusy = 97, DiskDelay = 120 }) == "El disco C no dio abasto" && First(good with { DiskBusy = 97 }) == "", "Partida: disco saturado de verdad");
+        assert(First(good, (i, s) => i % 5 == 0 ? s with { Ping = null, Lost = true } : s).Contains("cortes") && First(good with { Ping = null, Lost = true }) == "" && First(good with { Ping = 220 }).Contains("lento"), "Partida: internet, sin culpar si no se puede medir");
+        assert(Build(good with { Graphics = GraphicsUse.Slow, GpuHot = true, Memory = 95, ProgramUse = 30, Ping = 300 })!.Problems.Length == 3, "Partida: tres problemas como máximo");
+        assert(Build(slow with { Front = false }, 20, (i, s) => i < 10 ? good : s with { Confirmed = .8 }) is { Problems.Length: 0 }, "Partida: minimizado no cuenta");
+        assert(MatchReport.Length(TimeSpan.FromMinutes(80)) == "1 h 20 min" && MatchReport.Length(TimeSpan.FromMinutes(45)) == "45 min", "Partida: duración en palabras");
+        assert(MatchProbe.ParseNvidia("68, 0x0000000000000004, 45, 3000, 4096\r\n") is { Celsius: 68, Hot: false, Power: false, Use: 45, UsedMB: 3000, TotalMB: 4096 } &&
+            MatchProbe.ParseNvidia("90, 0x00000000000000A0, 45, 3000, 4096") is { Hot: true, Power: true } && MatchProbe.ParseNvidia("[N/A], [N/A], [N/A], 1, 2") is { Celsius: null, Hot: false } && MatchProbe.ParseNvidia("error") is null,
+            "Partida: entiende los datos de la NVIDIA");
+
+        // Principio y fin: con el reloj y el juego simulados.
+        var store = new MemoryStore();
+        string? game = null;
+        var now = start;
+        FakeProbe? opened = null;
+        int read = 0;
+        MatchWatch Watcher() => new(store, () => game, () => opened = new(() => read++ == 0 ? null : good), () => now);
+        var watch = Watcher();
+        MatchReport? Pass(int seconds)
+        {
+            now = now.AddSeconds(seconds);
+            return watch.Tick();
+        }
+        assert(Pass(10) is null && opened is null, "Partida: sin juego no mide");
+        game = "FC26";
+        for (int i = 0; i < 40; i++)
+            Pass(10);
+        assert(read is >= 13 and <= 14, "Partida: mide cada 30 segundos · " + read);
+        watch.Pause();
+        assert(opened is { Closed: true } && store.Data.ContainsKey(MatchWatch.ProgressKey), "Partida: al cerrar la app guarda lo medido");
+        watch = Watcher();
+        read = 0;
+        for (int i = 0; i < 12; i++)
+            Pass(10);
+        game = null;
+        assert(Pass(10) is null, "Partida: un reinicio breve del juego no la termina");
+        var ended = Pass(10);
+        assert(ended is { Game: "FC 26", Problems.Length: 0 } && ended.Started < start.AddMinutes(1) && ended.Ended > start.AddMinutes(7) && store.Read<MatchReport>(MatchWatch.ReportKey) is { Seen: false }, "Partida: al terminar deja el resumen completo");
+        assert(Pass(10) is null && store.Read<MatchProgress>(MatchWatch.ProgressKey) is null, "Partida: el resumen sale una sola vez");
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+            RealMatch(assert);
+    }
+    // Las medidas de verdad en este Windows y lo que cuestan.
+    private static void RealMatch(Action<bool, string> assert)
+    {
+        using var probe = new MatchProbe();
+        assert(probe.Read("FC26") is null, "Partida real: la primera lectura prepara");
+        using var self = System.Diagnostics.Process.GetCurrentProcess();
+        MatchSample? sample = null;
+        const int Times = 10;
+        var before = self.TotalProcessorTime;
+        for (int i = 0; i < Times; i++)
+        {
+            Thread.Sleep(1200);
+            sample = probe.Read("FC26");
+        }
+        self.Refresh();
+        var each = (self.TotalProcessorTime - before).TotalMilliseconds / Times;
+        Console.WriteLine($"PARTIDA REAL: {sample}");
+        Console.WriteLine($"CONSUMO DE LA PARTIDA: {each:N0} ms de procesador por medida · {each / 30000 / Environment.ProcessorCount:P3} con una cada 30 s");
+        assert(sample is { Performance: > 0, Megahertz: > 0, Load: >= 0, Memory: > 0, Program: not null, DiskBusy: >= 0 }, "Partida real: Windows da las medidas");
+        assert(each < 600, "Partida real: medir casi no gasta");
+        _ = BatteryState.Read();
+        _ = BatteryState.Health(CancellationToken.None);
+        assert(BrakeCause.Read(.8, CancellationToken.None) is { Gigahertz: .8 } real && BrakeCause.Explain(real).Fix.Length > 0, "Diagnóstico real: junta las pruebas sin fallar");
+    }
     private static void Playing(Action<bool, string> assert)
     {
         assert(GameTweaks.WithFastGpu(null) == "GpuPreference=2;" && GameTweaks.WithFastGpu("AutoHDREnable=1;GpuPreference=1;") == "AutoHDREnable=1;GpuPreference=2;",
@@ -320,7 +442,6 @@ internal static class OneClickTests
         assert(OneClick.Slowed(70, 80) && !OneClick.Slowed(70, 10) && !OneClick.Slowed(150, 90) && !OneClick.Slowed(null, 90), "Calor: el procesador en reposo no cuenta como frenado");
         assert(OneClick.Braked(30.8, .8) && !OneClick.Braked(null, .8) && !OneClick.Braked(30.8, 3.5) && !OneClick.Braked(120, .8) &&
             Math.Abs(SpeedProbe.Gigahertz(187.5) - .8) < .01, "Procesador frenado: exige dos medidas de acuerdo");
-        assert(OneClick.BrakeAdvice(.8, true).Contains("cargador") && OneClick.BrakeAdvice(.8, false).Contains("técnico"), "Procesador frenado: dice qué probar");
         assert(OneClick.UseText([new("Code", 18), new("MsMpEng", 7)]) == "Lo que más procesador usa: VS Code (18 %) y el antivirus de Windows (7 %). Cierra VS Code si no lo necesitas." &&
             !OneClick.UseText([new("EAAntiCheat.GameService", 20), new("Code", 5)]).Contains("Cierra") &&
             OneClick.UseText([new("MsMpEng", 30)]).Contains("suele bajar solo") && OneClick.UseText([new("raro", 30)]).Contains("déjalo") && OneClick.UseText([]) == "Ninguno gasta de más.", "Programas: dice quién gasta en palabras sencillas");

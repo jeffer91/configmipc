@@ -38,6 +38,7 @@ internal sealed class DiskActivityProbe : IDisposable
         }
         Add("CPU MHz", @"\Processor Information(_Total)\Processor Frequency");
         Add("CPU performance", @"\Processor Information(_Total)\% Processor Performance");
+        Add("CPU load", @"\Processor Information(_Total)\% Processor Time");
         PdhCollectQueryData(query);
     }
     internal Dictionary<string, double> Read()

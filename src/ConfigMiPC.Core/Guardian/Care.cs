@@ -24,7 +24,7 @@ internal static class Care
     {
         var notices = new List<CareNotice>();
         if (facts.BrakedAt is double speed)
-            notices.Add(new("procesador", $"Tu procesador está frenado ({speed:N1} GHz). ¿Hacemos la prueba?", "inicio", true));
+            notices.Add(new("procesador", $"Tu procesador está frenado ({speed:N1} GHz). Pulsa para ver por qué.", "inicio", true));
         foreach (var (disk, count) in facts.DiskErrors)
             if (count > memory.DiskErrors.GetValueOrDefault(disk))
                 notices.Add(new("disco-" + disk + "-" + count, $"El disco {disk} tuvo errores nuevos. Guarda copia de lo importante.", "inicio", true));

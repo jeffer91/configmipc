@@ -72,6 +72,16 @@ public sealed partial class MainWindow
             {
                 volumes = VolumeService.Read();
                 game = GameList.Running();
+                var unseen = MatchRuntime.Unseen();
+                if (unseen?.Ended != match?.Ended)
+                {
+                    match = unseen;
+                    if (match is not null && !OperationActive)
+                    {
+                        homeResult = null;
+                        steps.Clear();
+                    }
+                }
             }
             catch (Exception ex) { status.Text = "No se pudo leer el estado: " + ex.Message; }
             system = volumes.FirstOrDefault(v => v.IsSystem);
@@ -98,7 +108,11 @@ public sealed partial class MainWindow
                 message = message with { Detail = "Abajo hay algo opcional. Márcalo si quieres." };
             // Lo más importante primero: ningún otro ajuste compensa un procesador frenado.
             if (improvements?.BrakedAt is double speed)
-                message = new("Tu procesador está frenado", $"Va a {speed:N1} GHz, muy por debajo de lo normal. Abajo te digo qué hacer.", HomeTone.Urgent, message.FreeSpace);
+                message = new("Tu procesador está frenado", $"Va a {speed:N1} GHz, muy por debajo de lo normal. Abajo te digo por qué.", HomeTone.Urgent, message.FreeSpace);
+            // Al terminar de jugar, lo primero es el resumen de la partida.
+            var played = game is null ? match : null;
+            if (played is not null)
+                message = new(played.Title, $"{played.Game} · {played.Duration}", played.Problems.Length > 0 ? HomeTone.Notice : HomeTone.Good, message.FreeSpace);
             var working = quietProgress && OperationActive;
             var last = steps.Count > 0 ? steps.Values.Last() : null;
             title.Text = working ? stepsTitle : homeResult?.Title ?? message.Title;
@@ -111,6 +125,15 @@ public sealed partial class MainWindow
                 shown = null;
                 reviewCard.Visibility = Visibility.Visible;
                 ShowSteps(reviewLines);
+            }
+            else if (played is not null)
+            {
+                reviewCard.Visibility = Visibility.Visible;
+                if (!ReferenceEquals(shown, played))
+                {
+                    shown = played;
+                    ShowMatch(reviewLines, played);
+                }
             }
             else
             {

@@ -12,7 +12,7 @@ internal static class ProcessTable
     [DllImport("ntdll.dll")] private static extern int NtQuerySystemInformation(int kind, IntPtr buffer, int length, out int needed);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern uint QueryDosDeviceW(string device, [Out] char[] target, int length);
 
-    private static Dictionary<(long Id, long Start), (string Name, long Time, long Memory)> Times()
+    internal static Dictionary<(long Id, long Start), (string Name, long Time, long Memory)> Times()
     {
         if (IntPtr.Size != 8)
             throw new PlatformNotSupportedException("Se necesita Windows de 64 bits.");
@@ -57,8 +57,11 @@ internal static class ProcessTable
         var clock = Stopwatch.StartNew();
         token.WaitHandle.WaitOne(milliseconds);
         token.ThrowIfCancellationRequested();
-        var after = Times();
-        var all = clock.Elapsed.TotalMilliseconds * TimeSpan.TicksPerMillisecond * Environment.ProcessorCount;
+        return Uses(before, Times(), clock.Elapsed);
+    }
+    internal static ProcessUse[] Uses(Dictionary<(long Id, long Start), (string Name, long Time, long Memory)> before, Dictionary<(long Id, long Start), (string Name, long Time, long Memory)> after, TimeSpan elapsed)
+    {
+        var all = elapsed.TotalMilliseconds * TimeSpan.TicksPerMillisecond * Environment.ProcessorCount;
         return after.Where(a => before.ContainsKey(a.Key)).GroupBy(a => a.Value.Name, StringComparer.OrdinalIgnoreCase)
             .Select(g => new ProcessUse(g.First().Value.Name, Math.Clamp(100 * g.Sum(a => Math.Max(0, a.Value.Time - before[a.Key].Time)) / all, 0, 100)))
             .OrderByDescending(u => u.Percent).ToArray();
@@ -97,5 +100,19 @@ internal static class ProcessTable
                 return letter + path[device.Length..];
         }
         return null;
+    }
+}
+// Consumo de cada programa desde la lectura anterior, sin esperas.
+internal sealed class ProcessMeter
+{
+    private Dictionary<(long Id, long Start), (string Name, long Time, long Memory)>? last;
+    private readonly Stopwatch clock = new();
+    internal ProcessUse[]? Read()
+    {
+        var now = ProcessTable.Times();
+        var uses = last is null ? null : ProcessTable.Uses(last, now, clock.Elapsed);
+        last = now;
+        clock.Restart();
+        return uses;
     }
 }

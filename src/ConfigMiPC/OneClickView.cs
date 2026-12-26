@@ -20,6 +20,10 @@ public sealed partial class MainWindow
     private DateTimeOffset problemsShownAt;
     private int reviewVersion;
     private Action<OneClickStep>? stepShown;
+    // Lo que Optimizar no puede arreglar y le toca al usuario.
+    private Diagnosis? remaining;
+    // Resumen de la última partida, hasta que lo ves.
+    private MatchReport? match;
 
     internal void OpenPage(string page)
     {
@@ -64,6 +68,7 @@ public sealed partial class MainWindow
     {
         reviewVersion++;
         homeResult = null;
+        remaining = null;
         steps.Clear();
         stepsTitle = title;
         quietProgress = true;
@@ -87,6 +92,8 @@ public sealed partial class MainWindow
         var playing = GamingSession.Playing();
         OneClickReview? review = null;
         improvements = null;
+        match = null;
+        MatchRuntime.MarkSeen();
         await RunSteps("Analizando tu PC…", async (token, progress) =>
             review = await Task.Run(() => OneClick.Review(token, 15, playing is null ? GamingSession.KnownGameOrRecordingRunning : null, progress, StepPace, playing), token));
         steps.Clear();
@@ -128,12 +135,14 @@ public sealed partial class MainWindow
         var items = marked.SelectMany(p => p.Items).ToArray();
         OneClickResult? result = null;
         await RunSteps("Optimizando tu PC…", async (token, progress) =>
-            result = await Task.Run(() => OneClick.Apply(items, token, progress, StepPace), CancellationToken.None));
+            result = await Task.Run(() => OneClick.Apply(items, token, progress, StepPace, true), CancellationToken.None));
         improvements = null;
+        remaining = result?.Cause;
         homeResult = result switch
         {
             null => ("No se pudo optimizar", status.Text),
             { Cancelled: true } => ("Se detuvo a medias", "Abajo ves lo que alcancé a hacer."),
+            { Cause: not null, Done.Length: > 0 } => ("Corregí lo que pude", "Falta algo que te toca a ti. Abajo te digo qué."),
             { Done.Length: 0 } => ("No se pudo corregir", "Abajo te digo por qué. No se cambió nada."),
             { Pending.Length: > 0 } => ("Listo, casi todo corregido", "Abajo ves lo que hice y lo que quedó igual."),
             { Space: { } space } => ("Listo, ya está optimizado", space + " Pulsa Analizar para buscar más."),
@@ -165,6 +174,18 @@ public sealed partial class MainWindow
                 Value = steps.Values.Count(s => s.State != StepState.Running) };
             host.Children.Add(bar);
         }
+        else if (remaining is not null)
+            host.Children.Add(DiagnosisBlock(remaining));
+    }
+    private void ShowMatch(StackPanel host, MatchReport report)
+    {
+        host.Children.Clear();
+        problemBoxes.Clear();
+        foreach (var problem in report.Problems)
+            host.Children.Add(DiagnosisBlock(problem));
+        host.Children.Add(MarkedRow("✓", "#15803D", HomeText(report.Problems.Length == 0 ? "Nada frenó tu juego." : "Lo demás estuvo bien.", 14, "#475569")));
+        if (report.Numbers.Length > 0)
+            host.Children.Add(HomeText(report.Numbers, 13, "#64748B"));
     }
     private static DockPanel MarkedRow(string mark, string color, UIElement body)
     {
@@ -182,6 +203,8 @@ public sealed partial class MainWindow
         problemBoxes.Clear();
         if (improvements is not { } review)
             return;
+        if (review.Cause is { } cause)
+            host.Children.Add(DiagnosisBlock(cause));
         foreach (var problem in review.Top)
             host.Children.Add(ProblemBox(problem));
         problemsShownAt = DateTimeOffset.Now;
@@ -189,13 +212,11 @@ public sealed partial class MainWindow
         if (more > 0)
             host.Children.Add(HomeText(more == 1 ? "Hay 1 más. Saldrá cuando termines con estos." : $"Hay {more} más. Saldrán cuando termines con estos.", 13, "#64748B"));
         // Sin problemas se cuenta todo lo revisado; con problemas, solo lo que no se pudo comprobar.
-        foreach (var line in review.Lines.Where(l => review.Problems.Length == 0 || l.State is ReviewState.Unknown or ReviewState.Manual))
+        foreach (var line in review.Lines.Where(l => review.Problems.Length == 0 || l.State is ReviewState.Unknown or ReviewState.Manual).Where(l => review.Cause is null || l.Page != "procesador"))
         {
             var (mark, color) = line.State == ReviewState.Good ? ("✓", "#15803D") : ("!", "#B45309");
             // Cada aviso lleva a donde se arregla.
-            if (line.Page == "procesador" && review.BrakedAt is not null)
-                host.Children.Add(LineWithButton(mark, color, $"{line.Area}: {line.Text}", "Hacer la prueba", () => ShowCpuTest()));
-            else if (line.Page is "programas" or "espacio" or "juegos")
+            if (line.Page is "programas" or "espacio" or "juegos")
                 host.Children.Add(LineWithButton(mark, color, $"{line.Area}: {line.Text}", "Ver", () => { OpenPage(line.Page); return Task.CompletedTask; }));
             else
                 host.Children.Add(MarkedRow(mark, color, HomeText($"{line.Area}: {line.Text}", 14, "#475569")));
@@ -259,6 +280,78 @@ public sealed partial class MainWindow
             refreshHome?.Invoke();
             stepShown?.Invoke(step);
         });
+    }
+    // Solo para la CI: el freno del procesador y el resumen de la partida, con datos de ejemplo y botones reales.
+    private async Task VerifyDiagnosis(Action<bool, string> require, Action<string> capture, Func<string, Button?> find, Func<Task> analyze)
+    {
+        bool Says(string text)
+        {
+            static IEnumerable<TextBlock> Texts(DependencyObject node) => LogicalTreeHelper.GetChildren(node).OfType<DependencyObject>()
+                .SelectMany(c => c is TextBlock t ? [t] : Texts(c));
+            return Texts(content).Any(t => t.IsVisible && t.Text.Contains(text, StringComparison.Ordinal));
+        }
+        void Press(Button? button, string what)
+        {
+            require(button is not null, "falta " + what);
+            button!.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        }
+        OpenPage("inicio");
+        await Task.Delay(400);
+        homeResult = null;
+        steps.Clear();
+        // Si hay una revisión en marcha, su resultado no debe tapar el ejemplo.
+        reviewVersion++;
+        var cause = BrakeCause.Explain(new(.8, true, 100, Trial: new(DateTimeOffset.Now, true, false)));
+        improvements = new([], [new("Procesador", "Está frenado: va a 0,8 GHz.", ReviewState.Manual, "procesador")], null, .8, cause);
+        refreshHome?.Invoke();
+        await Task.Delay(300);
+        require(Says("Por qué (probable): La laptop lo frena") && Says("Qué hacer: Haz una vez") && !Says("Es el cargador"), "el freno debe decir qué, por qué y qué hacer");
+        capture("frenado");
+        // El cuadro de los pasos se cierra solo, como al pulsar «Entendido».
+        bool opened = false;
+        _ = Dispatcher.InvokeAsync(async () =>
+        {
+            await Task.Delay(1000);
+            opened = OwnedWindows.Count == 1;
+            if (OwnedWindows.OfType<Window>().FirstOrDefault() is { Content: FrameworkElement body } dialog)
+            {
+                if (Environment.GetEnvironmentVariable("CONFIGMIPC_CAPTURE") is { Length: > 0 } path)
+                {
+                    var image = new System.Windows.Media.Imaging.RenderTargetBitmap((int)body.ActualWidth + 48, (int)body.ActualHeight + 40, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                    image.Render(body);
+                    var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                    encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+                    using var file = System.IO.File.Create(System.IO.Path.ChangeExtension(path, null) + "-pasos-energia.png");
+                    encoder.Save(file);
+                }
+                dialog.Close();
+            }
+        });
+        Press(find("Ver pasos"), "el botón Ver pasos");
+        await Task.Delay(300);
+        require(opened && OwnedWindows.Count == 0, "los pasos deben abrirse y cerrarse");
+
+        var now = DateTimeOffset.Now;
+        var samples = Enumerable.Range(0, 160).Select(i => new MatchSample(now.AddSeconds((i - 160) * 30), true, 31, 2592, 70, i == 0 ? .8 : null, GraphicsUse.Fast, 45, 68, VideoUsed: 3000, VideoTotal: 4096,
+            Memory: 44, Plugged: true, Watts: -12, Program: "Code", ProgramUse: 14, Disk: "C:", DiskBusy: 5, DiskDelay: 1, Ping: 40, Lost: false)).ToArray();
+        LocalDatabase.Default.Write(MatchWatch.ReportKey, MatchReport.Build("FC 26", samples, f => f with { WindowsPercent = 100 }));
+        OpenPage("juegos");
+        await Task.Delay(300);
+        if (GamingSession.Playing() is null)
+        {
+            require(Says("Tu última partida"), "Juegos debe recordar la última partida");
+            capture("juegos-partida");
+            MatchRuntime.MarkSeen();
+            Press(find("Ver"), "el botón Ver de la partida");
+            await Task.Delay(400);
+            require(Says("Esto te frenó jugando") && Says("Te frenó el procesador: fue a") && Says("VS Code: 14 %") && Says("Lo demás estuvo bien"), "Inicio debe mostrar el resumen de la partida");
+            capture("partida");
+            await analyze();
+            require(MatchRuntime.Unseen() is null && !Says("Esto te frenó jugando"), "al analizar, el resumen ya se vio");
+        }
+        LocalDatabase.Default.Write<MatchReport?>(MatchWatch.ReportKey, null);
+        match = null;
+        improvements = null;
     }
     // Solo para la CI: ventana real, lista real y botones reales. Acepta únicamente la entrada de inicio de prueba y la deshace.
     internal async Task VerifyClicks(string entry)
@@ -353,7 +446,8 @@ public sealed partial class MainWindow
             Find<Button>(OwnedWindows[0]).Single(b => b.IsCancel).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             await halfway;
             Require(OwnedWindows.Count == 0 && IsEnabled, "cancelar la prueba a medias debe devolver la ventana");
-            Require(verdict == "Es el cargador o su conexión", "la prueba del procesador debe dar la causa: " + verdict);
+            Require(verdict == "Se frena al enchufarlo", "la prueba del procesador debe dar la causa: " + verdict);
+            await VerifyDiagnosis(Require, Capture, label => Find<Button>(content).FirstOrDefault(b => b.Content as string == label), () => Click("Analizar"));
             OpenPage("espacio");
             await Task.Delay(400);
             Capture("espacio-antes");

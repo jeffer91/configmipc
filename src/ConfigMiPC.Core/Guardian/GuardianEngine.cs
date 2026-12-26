@@ -32,7 +32,7 @@ internal sealed class GuardianEngine : IDisposable
     private DateTimeOffset nextEventReview = DateTimeOffset.MinValue;
     private DateTimeOffset nextMaintenance = DateTimeOffset.MinValue, nextCheckpoint = DateTimeOffset.MinValue;
     private string[]? lastAuditedRoots;
-    private bool running, disposed, ownsMutex;
+    private bool running, disposed, ownsMutex, measuring;
     private OptimizationRating[]? cycleFeedback;
     private DateTimeOffset nextGamingRecovery = DateTimeOffset.MinValue, nextReview = DateTimeOffset.Now.AddMinutes(5), nextMemory = DateTimeOffset.MinValue;
     private readonly Queue<CareNotice> waiting = new();
@@ -123,6 +123,21 @@ internal sealed class GuardianEngine : IDisposable
         }
         catch (Exception ex) { state.Error = "Modo juego: " + ex.Message; }
     }
+    // Mide la partida fuera del hilo del icono. Si una medida tarda, la siguiente espera.
+    private async Task Match(GuardianSettings s)
+    {
+        if (measuring || s.Paused)
+            return;
+        measuring = true;
+        try
+        {
+            var report = await Task.Run(MatchRuntime.Tick);
+            if (report is not null && s.Notifications && !disposed && MatchRuntime.Notice(report) is string text)
+                tray.Notify(report.Game + " · " + report.Duration, text, "inicio");
+        }
+        catch (Exception ex) { state.Error = "Partida: " + ex.Message; }
+        finally { measuring = false; }
+    }
     private void Add(string kind, string message, string? path = null, string? destination = null, long bytes = 0, DateTime? modifiedUtc = null)
     {
         var now = DateTimeOffset.Now;
@@ -147,6 +162,7 @@ internal sealed class GuardianEngine : IDisposable
                 return;
             }
             Game(current);
+            _ = Match(current);
         }
         catch (Exception ex) { state.Error = ex.Message; }
         IDisposable? lease = null;
@@ -636,6 +652,7 @@ internal sealed class GuardianEngine : IDisposable
         disposed = true;
         stop.Cancel();
         timer?.Dispose();
+        MatchRuntime.Pause();
         ClearWatchers();
         diskProbe?.Dispose();
         tray.Dispose();

@@ -16,8 +16,8 @@ internal static class CpuTest
     }
     internal static (string Title, string Detail) Verdict(CpuSpeed plugged, CpuSpeed battery) => (plugged.Braked, battery.Braked) switch
     {
-        (true, false) => ("Es el cargador o su conexión", $"Con cargador va a {plugged.Gigahertz:N1} GHz y sin él va bien. Prueba con el cargador original de tu laptop y mira que tenga los vatios (W) que pide."),
-        (true, true) => ("No es el cargador", $"Va a {battery.Gigahertz:N1} GHz con y sin cargador. Apaga la laptop, desenchúfala y mantén pulsado el botón de encendido 15 segundos. Si sigue igual, puede ser la batería o un sensor: llévala a un técnico."),
+        (true, false) => ("Se frena al enchufarlo", $"Con cargador va a {plugged.Gigahertz:N1} GHz y sin él va bien. Prueba primero el reinicio de energía. Si sigue igual, revisa los vatios (W) del cargador."),
+        (true, true) => ("Se frena con y sin cargador", $"Va a {battery.Gigahertz:N1} GHz. Prueba primero el reinicio de energía. Si sigue igual, puede ser la batería o un sensor: llévala a un técnico."),
         (false, true) => ("Solo va lento con batería", "Con el cargador puesto va bien. Juega siempre enchufado; si con batería te molesta, pide que revisen la batería."),
         _ => ("Ahora va bien", "El procesador trabaja a buena velocidad con y sin cargador.")
     };

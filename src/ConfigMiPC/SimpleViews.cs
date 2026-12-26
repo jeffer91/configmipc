@@ -27,6 +27,14 @@ public sealed partial class MainWindow
             try
             {
                 var change = await Task.Run(() => GuardianStore.Settings().Enabled ? GameBoostEvent.None : GameBoostRuntime.Tick());
+                // La energía va primero; medir la partida puede tardar un momento.
+                var report = await Task.Run(() => GuardianStore.Settings().Enabled ? null : MatchRuntime.Tick());
+                if (report is not null && !OperationActive && refreshHome is not null)
+                {
+                    match = report;
+                    homeResult = null;
+                    steps.Clear();
+                }
                 if (change != GameBoostEvent.None && !OperationActive && renderedIndex == 4 && guardianSection == "games")
                     Render();
             }
@@ -41,7 +49,10 @@ public sealed partial class MainWindow
         try
         {
             if (gameTimer is not null && !GuardianStore.Settings().Enabled)
+            {
+                MatchRuntime.Pause();
                 GameBoostRuntime.RestoreNow();
+            }
         }
         catch (Exception ex) { System.Diagnostics.Trace.WriteLine("Modo juego: " + ex.Message); }
     }
@@ -76,6 +87,14 @@ public sealed partial class MainWindow
             chosen.Length == 0 ? "Elegir" : "Cambiar", ChooseCleanPlay));
         if (GameList.Running() is string running)
             page.Children.Add(SimpleRow(GameList.Display(running) + " está abierto", "Puedes cerrar programas que estén usando recursos.", "Cerrar programas", CloseHeavyApps, primary: enabled));
+        if (MatchRuntime.Recent() is { } played && GameList.Running() is null)
+            page.Children.Add(SimpleRow("Tu última partida", $"{played.Game} · {played.Duration}. {(played.Problems.Length == 0 ? "Tu PC rindió bien." : played.Problems[0].What + ".")}", "Ver", () =>
+            {
+                MatchRuntime.MarkSeen(false);
+                match = null;
+                OpenPage("inicio");
+                return Task.CompletedTask;
+            }));
         var heading = HomeText("Tus juegos", 18, "#172033", true);
         heading.Margin = new Thickness(0, 12, 0, 8);
         page.Children.Add(heading);

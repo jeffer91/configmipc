@@ -10,13 +10,13 @@ internal sealed record OneClickItem(string Key, OneClickKind Kind, string Title,
 internal enum ReviewState { Good, Improve, Manual, Unknown }
 // Lo que se comprobó en cada parte, para que el usuario siempre vea un resultado.
 internal sealed record ReviewLine(string Area, string Text, ReviewState State, string? Page = null);
-internal sealed record OneClickReview(OneClickItem[] Items, ReviewLine[] Lines, PlayingNow? Playing = null, double? BrakedAt = null)
+internal sealed record OneClickReview(OneClickItem[] Items, ReviewLine[] Lines, PlayingNow? Playing = null, double? BrakedAt = null, Diagnosis? Cause = null)
 {
     internal int Suggested => Items.Count(i => i.Suggested);
     internal bool Complete => Lines.All(l => l.State != ReviewState.Unknown);
     internal OneClickProblem[] Problems { get; } = OneClick.Problems(Items);
-    // Tres a la vez: lo más importante primero.
-    internal OneClickProblem[] Top => Problems.Take(3).ToArray();
+    // Tres a la vez, contando el procesador frenado: lo más importante primero.
+    internal OneClickProblem[] Top => Problems.Take(Cause is null ? 3 : 2).ToArray();
 }
 // Un problema en palabras sencillas y lo que hará «Optimizar» para corregirlo.
 internal sealed record OneClickProblem(string Title, string Fix, bool Suggested, OneClickItem[] Items);
@@ -27,7 +27,7 @@ internal sealed record OneClickUndo(DateTimeOffset Date, Guid[] Settings, string
 {
     internal bool Empty => Settings.Length + Startup.Length + Files.Length == 0 && !Game && Tweaks is not { Length: > 0 } && !Hibernation;
 }
-internal sealed record OneClickResult(string[] Done, string[] Pending, bool Cancelled, string? Space = null);
+internal sealed record OneClickResult(string[] Done, string[] Pending, bool Cancelled, string? Space = null, Diagnosis? Cause = null);
 
 // Un solo botón: revisa sin cambiar nada, propone una lista corta y aplica solo lo que el usuario aceptó.
 internal static class OneClick
@@ -99,12 +99,12 @@ internal static class OneClick
         var startup = items.Where(i => i.Kind == OneClickKind.Startup && i.Suggested).ToArray();
         if (startup.Length > 0)
             found.Add(startup.Length == 1
-                ? new($"{ProgramName(startup[0])} se abre solo al encender", "Haré que no se abra solo. Tú podrás abrirlo cuando quieras.", true, startup)
-                : new($"{startup.Length} programas se abren solos al encender", $"{Names(startup.Select(ProgramName).ToArray())}. Haré que no se abran solos; tú podrás abrirlos cuando quieras.", true, startup));
+                ? new($"{ProgramName(startup[0])} se abre solo al encender", "Hace más lento el encendido. Haré que no se abra solo; tú podrás abrirlo cuando quieras.", true, startup)
+                : new($"{startup.Length} programas se abren solos al encender", $"{Names(startup.Select(ProgramName).ToArray())}. Hacen más lento el encendido. Haré que no se abran solos; tú podrás abrirlos cuando quieras.", true, startup));
         foreach (var item in items.Where(i => i.Kind == OneClickKind.Energy))
             found.Add(item.Key == OptimizationCategories.Energy
-                ? new("Tu PC no está usando toda su fuerza", "Le daré más fuerza con el cargador puesto. Con batería no cambia nada.", item.Suggested, [item])
-                : new("El procesador tiene un límite puesto", "Lo quitaré. Va más rápido, pero puede calentar más.", item.Suggested, [item]));
+                ? new("Tu PC no está usando toda su fuerza", "Windows la está ahorrando. Le daré más con el cargador puesto; con batería no cambia nada.", item.Suggested, [item])
+                : new("El procesador tiene un límite puesto", "Está puesto en Windows. Lo quitaré: va más rápido, pero puede calentar más.", item.Suggested, [item]));
         foreach (var item in items.Where(i => i.Kind == OneClickKind.Temporaries))
             found.Add(new("Hay basura vieja guardada", $"Borraré hasta {SizeText(item.Bytes)} de temporales sin usar desde hace más de dos semanas. No se puede deshacer.", item.Suggested, [item]));
         foreach (var item in items.Where(i => i.Kind == OneClickKind.Bin))
@@ -181,6 +181,7 @@ internal static class OneClick
         var items = new List<OneClickItem>();
         var lines = new List<ReviewLine>();
         double? braked = null;
+        Diagnosis? cause = null;
         int step = 0, total = playing is { Game: true } ? 8 : 7;
         bool manual = false;
         void Part(string area, string doing, string? page, Func<(OneClickItem[] Found, string Text)> read)
@@ -252,9 +253,17 @@ internal static class OneClick
         Part("Procesador", "Comprobando la velocidad del procesador", "procesador", () =>
         {
             if (CpuTest.Measure(token) is { Braked: true } slow)
+            {
                 braked = slow.Gigahertz;
-            manual = braked is not null;
-            return ([], braked is double at ? BrakeAdvice(at, WindowsPowerPlatform.Instance.OnAcPower()) : "Trabaja a buena velocidad.");
+                cause = BrakeCause.Now(slow.Gigahertz, token);
+                manual = true;
+                return ([], $"Está frenado: va a {slow.Gigahertz:N1} GHz.");
+            }
+            if (WindowsPowerPlatform.Instance.OnAcPower() != false)
+                BrakeCause.Fixed();
+            // Lo que se vio jugando ayuda a saber si de verdad quedó arreglado.
+            manual = MatchRuntime.Last() is { BrakedAt: not null } match && DateTimeOffset.Now - match.Ended < TimeSpan.FromDays(1);
+            return ([], manual ? "Ahora va bien, pero en tu última partida se frenó. Juega otra vez y te digo si se arregló." : "Trabaja a buena velocidad.");
         });
         Part("Programas abiertos", "Midiendo qué programas gastan más", null, () =>
         {
@@ -358,7 +367,7 @@ internal static class OneClick
             manual = warning.Length > 0 || tight && found.Count == 0;
             return (found.ToArray(), free + (found.Sum(f => f.Bytes) > 0 ? $"Puedes liberar {SizeText(found.Sum(f => f.Bytes))} más." : tight ? "Es poco, pero no encontré archivos grandes que mover." : "Está bien.") + warning);
         });
-        return new(items.ToArray(), lines.ToArray(), playing, braked);
+        return new(items.ToArray(), lines.ToArray(), playing, braked, cause);
     }
     // Espacio: mide C y junta todo lo que se puede liberar. No borra ni mueve nada.
     internal static SpaceReport Space(CancellationToken token, IProgress<OneClickStep>? progress = null, int pace = 0, int maxSeconds = 900)
@@ -451,9 +460,6 @@ internal static class OneClick
     internal static bool Braked(double? rate, double gigahertz) => rate is > 5 and < 50 && gigahertz is > 0 and < 1.3;
     // Por debajo de una cuarta parte libre sí conviene actuar; por encima es opcional.
     internal static bool Tight(long free, long total) => total > 0 && free < total / 4;
-    internal static string BrakeAdvice(double gigahertz, bool? plugged) => $"El procesador está clavado en {gigahertz:N1} GHz. " + (plugged == false
-        ? "También pasa sin cargador: puede ser la batería o un sensor. Conviene que la revise un técnico."
-        : "Suele ser el cargador. Pulsa «Hacer la prueba» y lo sabremos.");
     internal static string UseText(IReadOnlyList<ProcessUse> uses)
     {
         if (uses.Count == 0)
@@ -476,7 +482,7 @@ internal static class OneClick
             .ToArray();
     }
 
-    internal static OneClickResult Apply(IReadOnlyList<OneClickItem> items, CancellationToken token, IProgress<OneClickStep>? progress = null, int pace = 0)
+    internal static OneClickResult Apply(IReadOnlyList<OneClickItem> items, CancellationToken token, IProgress<OneClickStep>? progress = null, int pace = 0, bool check = false)
     {
         var done = new List<string>();
         var pending = new List<string>();
@@ -492,7 +498,7 @@ internal static class OneClick
             if (!undo.Empty)
                 SaveUndo(undo);
         }
-        int step = 0, total = items.Select(i => i.Kind == OneClickKind.Clean ? i.Key : i.Kind.ToString()).Distinct().Count();
+        int step = 0, total = items.Select(i => i.Kind == OneClickKind.Clean ? i.Key : i.Kind.ToString()).Distinct().Count() + (check ? 1 : 0);
         // El paso muestra qué hace en cada momento y termina con lo que consiguió o con el motivo de no poder.
         void Part(string stage, string failure, Action<Action<string>> run)
         {
@@ -516,7 +522,7 @@ internal static class OneClick
             var bad = pending.Skip(pendingBefore).ToArray();
             var text = string.Join(" ", good);
             if (bad.Length > 0)
-                text = (text + " Quedó igual: " + bad[0] + (bad.Length > 1 ? $" (y {bad.Length - 1} más)" : "")).Trim();
+                text = (text + " No se pudo: " + bad[0] + (bad.Length > 1 ? $" (y {bad.Length - 1} más)" : "")).Trim();
             if (cancelled)
                 text = (text + " Se detuvo aquí.").Trim();
             progress?.Report(new(index, total, text.Length > 0 ? text : "Sin cambios.", bad.Length > 0 || cancelled ? StepState.Attention : StepState.Done,
@@ -535,6 +541,7 @@ internal static class OneClick
             {
                 var process = item.Key["programa:".Length..];
                 var name = GamingApplications.Closable().FirstOrDefault(a => a.Process == process).Name;
+                var busy = PerformanceService.MemoryLoad();
                 if (name is not null)
                 {
                     GamingApplications.AskToClose(process);
@@ -547,7 +554,10 @@ internal static class OneClick
                         token.ThrowIfCancellationRequested();
                     }
                 }
-                done.Add($"{name ?? "El programa"} está cerrado.");
+                // Se mide de verdad: antes y después de cerrarlo.
+                token.WaitHandle.WaitOne(name is null ? 0 : 1000);
+                var now = PerformanceService.MemoryLoad();
+                done.Add($"{name ?? "El programa"} está cerrado." + (busy is uint old && now < old ? $" Memoria usada: {old} % → {now} %." : ""));
             });
         var changes = items.Where(i => i.Kind == OneClickKind.Tweak).Select(i => i.Key[TweakKey.Length..]).ToArray();
         if (changes.Length > 0)
@@ -710,7 +720,23 @@ internal static class OneClick
         var after = FreeSpace();
         if (done.Count > 0)
             LocalHistory.Add("Hecho", "Optimizar", string.Join(" ", done));
-        return new(done.ToArray(), pending.ToArray(), cancelled, after - before >= 50L * 1048576 ? $"Disco C: {SizeText(before)} → {SizeText(after)} libres." : null);
+        // Al final se vuelve a medir: así se dice lo que quedó pendiente de verdad.
+        Diagnosis? cause = null;
+        if (check && !cancelled)
+        {
+            var index = step++;
+            progress?.Report(new(index, total, "Comprobando cómo quedó el procesador…", StepState.Running));
+            try
+            {
+                if (CpuTest.Measure(token) is { Braked: true } slow)
+                    cause = BrakeCause.Now(slow.Gigahertz, token);
+                progress?.Report(new(index, total, cause is null ? "Comprobado: el procesador trabaja a buena velocidad." : "El procesador sigue frenado: esto no puedo arreglarlo yo.",
+                    cause is null ? StepState.Done : StepState.Attention));
+            }
+            catch (OperationCanceledException) { progress?.Report(new(index, total, "No llegué a comprobar el procesador.", StepState.Attention)); }
+            catch (Exception ex) { progress?.Report(new(index, total, "No pude comprobar el procesador: " + ex.Message, StepState.Attention)); }
+        }
+        return new(done.ToArray(), pending.ToArray(), cancelled, after - before >= 50L * 1048576 ? $"Disco C: {SizeText(before)} → {SizeText(after)} libres." : null, cause);
     }
     // Distingue en «deshacer» los programas que no están en tu cuenta.
     private const string Mark = "*";

@@ -28,6 +28,8 @@ La compilación queda marcada como **desarrollo** (título «(desarrollo)»): no
 - Cachés: variables de usuario npm, pip, uv, NuGet HTTP y NuGet Scratch con autorización y recuperación. No modifica TEMP/TMP global, AppData, ProgramData, rutas de Windows ni dependencias compartidas.
 - Guardian optativo: medición ligera de espacio, alertas por crecimiento, inventario periódico, comprobación de referencias y revisión diaria acotada en baja carga. No atribuye escrituras a procesos, no es antivirus ni vigila todos los archivos. Acceso a Seguridad de Windows.
 - Modo juego: al detectar un juego (FC 25/26/27, PokeMMO o los que añadas) sube la energía con corriente y la restaura al cerrarlo; no abre ni modifica el proceso del juego, no fuerza cierres y no mide FPS.
+- Resumen de la partida: con el juego abierto mide cada 30 segundos (procesador, gráfica, memorias, energía, programas, disco y conexión, con tres pings a 1.1.1.1) y, al cerrarlo, Inicio dice qué lo frenó, por qué y qué hacer, con tres cosas como máximo.
+- Diagnóstico: si el procesador está frenado, dice la causa y si es segura, probable o desconocida. Recuerda la prueba con y sin cargador durante 30 días.
 - Ajustes: preferencias locales, respaldos, recuperación, historial y actualizador.
 
 ## Seguridad
