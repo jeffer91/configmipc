@@ -165,7 +165,8 @@ public sealed partial class MainWindow
                         recent.Dequeue();
                 }
                 lastMemory = PerformanceService.MemoryLoad();
-                if (++age >= 5)
+                // Leer los discos puede tardar: nunca mientras se muestran los pasos.
+                if (!OperationActive && ++age >= 5)
                 {
                     age = 0;
                     ReadSlow();

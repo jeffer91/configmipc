@@ -19,6 +19,7 @@ public sealed partial class MainWindow
     private readonly List<(CheckBox Box, OneClickProblem Problem)> problemBoxes = [];
     private DateTimeOffset problemsShownAt;
     private int reviewVersion;
+    private Action<OneClickStep>? stepShown;
 
     internal void OpenPage(string page)
     {
@@ -232,6 +233,7 @@ public sealed partial class MainWindow
                 return;
             steps[step.Index] = step;
             refreshHome?.Invoke();
+            stepShown?.Invoke(step);
         });
     }
     // Solo para la CI: ventana real, lista real y botones reales. Acepta únicamente la entrada de inicio de prueba y la deshace.
@@ -273,18 +275,16 @@ public sealed partial class MainWindow
             if (Environment.GetEnvironmentVariable("CONFIGMIPC_CAPTURE") is { Length: > 0 } path)
                 SaveScreenshot(System.IO.Path.ChangeExtension(path, null) + "-" + name + ".png");
         }
-        var watcher = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
-        watcher.Tick += (_, _) =>
+        // Se anota cada paso cuando llega a la pantalla, no por muestreo: una pausa del equipo no debe ocultarlo.
+        stepShown = step =>
         {
-            foreach (var step in steps.Values.Where(x => x.State == StepState.Running && !seen.Contains(x.Text)))
-            {
-                seen.Add(step.Text);
-                if (seen.Count is 3)
-                    Capture("pasos");
-            }
+            if (step.State != StepState.Running || seen.Contains(step.Text))
+                return;
+            seen.Add(step.Text);
+            if (seen.Count is 3)
+                Capture("pasos");
         };
         answer = true;
-        watcher.Start();
         try
         {
             await Click("Analizar");
@@ -320,6 +320,6 @@ public sealed partial class MainWindow
                 Require(renderError is null or "", "pantalla " + page + ": " + renderError);
             }
         }
-        finally { watcher.Stop(); answer = null; }
+        finally { stepShown = null; answer = null; }
     }
 }
