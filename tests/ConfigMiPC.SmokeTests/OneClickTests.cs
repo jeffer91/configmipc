@@ -156,6 +156,33 @@ internal static class OneClickTests
         }
         finally { Directory.Delete(root, true); }
     }
+    private static void Temporaries(Action<bool, string> assert, string mark)
+    {
+        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Temp", mark.Replace("ConfigMiPC", "prueba"));
+        string At(string name) => Path.Combine(folder, "dentro", name);
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(folder, "dentro"));
+            foreach (var name in new[] { "viejo.log", "uso.dat", "nuevo.log" })
+            {
+                File.WriteAllText(At(name), name);
+                if (name == "nuevo.log")
+                    continue;
+                File.SetCreationTimeUtc(At(name), DateTime.UtcNow.AddDays(-40));
+                File.SetLastWriteTimeUtc(At(name), DateTime.UtcNow.AddDays(-40));
+            }
+            var found = OldTemporaries.Find(CancellationToken.None).Files.Where(f => f.StartsWith(folder)).ToArray();
+            using (new FileStream(At("uso.dat"), FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+                SafetyGate.Confirmed(() => OldTemporaries.Remove(CancellationToken.None));
+            assert(found.Length == 2 && !File.Exists(At("viejo.log")) && File.Exists(At("uso.dat")) && File.Exists(At("nuevo.log")),
+                "Optimizar real: borra temporales viejos en subcarpetas y conserva los nuevos o en uso");
+        }
+        finally { Directory.Delete(folder, true); }
+        // La papelera del equipo desechable de GitHub: comprobar que vaciarla funciona sin ventana.
+        var root = Path.GetPathRoot(Environment.SystemDirectory)!;
+        RecycleBin.EmptyFromWorker(root);
+        assert(RecycleBin.Read(root).Items == 0, "Optimizar real: papelera vacía");
+    }
     // Recorrido completo en Windows: aceptar, comprobar y deshacer.
     private static void Real(Action<bool, string> assert)
     {
@@ -172,7 +199,21 @@ internal static class OneClickTests
             key.SetValue(name, "\"C:\\x\\Discord.exe\"");
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             File.WriteAllBytes(file, new byte[200000]);
-            var found = OneClick.Review(CancellationToken.None, 5);
+            // Sin haber elegido disco: antes esto fallaba en silencio y la app decía «Todo está bien».
+            File.Delete(Path.Combine(LocalDatabase.DataFolder, "target.json"));
+            var big = Path.Combine(Path.GetDirectoryName(file)!, "grande.mp4");
+            using (var stream = File.Create(big))
+                stream.SetLength(30L * 1048576);
+            var offer = OneClick.FindFiles(1, CancellationToken.None, 10, null, new HashSet<string>());
+            assert(offer is { Suggested: true, Target: not null } && offer.Paths!.Length == 1 && offer.Bytes >= 30L * 1048576, "Optimizar real: encuentra archivos y propone el otro disco aunque no lo hayas elegido");
+            File.Delete(big);
+            var review = OneClick.Review(CancellationToken.None, 5);
+            foreach (var line in review.Lines)
+                Console.WriteLine($"REVISIÓN: {line.Area} · {line.State} · {line.Text}");
+            assert(review.Lines.Length == 4 && review.Complete, "Optimizar real: siempre cuenta qué revisó");
+            PreferenceStore.Save(new(volume.Root, volume.Serial!, MigrationNative.VolumeId(volume.Root)));
+            Temporaries(assert, mark);
+            var found = review.Items;
             var startup = found.Single(i => i.Startup?.Name == name);
             assert(key.GetValue(name) is not null && File.Exists(file), "Optimizar real: revisar solo lee");
             var files = new OneClickItem("archivos", OneClickKind.Files, "", "", true, 200000, OneClick.SafeFiles([file]));
@@ -182,7 +223,7 @@ internal static class OneClickTests
             var undone = OneClick.Undo(CancellationToken.None);
             assert(undone.Pending.Length == 0 && key.GetValue(name) is "\"C:\\x\\Discord.exe\"" && File.Exists(file) && OneClick.LastUndo() is null,
                 "Deshacer real: todo vuelve a como estaba · " + string.Join(" | ", undone.Pending));
-            assert(OneClick.Review(CancellationToken.None, 5).All(i => i.Startup?.Name != name), "Deshacer real: no vuelve a proponer lo que deshiciste");
+            assert(OneClick.Review(CancellationToken.None, 5).Items.All(i => i.Startup?.Name != name), "Deshacer real: no vuelve a proponer lo que deshiciste");
             var speed = SpeedProbe.Measure(CancellationToken.None);
             assert(speed is > 1 and < 5000, $"Medición real: {speed:N1} ms");
         }

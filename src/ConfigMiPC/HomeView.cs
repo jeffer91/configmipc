@@ -70,6 +70,10 @@ public sealed partial class MainWindow
         ReadSlow();
         var firstValue = Tile("Disco " + (system is null ? "" : HomeSummary.Letter(system)));
         var secondValue = second is null ? null : Tile("Disco " + HomeSummary.Letter(second));
+        var reviewLines = new StackPanel();
+        var reviewCard = HomeCard(reviewLines, new Thickness(18, 10, 12, 10), new Thickness(0, 14, 0, 0));
+        page.Children.Add(reviewCard);
+        OneClickReview? shown = null;
         // El vigilante solo se ofrece en la app instalada: con npm start no puede quedarse abierto.
         if (!BuildChannel.IsDevelopment && !GuardianStore.Settings().Enabled)
             page.Children.Add(SimpleRow("Cuidar mi PC en segundo plano", "Vigila en silencio y prepara el PC cuando juegas.", "Activar", EnableCare, new Thickness(0, 14, 0, 0)));
@@ -80,12 +84,20 @@ public sealed partial class MainWindow
         {
             // El uso del procesador cambia mucho en un instante: se usa el promedio de las últimas lecturas.
             double? cpu = recent.Count > 0 ? recent.Average() : null;
-            var message = HomeSummary.Build(system, cpu, lastMemory, improvements?.Count(x => x.Suggested), game is null ? null : GameList.Display(game));
+            var message = HomeSummary.Build(system, cpu, lastMemory, improvements?.Suggested, game is null ? null : GameList.Display(game));
+            if (improvements is { Complete: false, Suggested: 0 } && game is null && message.Tone != HomeTone.Urgent)
+                message = message with { Title = "No pude revisar todo", Detail = "Abajo te digo qué falta." };
             title.Text = homeResult?.Title ?? message.Title;
             detail.Text = homeResult?.Detail ?? message.Detail;
             title.Foreground = Brush(homeResult is null && message.Tone == HomeTone.Urgent ? "#B91C1C" : "#172033");
             free.Visibility = message.FreeSpace ? Visibility.Visible : Visibility.Collapsed;
             undo.Visibility = OneClick.LastUndo() is null ? Visibility.Collapsed : Visibility.Visible;
+            reviewCard.Visibility = improvements is null ? Visibility.Collapsed : Visibility.Visible;
+            if (!ReferenceEquals(shown, improvements))
+            {
+                shown = improvements;
+                ShowReview(reviewLines);
+            }
             if (recent.Count > 0)
                 processor.Text = HomeSummary.Processor(cpu);
             memory.Text = HomeSummary.Memory(lastMemory);

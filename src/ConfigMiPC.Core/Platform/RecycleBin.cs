@@ -20,6 +20,24 @@ internal static class RecycleBin
         Marshal.ThrowExceptionForHR(SHQueryRecycleBinW(root, ref info));
         return (info.Bytes, info.Items);
     }
+    // El Explorador exige un hilo STA; aquí se usa sin ventana.
+    internal static void EmptyFromWorker(string root)
+    {
+        Exception? error = null;
+        var worker = new Thread(() =>
+        {
+            try
+            {
+                Empty(root, IntPtr.Zero);
+            }
+            catch (Exception ex) { error = ex; }
+        });
+        worker.SetApartmentState(ApartmentState.STA);
+        worker.Start();
+        worker.Join();
+        if (error is not null)
+            throw new System.IO.IOException(error.Message, error);
+    }
     internal static void Empty(string root, IntPtr window)
     {
         if (Read(root).Items == 0)

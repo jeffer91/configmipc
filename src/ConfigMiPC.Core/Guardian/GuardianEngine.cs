@@ -373,7 +373,7 @@ internal sealed class GuardianEngine : IDisposable
                     nextReview = now.AddHours(6);
                     if (NoticePolicy.Allows(LocalDatabase.Default.Read<NoticeLog>(NoticeKey) ?? new(), now, false))
                     {
-                        var better = await Task.Run(() => OneClick.Review(stop.Token, 10, YieldToUserOrGame).Count(x => x.Suggested), stop.Token);
+                        var better = await Task.Run(() => OneClick.Review(stop.Token, 10, YieldToUserOrGame).Suggested, stop.Token);
                         if (better > 0)
                             Notice(better == 1 ? "Hay una cosa por mejorar. Pulsa para verla." : $"Hay {better} cosas por mejorar. Pulsa para verlas.", false);
                     }

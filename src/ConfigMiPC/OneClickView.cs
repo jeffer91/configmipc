@@ -7,7 +7,7 @@ namespace ConfigMiPC;
 
 public sealed partial class MainWindow
 {
-    private OneClickItem[]? improvements;
+    private OneClickReview? improvements;
     private DateTimeOffset reviewedAt;
     private (string Title, string Detail)? homeResult;
     private Action? refreshHome;
@@ -22,6 +22,7 @@ public sealed partial class MainWindow
         {
             "juegos" => new("Modo juego", 5, "games"),
             "espacio" => new("Liberar espacio", 4, "analysis"),
+            "programas" => new("Programas de inicio", 10, "start"),
             _ => new("Resumen", 1)
         });
     }
@@ -49,22 +50,25 @@ public sealed partial class MainWindow
     private async Task OneClickFlow()
     {
         homeResult = null;
-        OneClickItem[]? items = null;
+        OneClickReview? review = null;
         await RunDiagnostic("Revisando tu PC…", async token =>
         {
-            items = await Task.Run(() => OneClick.Review(token, 15, GamingSession.KnownGameOrRecordingRunning), token);
+            review = await Task.Run(() => OneClick.Review(token, 15, GamingSession.KnownGameOrRecordingRunning, StageProgress(token)), token);
             status.Text = "";
         }, deferDuringGaming: true);
-        if (items is null)
+        if (review is null)
         {
             refreshHome?.Invoke();
             return;
         }
-        improvements = items;
+        improvements = review;
+        var items = review.Items;
         reviewedAt = DateTimeOffset.Now;
         if (items.Length == 0)
         {
-            homeResult = ("Todo está bien", "No hay nada que optimizar ahora.");
+            // Nunca «todo bien» si algo no se pudo comprobar.
+            homeResult = review.Complete ? ("Revisado: no hay nada que optimizar", $"Terminé a las {DateTime.Now:HH:mm}. Abajo tienes el resultado.")
+                : ("No pude revisar todo", "Abajo te digo qué falta.");
             refreshHome?.Invoke();
             return;
         }
@@ -87,6 +91,43 @@ public sealed partial class MainWindow
         if (result is not null)
             ShowResult(result, result.Cancelled ? "Se detuvo a medias" : result.Done.Length == 0 ? "No se pudo completar" : "Listo, ya está optimizado");
         RefreshView();
+    }
+    // Resultado visible de la última revisión, una línea por parte.
+    private void ShowReview(StackPanel host)
+    {
+        host.Children.Clear();
+        if (improvements is not { } review)
+            return;
+        foreach (var line in review.Lines)
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
+            if (line.Page is string page)
+            {
+                var open = LinkButton("Ver", () => { OpenPage(page); return Task.CompletedTask; });
+                open.Padding = new Thickness(8, 2, 8, 2);
+                System.Windows.Automation.AutomationProperties.SetName(open, "Ver " + line.Area);
+                DockPanel.SetDock(open, Dock.Right);
+                row.Children.Add(open);
+            }
+            var (mark, color) = line.State switch
+            {
+                ReviewState.Good => ("✓", "#15803D"),
+                ReviewState.Improve => ("●", "#2563EB"),
+                _ => ("!", "#B45309")
+            };
+            var sign = HomeText(mark, 15, color, true);
+            sign.Width = 24;
+            sign.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(sign);
+            var area = HomeText(line.Area, 14, "#172033", true);
+            area.Width = 84;
+            area.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(area);
+            var text = HomeText(line.Text, 14, "#64748B");
+            text.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(text);
+            host.Children.Add(row);
+        }
     }
     private async Task UndoOneClick()
     {
