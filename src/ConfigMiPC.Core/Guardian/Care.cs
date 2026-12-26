@@ -50,7 +50,10 @@ internal static class Care
         var told = memory.Told.Where(t => now - t.Value < TimeSpan.FromDays(60)).ToDictionary(t => t.Key, t => t.Value);
         foreach (var notice in chosen)
             told[notice.Key] = now;
-        return (chosen.ToArray(), new(told, new(facts.DiskErrors), facts.Startup.Select(p => p.Id).ToArray(), week));
+        // Lo que quedó sin decir se recuerda como nuevo para la próxima vez.
+        var disks = facts.DiskErrors.ToDictionary(d => d.Key, d => d.Value > memory.DiskErrors.GetValueOrDefault(d.Key) && !told.ContainsKey($"disco-{d.Key}-{d.Value}") ? memory.DiskErrors.GetValueOrDefault(d.Key) : d.Value);
+        var startup = facts.Startup.Where(p => memory.Startup is null || p.Advice == StartupAdvice.Keep || memory.Startup.Contains(p.Id, StringComparer.OrdinalIgnoreCase) || told.ContainsKey("inicio-" + p.Id));
+        return (chosen.ToArray(), new(told, disks, startup.Select(p => p.Id).ToArray(), week));
     }
     internal static CareFacts Read(OneClickReview review, GuardianDisk[] history, CancellationToken token)
     {
