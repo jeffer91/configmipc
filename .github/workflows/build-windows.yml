@@ -84,7 +84,7 @@ jobs:
             Get-Content (Join-Path $env:LOCALAPPDATA 'ConfigMiPC/startup-error.log') -ErrorAction SilentlyContinue
             throw "Falló navegación de 24 módulos: $($p.ExitCode)"
           }
-          # Pulsa Optimizar, Aceptar y Deshacer en la ventana real.
+          # Pulsa Analizar, Optimizar y Deshacer en la ventana real.
           $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
           if (!(Test-Path $run)) { New-Item $run | Out-Null }
           Set-ItemProperty $run 'Spotify-prueba' '"C:\x\Spotify.exe"'
@@ -96,12 +96,12 @@ jobs:
           Get-Content $log -ErrorAction SilentlyContinue
           Remove-ItemProperty $run 'Spotify-prueba' -ErrorAction SilentlyContinue
           if (!$finished -or $p.ExitCode -ne 0) { throw "Falló la prueba de clics: $($p.ExitCode)" }
-          Write-Host 'CLICS: Optimizar, Ahora no, Aceptar, Deshacer y pantallas funcionan en la ventana real'
+          Write-Host 'CLICS: Analizar, Optimizar, Deshacer y pantallas funcionan en la ventana real'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: captura-inicio
-          path: ${{ runner.temp }}/inicio.png
+          path: ${{ runner.temp }}/inicio*.png
           if-no-files-found: ignore
           retention-days: 7
       - name: Validar sintaxis del lanzador PowerShell 5.1

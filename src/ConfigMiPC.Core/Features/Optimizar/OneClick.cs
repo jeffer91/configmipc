@@ -6,14 +6,23 @@ namespace ConfigMiPC.Modules;
 internal enum OneClickKind { Energy, Startup, Temporaries, Files, Bin }
 internal sealed record OneClickItem(string Key, OneClickKind Kind, string Title, string Detail, bool Suggested, long Bytes = 0, string[]? Paths = null,
     StartupEntry? Startup = null, VolumeInfo? Target = null);
-internal enum ReviewState { Good, Improve, Unknown }
+// Manual: hay algo que mejorar, pero lo tiene que decidir el usuario.
+internal enum ReviewState { Good, Improve, Manual, Unknown }
 // Lo que se comprobó en cada parte, para que el usuario siempre vea un resultado.
 internal sealed record ReviewLine(string Area, string Text, ReviewState State, string? Page = null);
 internal sealed record OneClickReview(OneClickItem[] Items, ReviewLine[] Lines)
 {
     internal int Suggested => Items.Count(i => i.Suggested);
     internal bool Complete => Lines.All(l => l.State != ReviewState.Unknown);
+    internal OneClickProblem[] Problems { get; } = OneClick.Problems(Items);
+    // Tres a la vez: lo más importante primero.
+    internal OneClickProblem[] Top => Problems.Take(3).ToArray();
 }
+// Un problema en palabras sencillas y lo que hará «Optimizar» para corregirlo.
+internal sealed record OneClickProblem(string Title, string Fix, bool Suggested, OneClickItem[] Items);
+internal enum StepState { Running, Done, Attention }
+// Lo que se está haciendo ahora mismo, para mostrarlo en pantalla.
+internal sealed record OneClickStep(int Index, int Total, string Text, StepState State, string? More = null);
 internal sealed record OneClickUndo(DateTimeOffset Date, Guid[] Settings, string[] Startup, Guid[] Files)
 {
     internal bool Empty => Settings.Length + Startup.Length + Files.Length == 0;
@@ -69,6 +78,34 @@ internal static class OneClick
         return paths.Where(p => roots.FirstOrDefault(r => p.StartsWith(r + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) is { } root &&
             MigrationService.Eligible(p) && !InsideProject(p, root, known)).ToArray();
     }
+    internal static string Names(IReadOnlyList<string> names) => names.Count switch
+    {
+        0 => "",
+        1 => names[0],
+        <= 4 => string.Join(", ", names.Take(names.Count - 1)) + " y " + names[^1],
+        _ => string.Join(", ", names.Take(3)) + $" y {names.Count - 3} más"
+    };
+    private static string ProgramName(OneClickItem item) => StartupReview.KnownName(item.Startup!) ?? item.Startup!.Name;
+    internal static OneClickProblem[] Problems(IReadOnlyList<OneClickItem> items)
+    {
+        var found = new List<OneClickProblem>();
+        foreach (var item in items.Where(i => i.Kind == OneClickKind.Files))
+            found.Add(new("El disco C tiene poco espacio libre", $"{item.Title}. {item.Detail}.", item.Suggested, [item]));
+        var startup = items.Where(i => i.Kind == OneClickKind.Startup).ToArray();
+        if (startup.Length > 0)
+            found.Add(startup.Length == 1
+                ? new($"{ProgramName(startup[0])} se abre solo al encender", "Haré que no se abra solo. Tú podrás abrirlo cuando quieras.", true, startup)
+                : new($"{startup.Length} programas se abren solos al encender", $"{Names(startup.Select(ProgramName).ToArray())}. Haré que no se abran solos; tú podrás abrirlos cuando quieras.", true, startup));
+        foreach (var item in items.Where(i => i.Kind == OneClickKind.Energy))
+            found.Add(item.Key == OptimizationCategories.Energy
+                ? new("Tu PC no está usando toda su fuerza", "Le daré más fuerza con el cargador puesto. Con batería no cambia nada.", item.Suggested, [item])
+                : new("El procesador tiene un límite puesto", "Lo quitaré. Va más rápido, pero puede calentar más.", item.Suggested, [item]));
+        foreach (var item in items.Where(i => i.Kind == OneClickKind.Temporaries))
+            found.Add(new("Hay basura vieja guardada", $"Borraré hasta {SizeText(item.Bytes)} de temporales sin usar desde hace más de dos semanas. No se puede deshacer.", item.Suggested, [item]));
+        foreach (var item in items.Where(i => i.Kind == OneClickKind.Bin))
+            found.Add(new($"La papelera ocupa {SizeText(item.Bytes)}", "Opcional: la vaciaré solo si la marcas. No se podrá recuperar.", item.Suggested, [item]));
+        return found.OrderByDescending(p => p.Suggested).ToArray();
+    }
     internal static string SizeText(long bytes) => bytes >= 1073741824 ? $"{bytes / 1073741824d:N1} GB" : bytes >= 1048576 ? $"{bytes / 1048576d:N0} MB" : "menos de 1 MB";
 
     // Disco elegido por el usuario. Si nunca eligió y solo hay uno válido, se propone ese; se guarda al aceptar.
@@ -115,30 +152,44 @@ internal static class OneClick
             $"{SizeText(total)}: " + string.Join(", ", files.Take(3).Select(f => Path.GetFileName(f.Path))) + (files.Count > 3 ? $" y {files.Count - 3} más" : ""),
             true, total, files.Select(f => f.Path).ToArray(), Target: target);
     }
+    // Cada paso queda a la vista el tiempo justo para leerlo.
+    private static void Pause(System.Diagnostics.Stopwatch watch, int pace, CancellationToken token)
+    {
+        var left = pace - (int)watch.ElapsedMilliseconds;
+        if (left > 0)
+            token.WaitHandle.WaitOne(left);
+    }
     // Solo lectura. Cada parte es independiente: si una falla, se dice y las demás continúan.
-    internal static OneClickReview Review(CancellationToken token, int maxSeconds = 15, Func<bool>? shouldYield = null, IProgress<(int Done, int Total, string Stage)>? progress = null)
+    internal static OneClickReview Review(CancellationToken token, int maxSeconds = 15, Func<bool>? shouldYield = null, IProgress<OneClickStep>? progress = null, int pace = 0)
     {
         var items = new List<OneClickItem>();
         var lines = new List<ReviewLine>();
         int step = 0;
-        void Part(string area, string? page, Func<(OneClickItem[] Found, string Text)> read)
+        bool manual = false;
+        void Part(string area, string doing, string? page, Func<(OneClickItem[] Found, string Text)> read)
         {
             token.ThrowIfCancellationRequested();
-            progress?.Report((step++, 4, "Revisando: " + area.ToLowerInvariant()));
+            var index = step++;
+            progress?.Report(new(index, 4, doing + "…", StepState.Running));
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             try
             {
+                manual = false;
                 var (found, text) = read();
                 items.AddRange(found);
-                lines.Add(new(area, text, found.Any(i => i.Suggested) ? ReviewState.Improve : ReviewState.Good, page));
+                lines.Add(new(area, text, found.Any(i => i.Suggested) ? ReviewState.Improve : manual ? ReviewState.Manual : ReviewState.Good, page));
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 System.Diagnostics.Trace.WriteLine($"Optimizar, {area}: {ex}");
                 lines.Add(new(area, "No se pudo revisar: " + ex.Message, ReviewState.Unknown, page));
             }
+            Pause(watch, pace, token);
+            token.ThrowIfCancellationRequested();
+            progress?.Report(new(index, 4, $"{area}: {lines[^1].Text}", lines[^1].State == ReviewState.Good ? StepState.Done : StepState.Attention));
         }
         var ignored = Ignored().ToHashSet(StringComparer.OrdinalIgnoreCase);
-        Part("Energía", null, () =>
+        Part("Energía", "Revisando la energía", null, () =>
         {
             var engine = OptimizationRuntime.Default;
             var checks = engine.Plan();
@@ -146,15 +197,15 @@ internal static class OneClick
             return (found, found.Length > 0 ? "Se puede mejorar." : checks.FirstOrDefault(c => c.State == CheckState.Deferred) is { } wait ? wait.Reason :
                 checks.Any(c => c.State == CheckState.Correct) ? "Ya está al máximo." : "Windows no ofrece ajustes en este PC.");
         });
-        Part("Arranque", "programas", () =>
+        Part("Encendido", "Revisando qué programas se abren solos", "programas", () =>
         {
             var active = StartupReview.Active();
             var found = StartupReview.Optional().Select(s => new OneClickItem("inicio:" + s.Entry.Name, OneClickKind.Startup, s.Name + ": no abrir al encender el PC",
                 "El PC arranca más ligero. Podrás abrirlo tú cuando quieras.", true, Startup: s.Entry)).Where(i => !ignored.Contains(i.Key)).ToArray();
-            return (found, found.Length > 0 ? $"{found.Length} de {active.Length} programas no necesitan abrirse solos." :
+            return (found, found.Length == 1 ? "1 programa no necesita abrirse solo." : found.Length > 1 ? $"{found.Length} programas no necesitan abrirse solos." :
                 active.Length == 0 ? "Ningún programa tuyo se abre solo." : active.Length == 1 ? "1 programa se abre solo. Puedes revisarlo." : $"{active.Length} programas se abren solos. Puedes revisarlos.");
         });
-        Part("Basura", "espacio", () =>
+        Part("Basura", "Buscando archivos basura", "espacio", () =>
         {
             var found = new List<OneClickItem>();
             var old = OldTemporaries.Find(token);
@@ -167,15 +218,16 @@ internal static class OneClick
                 found.Add(new("papelera", OneClickKind.Bin, "Vaciar la papelera", $"{SizeText(bin.Bytes)}. No se podrá recuperar.", false, bin.Bytes));
             return (found.ToArray(), found.Count > 0 ? $"Se pueden liberar {SizeText(found.Sum(f => f.Bytes))}." : "Casi no hay nada que limpiar.");
         });
-        Part("Disco C", "espacio", () =>
+        Part("Disco C", "Revisando el espacio del disco C", "espacio", () =>
         {
             var system = VolumeService.Read().FirstOrDefault(v => v.IsSystem) ?? throw new IOException("no se encontró el disco de Windows.");
             var missing = SystemDiskAnalyzer.GoalShortfall(system.FreeBytes, system.TotalBytes);
             if (missing <= 0)
                 return ([], "Tiene espacio de sobra.");
             var file = FindFiles(missing, token, maxSeconds, shouldYield, ignored);
+            manual = file is null;
             return file is not null ? ([file], $"Se pueden pasar {SizeText(file.Bytes)} a {file.Target!.Root[..1]}.")
-                : ([], $"Le faltan {SizeText(missing)} para ir holgado, pero no hay archivos tuyos grandes que mover.");
+                : ([], $"Le faltan {SizeText(missing)} para ir holgado, pero no encontré archivos grandes que mover.");
         });
         return new(items.ToArray(), lines.ToArray());
     }
@@ -190,7 +242,7 @@ internal static class OneClick
             .ToArray();
     }
 
-    internal static OneClickResult Apply(IReadOnlyList<OneClickItem> items, CancellationToken token, IProgress<(int Done, int Total, string Stage)>? progress = null)
+    internal static OneClickResult Apply(IReadOnlyList<OneClickItem> items, CancellationToken token, IProgress<OneClickStep>? progress = null, int pace = 0)
     {
         var done = new List<string>();
         var pending = new List<string>();
@@ -204,27 +256,43 @@ internal static class OneClick
             if (!undo.Empty)
                 SaveUndo(undo);
         }
-        int step = 0;
-        void Part(string stage, string failure, Action run)
+        int step = 0, total = items.Select(i => i.Kind).Distinct().Count();
+        // El paso muestra qué hace en cada momento y termina con lo que consiguió o con el motivo de no poder.
+        void Part(string stage, string failure, Action<Action<string>> run)
         {
             if (cancelled)
                 return;
-            progress?.Report((step++, items.Count, stage));
+            var index = step++;
+            int doneBefore = done.Count, pendingBefore = pending.Count;
+            void Say(string text) => progress?.Report(new(index, total, text + "…", StepState.Running));
+            Say(stage);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             try
             {
                 token.ThrowIfCancellationRequested();
-                run();
+                run(Say);
             }
             catch (OperationCanceledException) { cancelled = true; }
             catch (Exception ex) { pending.Add(failure + ": " + ex.Message); }
             finally { Remember(); }
+            Pause(watch, pace, token);
+            var good = done.Skip(doneBefore).ToArray();
+            var bad = pending.Skip(pendingBefore).ToArray();
+            var text = string.Join(" ", good);
+            if (bad.Length > 0)
+                text = (text + " Quedó igual: " + bad[0] + (bad.Length > 1 ? $" (y {bad.Length - 1} más)" : "")).Trim();
+            if (cancelled)
+                text = (text + " Se detuvo aquí.").Trim();
+            progress?.Report(new(index, total, text.Length > 0 ? text : "Sin cambios.", bad.Length > 0 || cancelled ? StepState.Attention : StepState.Done,
+                bad.Length > 1 ? string.Join("\n", bad.Take(30)) : null));
         }
         var categories = items.Where(i => i.Kind == OneClickKind.Energy).Select(i => i.Key).ToArray();
         if (categories.Length > 0)
-            Part("Ajustando la energía", "Energía", () =>
+            Part("Midiendo la velocidad de ahora", "Energía", say =>
             {
                 var engine = OptimizationRuntime.Default;
                 var before = SpeedProbe.Measure(token);
+                say("Dando más fuerza al procesador");
                 var policy = engine.Policy();
                 engine.SavePolicy(policy.Categories.Concat(categories).Distinct().ToArray(), policy.Automatic);
                 var run = engine.Apply("Manual", token, categories);
@@ -236,6 +304,7 @@ internal static class OneClick
                     pending.Add("Energía: " + run.Message);
                     return;
                 }
+                say("Comprobando que de verdad mejoró");
                 Thread.Sleep(1500);
                 var change = SpeedProbe.Change(before, SpeedProbe.Measure(token));
                 if (change < 0)
@@ -254,22 +323,43 @@ internal static class OneClick
                 }
                 done.Add(change > 0 ? $"El procesador responde un {change} % más rápido." : "Energía ajustada. La velocidad máxima sigue igual.");
             });
-        foreach (var item in items.Where(i => i.Kind == OneClickKind.Startup))
-            Part("Aligerando el arranque", item.Startup!.Name, () =>
+        var programs = items.Where(i => i.Kind == OneClickKind.Startup).ToArray();
+        if (programs.Length > 0)
+            Part("Aligerando el encendido", "Encendido", say =>
             {
-                StartupReview.Disable(item.Startup!);
-                startup.Add(item.Startup!.Name);
+                var names = new List<string>();
+                try
+                {
+                    foreach (var item in programs)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        say($"Quitando {ProgramName(item)} del encendido");
+                        var watch = System.Diagnostics.Stopwatch.StartNew();
+                        try
+                        {
+                            StartupReview.Disable(item.Startup!);
+                            startup.Add(item.Startup!.Name);
+                            names.Add(ProgramName(item));
+                            Remember();
+                        }
+                        catch (Exception ex) when (ex is not OperationCanceledException) { pending.Add(ProgramName(item) + ": " + ex.Message); }
+                        Pause(watch, pace / 2, token);
+                    }
+                }
+                finally
+                {
+                    if (names.Count > 0)
+                        done.Add(names.Count == 1 ? $"{names[0]} ya no se abrirá solo." : $"{Names(names)} ya no se abrirán solos.");
+                }
             });
-        if (startup.Count > 0)
-            done.Add(startup.Count == 1 ? "1 programa ya no se abrirá al encender." : $"{startup.Count} programas ya no se abrirán al encender.");
         if (items.Any(i => i.Kind == OneClickKind.Temporaries))
-            Part("Borrando temporales", "Temporales", () =>
+            Part("Borrando la basura vieja", "Temporales", _ =>
             {
                 var result = SafetyGate.Confirmed(() => CleanupService.Exclusive(() => OldTemporaries.Remove(token)));
-                done.Add($"Temporales borrados: {SizeText(result.Bytes)}." + (result.Kept > 0 ? " Los que están en uso se conservaron." : ""));
+                done.Add($"Basura borrada: {SizeText(result.Bytes)}." + (result.Kept > 0 ? " Lo que está en uso se conservó." : ""));
             });
         if (items.FirstOrDefault(i => i.Kind == OneClickKind.Bin) is { } bin)
-            Part("Vaciando la papelera", "Papelera", () =>
+            Part("Vaciando la papelera", "Papelera", _ =>
             {
                 var root = Path.GetPathRoot(Environment.SystemDirectory)!;
                 RecycleBin.EmptyFromWorker(root);
@@ -278,14 +368,17 @@ internal static class OneClick
                 done.Add($"Papelera vacía: {SizeText(bin.Bytes)}.");
             });
         foreach (var item in items.Where(i => i.Kind == OneClickKind.Files))
-            Part("Moviendo archivos", "Archivos", () =>
+            Part("Preparando los archivos", "Archivos", say =>
             {
                 if (item.Target is not null)
                     SaveTarget(item.Target);
                 var (plans, skipped) = MigrationService.PreviewMany(item.Paths!, token);
                 pending.AddRange(skipped.Select(s => Path.GetFileName(s.Path) + ": " + s.Reason));
                 var report = MigrationService.MoveMany(plans, token, new Relay<(int Done, int Total, string Name)>(p =>
-                    progress?.Report((p.Done, p.Total, "Moviendo " + p.Name))));
+                {
+                    if (p.Name.Length > 0)
+                        say($"Moviendo {p.Name} ({Math.Min(p.Done + 1, p.Total)} de {p.Total})");
+                }));
                 files.AddRange(report.Ids);
                 pending.AddRange(report.Pending.Select(s => Path.GetFileName(s.Path) + ": " + s.Reason));
                 cancelled |= report.Cancelled;
@@ -300,7 +393,7 @@ internal static class OneClick
     }
 
     // Devuelve lo que se pueda; lo que falle queda registrado para volver a intentarlo.
-    internal static OneClickResult Undo(CancellationToken token, IProgress<(int Done, int Total, string Stage)>? progress = null)
+    internal static OneClickResult Undo(CancellationToken token, IProgress<OneClickStep>? progress = null, int pace = 0)
     {
         var undo = LastUndo() ?? throw new InvalidOperationException("No hay nada que deshacer.");
         var settings = undo.Settings.ToList();
@@ -308,15 +401,20 @@ internal static class OneClick
         var files = undo.Files.ToList();
         var pending = new List<string>();
         var ignored = new List<string>();
-        int total = settings.Count + startup.Count + files.Count, count = 0;
+        int total = settings.Count + startup.Count + files.Count, count = 0, step = 0;
+        int groups = new[] { settings.Count, startup.Count, files.Count }.Count(c => c > 0);
         bool cancelled = false;
-        void Each<T>(List<T> list, string stage, Action<T> run)
+        void Each<T>(List<T> list, string stage, string finished, Action<T> run)
         {
+            if (cancelled || list.Count == 0)
+                return;
+            int index = step++, before = pending.Count, position = 0, all = list.Count;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             foreach (var value in list.ToArray())
             {
                 if (cancelled)
-                    return;
-                progress?.Report((count, total, stage));
+                    break;
+                progress?.Report(new(index, groups, $"{stage} ({++position} de {all})…", StepState.Running));
                 try
                 {
                     token.ThrowIfCancellationRequested();
@@ -328,15 +426,19 @@ internal static class OneClick
                 catch (Exception ex) { pending.Add(ex.Message); }
                 finally { SaveUndo(new(undo.Date, settings.ToArray(), startup.ToArray(), files.ToArray())); }
             }
+            Pause(watch, pace, token);
+            var bad = pending.Skip(before).ToArray();
+            progress?.Report(new(index, groups, bad.Length > 0 ? "Quedó pendiente: " + bad[0] : cancelled ? "Se detuvo aquí." : finished,
+                bad.Length > 0 || cancelled ? StepState.Attention : StepState.Done, bad.Length > 1 ? string.Join("\n", bad.Take(30)) : null));
         }
-        Each(settings, "Devolviendo la energía", id =>
+        Each(settings, "Devolviendo la energía", "La energía volvió a como estaba.", id =>
         {
             var result = OptimizationRuntime.Default.Restore(id);
             if (ChangeStatus.IsActive(result.Status))
                 throw new IOException(result.Title + ": " + result.Detail);
             ignored.Add(result.Category);
         });
-        Each(startup, "Devolviendo programas de inicio", name =>
+        Each(startup, "Devolviendo programas de inicio", "Tus programas vuelven a abrirse solos.", name =>
         {
             var backup = StartupReview.History().FirstOrDefault(b => string.Equals(b.Entry.Name, name, StringComparison.OrdinalIgnoreCase));
             if (backup is not null && backup.State != "Restaurado")
@@ -344,7 +446,7 @@ internal static class OneClick
             ignored.Add("inicio:" + name);
         });
         var records = files.Count > 0 ? MigrationService.Records().ToDictionary(r => r.Id) : [];
-        Each(files, "Devolviendo archivos a C", id =>
+        Each(files, "Devolviendo archivos a C", "Tus archivos volvieron a su sitio.", id =>
         {
             if (!records.TryGetValue(id, out var record))
                 throw new IOException("Falta el registro de un archivo movido. Revísalo en Espacio.");

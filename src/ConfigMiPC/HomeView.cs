@@ -9,7 +9,7 @@ namespace ConfigMiPC;
 
 public sealed partial class MainWindow
 {
-    // Inicio: un mensaje, el botón «Optimizar» y cuatro indicadores. Lo técnico está en «Ver detalles».
+    // Inicio: un mensaje, los botones «Analizar» y «Optimizar» y cuatro indicadores. Lo técnico está en «Ver detalles».
     private void HomeView()
     {
         var page = new StackPanel { MaxWidth = 820, Margin = new Thickness(18, 16, 18, 8) };
@@ -18,11 +18,18 @@ public sealed partial class MainWindow
         var detail = HomeText("", 16, "#64748B");
         title.TextAlignment = detail.TextAlignment = TextAlignment.Center;
         detail.Margin = new Thickness(0, 4, 0, 18);
+        var analyze = new Button { Content = "Analizar", FontWeight = FontWeights.SemiBold, Foreground = Brush("#2563EB"), Background = Brush("#FFFFFF"),
+            BorderBrush = Brush("#2563EB"), Padding = new Thickness(20, 8, 20, 8) };
         var action = PrimaryButton("Optimizar");
-        action.FontSize = 18;
-        action.MinWidth = 230;
-        action.MinHeight = 52;
-        action.HorizontalAlignment = HorizontalAlignment.Center;
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+        foreach (var button in new[] { analyze, action })
+        {
+            button.FontSize = 18;
+            button.MinWidth = 200;
+            button.MinHeight = 52;
+            button.Margin = new Thickness(6, 0, 6, 0);
+            actions.Children.Add(button);
+        }
         var links = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 10, 0, 0) };
         Button Link(string label, Func<Task> work)
         {
@@ -36,10 +43,14 @@ public sealed partial class MainWindow
         var hero = new StackPanel();
         hero.Children.Add(title);
         hero.Children.Add(detail);
-        hero.Children.Add(action);
+        hero.Children.Add(actions);
         hero.Children.Add(links);
         page.Children.Add(HomeCard(hero, new Thickness(22, 26, 22, 14), new Thickness(0, 0, 0, 14)));
 
+        // Justo debajo de los botones: pasos en marcha, problemas o resultado.
+        var reviewLines = new StackPanel();
+        var reviewCard = HomeCard(reviewLines, new Thickness(22, 12, 18, 12), new Thickness(0, 0, 0, 14));
+        page.Children.Add(reviewCard);
         var tiles = new UniformGrid { Rows = 1, Margin = new Thickness(-6, 0, -6, 0) };
         page.Children.Add(tiles);
         TextBlock Tile(string name)
@@ -70,10 +81,7 @@ public sealed partial class MainWindow
         ReadSlow();
         var firstValue = Tile("Disco " + (system is null ? "" : HomeSummary.Letter(system)));
         var secondValue = second is null ? null : Tile("Disco " + HomeSummary.Letter(second));
-        var reviewLines = new StackPanel();
-        var reviewCard = HomeCard(reviewLines, new Thickness(18, 10, 12, 10), new Thickness(0, 14, 0, 0));
-        page.Children.Add(reviewCard);
-        OneClickReview? shown = null;
+        object? shown = null;
         // El vigilante solo se ofrece en la app instalada: con npm start no puede quedarse abierto.
         if (!BuildChannel.IsDevelopment && !GuardianStore.Settings().Enabled)
             page.Children.Add(SimpleRow("Cuidar mi PC en segundo plano", "Vigila en silencio y prepara el PC cuando juegas.", "Activar", EnableCare, new Thickness(0, 14, 0, 0)));
@@ -84,19 +92,32 @@ public sealed partial class MainWindow
         {
             // El uso del procesador cambia mucho en un instante: se usa el promedio de las últimas lecturas.
             double? cpu = recent.Count > 0 ? recent.Average() : null;
-            var message = HomeSummary.Build(system, cpu, lastMemory, improvements?.Suggested, game is null ? null : GameList.Display(game));
-            if (improvements is { Complete: false, Suggested: 0 } && game is null && message.Tone != HomeTone.Urgent)
+            var message = HomeSummary.Build(system, cpu, lastMemory, improvements?.Top.Count(p => p.Suggested), game is null ? null : GameList.Display(game));
+            if (improvements is { Complete: false, Problems.Length: 0 } && game is null && message.Tone != HomeTone.Urgent)
                 message = message with { Title = "No pude revisar todo", Detail = "Abajo te digo qué falta." };
-            title.Text = homeResult?.Title ?? message.Title;
-            detail.Text = homeResult?.Detail ?? message.Detail;
-            title.Foreground = Brush(homeResult is null && message.Tone == HomeTone.Urgent ? "#B91C1C" : "#172033");
+            if (improvements is { Suggested: 0, Problems.Length: > 0 } && game is null && message.Tone != HomeTone.Urgent)
+                message = message with { Detail = "Abajo hay algo opcional. Márcalo si quieres." };
+            var working = quietProgress && OperationActive;
+            var last = steps.Count > 0 ? steps.Values.Last() : null;
+            title.Text = working ? stepsTitle : homeResult?.Title ?? message.Title;
+            detail.Text = working ? last is null ? "Empezando…" : $"Paso {last.Index + 1} de {last.Total}" : homeResult?.Detail ?? message.Detail;
+            title.Foreground = Brush(!working && homeResult is null && message.Tone == HomeTone.Urgent ? "#B91C1C" : "#172033");
             free.Visibility = message.FreeSpace ? Visibility.Visible : Visibility.Collapsed;
             undo.Visibility = OneClick.LastUndo() is null ? Visibility.Collapsed : Visibility.Visible;
-            reviewCard.Visibility = improvements is null ? Visibility.Collapsed : Visibility.Visible;
-            if (!ReferenceEquals(shown, improvements))
+            if (working || steps.Count > 0)
             {
-                shown = improvements;
-                ShowReview(reviewLines);
+                shown = null;
+                reviewCard.Visibility = Visibility.Visible;
+                ShowSteps(reviewLines);
+            }
+            else
+            {
+                reviewCard.Visibility = improvements is null ? Visibility.Collapsed : Visibility.Visible;
+                if (improvements is null || !ReferenceEquals(shown, improvements))
+                {
+                    shown = improvements;
+                    ShowReview(reviewLines);
+                }
             }
             if (recent.Count > 0)
                 processor.Text = HomeSummary.Processor(cpu);
@@ -105,7 +126,20 @@ public sealed partial class MainWindow
             if (secondValue is not null)
                 secondValue.Text = second is null ? "No conectado" : HomeSummary.Space(second);
         }
-        action.Click += async (_, _) => { try { await OneClickFlow(); } catch (Exception ex) { status.Text = "No completado: " + ex.Message; } };
+        async Task Run(Func<Task> flow)
+        {
+            try
+            {
+                await flow();
+            }
+            catch (Exception ex)
+            {
+                homeResult = ("Algo falló", ex.Message);
+                refreshHome?.Invoke();
+            }
+        }
+        analyze.Click += async (_, _) => await Run(AnalyzeFlow);
+        action.Click += async (_, _) => await Run(OptimizeFlow);
         refreshHome = Show;
         Show();
 
