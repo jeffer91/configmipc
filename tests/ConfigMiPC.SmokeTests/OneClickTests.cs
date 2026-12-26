@@ -144,6 +144,15 @@ internal static class OneClickTests
         engine.SavePolicy([OptimizationCategories.Energy, OptimizationCategories.CpuLimits], false);
         engine.Apply("Manual", CancellationToken.None, [OptimizationCategories.Energy]);
         assert(power.Mode == PowerIds.ModeBestPerformance && power.Values[(PowerIds.Balanced, PowerIds.ProcessorMaximum)] == 80, "Optimizar: aplica solo lo aceptado");
+        var many = OneClick.Problems([
+            new("papelera", OneClickKind.Bin, "", "", false, 50L * 1048576),
+            new("temporales", OneClickKind.Temporaries, "", "", true, 50L * 1048576),
+            .. items,
+            new("inicio:a", OneClickKind.Startup, "", "", true, Startup: Entry("Discord", "\"C:\\x\\Discord.exe\"")),
+            new("inicio:b", OneClickKind.Startup, "", "", true, Startup: Entry("Spotify", "\"C:\\x\\Spotify.exe\""))]);
+        assert(many.Length == 5 && many[0].Items.Length == 2 && many[0].Fix.Contains("Discord y Spotify") && many.Take(3).All(p => p.Suggested) && many[^1].Items[0].Kind == OneClickKind.Bin,
+            "Analizar: junta los programas y pone primero lo importante");
+        assert(new OneClickReview(many.SelectMany(p => p.Items).ToArray(), []).Top.Length == 3, "Analizar: tres problemas a la vez");
         var root = Path.Combine(Path.GetTempPath(), "ConfigMiPC-proyecto-" + Guid.NewGuid().ToString("N"));
         try
         {
@@ -183,6 +192,11 @@ internal static class OneClickTests
         RecycleBin.EmptyFromWorker(root);
         assert(RecycleBin.Read(root).Items == 0, "Optimizar real: papelera vacía");
     }
+    private sealed class StepLog : IProgress<OneClickStep>
+    {
+        internal List<OneClickStep> Items { get; } = [];
+        public void Report(OneClickStep value) => Items.Add(value);
+    }
     // Recorrido completo en Windows: aceptar, comprobar y deshacer.
     private static void Real(Action<bool, string> assert)
     {
@@ -207,7 +221,10 @@ internal static class OneClickTests
             var offer = OneClick.FindFiles(1, CancellationToken.None, 10, null, new HashSet<string>());
             assert(offer is { Suggested: true, Target: not null } && offer.Paths!.Length == 1 && offer.Bytes >= 30L * 1048576, "Optimizar real: encuentra archivos y propone el otro disco aunque no lo hayas elegido");
             File.Delete(big);
-            var review = OneClick.Review(CancellationToken.None, 5);
+            var steps = new StepLog();
+            var review = OneClick.Review(CancellationToken.None, 5, null, steps);
+            assert(steps.Items.Count == 8 && steps.Items.Count(x => x.State == StepState.Running) == 4, "Analizar real: cuenta cada paso");
+            steps.Items.Clear();
             foreach (var line in review.Lines)
                 Console.WriteLine($"REVISIÓN: {line.Area} · {line.State} · {line.Text}");
             assert(review.Lines.Length == 4 && review.Complete, "Optimizar real: siempre cuenta qué revisó");
@@ -217,7 +234,10 @@ internal static class OneClickTests
             var startup = found.Single(i => i.Startup?.Name == name);
             assert(key.GetValue(name) is not null && File.Exists(file), "Optimizar real: revisar solo lee");
             var files = new OneClickItem("archivos", OneClickKind.Files, "", "", true, 200000, OneClick.SafeFiles([file]));
-            var result = OneClick.Apply([startup, files], CancellationToken.None);
+            var result = OneClick.Apply([startup, files], CancellationToken.None, steps);
+            foreach (var step in steps.Items)
+                Console.WriteLine($"PASO {step.Index + 1}/{step.Total}: {step.State} · {step.Text}");
+            assert(steps.Items.Count(x => x.State == StepState.Done) == 2 && steps.Items.Any(x => x.Text.StartsWith("Moviendo video.mp4")), "Optimizar real: dice lo que está haciendo");
             assert(result is { Cancelled: false, Pending.Length: 0, Done.Length: 2 } && key.GetValue(name) is null && !File.Exists(file) && OneClick.LastUndo() is not null,
                 "Optimizar real: quita del inicio y mueve el archivo · " + string.Join(" | ", result.Pending));
             var undone = OneClick.Undo(CancellationToken.None);

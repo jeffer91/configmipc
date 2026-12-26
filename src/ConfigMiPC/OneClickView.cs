@@ -12,6 +12,13 @@ public sealed partial class MainWindow
     private (string Title, string Detail)? homeResult;
     private Action? refreshHome;
     private bool reviewing;
+    private const int StepPace = 900;
+    // Pasos a la vista: lo que se está haciendo y, al terminar, lo que se consiguió.
+    private readonly SortedDictionary<int, OneClickStep> steps = [];
+    private string stepsTitle = "";
+    private readonly List<(CheckBox Box, OneClickProblem Problem)> problemBoxes = [];
+    private DateTimeOffset problemsShownAt;
+    private int reviewVersion;
 
     internal void OpenPage(string page)
     {
@@ -37,9 +44,14 @@ public sealed partial class MainWindow
         if (reviewing || OperationActive || improvements is not null && DateTimeOffset.Now - reviewedAt < TimeSpan.FromMinutes(15) || GamingSession.KnownGameOrRecordingRunning())
             return;
         reviewing = true;
+        var version = reviewVersion;
         try
         {
-            improvements = await Task.Run(() => OneClick.Review(CancellationToken.None, 15, GamingSession.KnownGameOrRecordingRunning));
+            var found = await Task.Run(() => OneClick.Review(CancellationToken.None, 15, GamingSession.KnownGameOrRecordingRunning));
+            // Si mientras tanto pulsaste un botón, esta lectura ya no vale.
+            if (version != reviewVersion)
+                return;
+            improvements = found;
             reviewedAt = DateTimeOffset.Now;
         }
         catch (OperationCanceledException) { }
@@ -47,114 +59,176 @@ public sealed partial class MainWindow
         finally { reviewing = false; }
         refreshHome?.Invoke();
     }
-    private async Task OneClickFlow()
+    // Con un juego o una grabación no se empieza, y se dice en grande.
+    private bool BlockedByGame()
     {
+        if (!GamingSession.KnownGameOrRecordingRunning())
+            return false;
+        var game = GameList.Running();
+        homeResult = ("Cierra " + (game is null ? "OBS" : GameList.Display(game)) + " primero", "Para no molestarte, no hago nada mientras juegas o grabas.");
+        steps.Clear();
+        refreshHome?.Invoke();
+        return true;
+    }
+    private async Task RunSteps(string title, Func<CancellationToken, IProgress<OneClickStep>, Task> work)
+    {
+        reviewVersion++;
         homeResult = null;
+        steps.Clear();
+        stepsTitle = title;
+        quietProgress = true;
+        try
+        {
+            await RunDiagnostic(title, async token =>
+            {
+                refreshHome?.Invoke();
+                await work(token, StepProgress());
+                status.Text = "";
+            }, deferDuringGaming: true);
+        }
+        finally { quietProgress = false; }
+    }
+    // Analizar: solo lee. Muestra cada paso y después los tres problemas más importantes.
+    private async Task AnalyzeFlow()
+    {
+        if (OperationActive || BlockedByGame())
+            return;
         OneClickReview? review = null;
-        await RunDiagnostic("Revisando tu PC…", async token =>
-        {
-            var progress = StageProgress(token);
-            review = await Task.Run(() => OneClick.Review(token, 15, GamingSession.KnownGameOrRecordingRunning, progress), token);
-            status.Text = "";
-        }, deferDuringGaming: true);
+        improvements = null;
+        await RunSteps("Analizando tu PC…", async (token, progress) =>
+            review = await Task.Run(() => OneClick.Review(token, 15, GamingSession.KnownGameOrRecordingRunning, progress, StepPace), token));
+        steps.Clear();
         if (review is null)
+            homeResult = ("No terminé de analizar", status.Text);
+        else
         {
-            refreshHome?.Invoke();
+            improvements = review;
+            reviewedAt = DateTimeOffset.Now;
+            if (review.Problems.Length == 0)
+                homeResult = review.Complete ? ("Todo está bien", "Analicé tu PC y no hay problemas que corregir.") : ("No pude revisar todo", "Abajo te digo qué falta.");
+        }
+        refreshHome?.Invoke();
+    }
+    // Optimizar: corrige lo que está marcado en pantalla. Si aún no hay nada a la vista, primero analiza.
+    private async Task OptimizeFlow()
+    {
+        if (OperationActive || BlockedByGame())
+            return;
+        if (steps.Count > 0 || problemBoxes.Count == 0 || DateTimeOffset.Now - problemsShownAt < TimeSpan.FromSeconds(1))
+        {
+            await AnalyzeFlow();
             return;
         }
-        improvements = review;
-        var items = review.Items;
-        reviewedAt = DateTimeOffset.Now;
-        if (items.Length == 0)
+        var marked = problemBoxes.Where(b => b.Box.IsChecked == true).Select(b => b.Problem).ToArray();
+        if (marked.Length == 0)
         {
-            // Nunca «todo bien» si algo no se pudo comprobar.
-            homeResult = review.Complete ? ("Revisado: no hay nada que optimizar", $"Terminé a las {DateTime.Now:HH:mm}. Abajo tienes el resultado.")
-                : ("No pude revisar todo", "Abajo te digo qué falta.");
-            refreshHome?.Invoke();
-            return;
-        }
-        if (ChooseImprovements(items) is not { } accepted)
-        {
-            status.Text = "No se cambió nada.";
+            homeResult = ("Marca lo que quieres corregir", "No hay ningún problema marcado abajo.");
             refreshHome?.Invoke();
             return;
         }
         // Lo que el usuario desmarcó no se vuelve a proponer.
-        OneClick.Ignore(items.Where(i => i.Suggested && !accepted.Contains(i)).SelectMany(OneClick.KeysToIgnore));
+        OneClick.Ignore(problemBoxes.Where(b => b.Problem.Suggested && b.Box.IsChecked != true).SelectMany(b => b.Problem.Items).SelectMany(OneClick.KeysToIgnore));
+        var items = marked.SelectMany(p => p.Items).ToArray();
         OneClickResult? result = null;
-        if (accepted.Length > 0)
-            await RunDiagnostic("Optimizando…", async token =>
-            {
-                var progress = StageProgress(token);
-                result = await Task.Run(() => OneClick.Apply(accepted, token, progress), CancellationToken.None);
-                status.Text = "";
-            }, deferDuringGaming: true);
+        await RunSteps("Optimizando tu PC…", async (token, progress) =>
+            result = await Task.Run(() => OneClick.Apply(items, token, progress, StepPace), CancellationToken.None));
         improvements = null;
-        if (result is not null)
-            ShowResult(result, result.Cancelled ? "Se detuvo a medias" : result.Done.Length == 0 ? "No se pudo completar" : "Listo, ya está optimizado");
-        RefreshView();
+        homeResult = result switch
+        {
+            null => ("No se pudo optimizar", status.Text),
+            { Cancelled: true } => ("Se detuvo a medias", "Abajo ves lo que alcancé a hacer."),
+            { Done.Length: 0 } => ("No se pudo corregir", "Abajo te digo por qué. No se cambió nada."),
+            { Pending.Length: > 0 } => ("Listo, casi todo corregido", "Abajo ves lo que hice y lo que quedó igual."),
+            _ => ("Listo, ya está optimizado", "Esto es lo que hice. Pulsa Analizar para buscar más.")
+        };
+        refreshHome?.Invoke();
     }
-    // Resultado visible de la última revisión, una línea por parte.
+    // Tarjeta de Inicio: los pasos en marcha, los problemas encontrados o el resultado del análisis.
+    private void ShowSteps(StackPanel host)
+    {
+        host.Children.Clear();
+        problemBoxes.Clear();
+        foreach (var step in steps.Values)
+        {
+            var (mark, color) = step.State switch
+            {
+                StepState.Running => ("➜", "#2563EB"),
+                StepState.Done => ("✓", "#15803D"),
+                _ => ("!", "#B45309")
+            };
+            var row = MarkedRow(mark, color, HomeText(step.Text, 15, step.State == StepState.Running ? "#172033" : "#475569", step.State == StepState.Running));
+            row.ToolTip = step.More;
+            host.Children.Add(row);
+        }
+        if (OperationActive)
+        {
+            var last = steps.Count > 0 ? steps.Values.Last() : null;
+            var bar = new ProgressBar { Height = 8, Margin = new Thickness(0, 10, 0, 6), Minimum = 0, Maximum = last?.Total ?? 1, IsIndeterminate = last is null,
+                Value = steps.Values.Count(s => s.State != StepState.Running) };
+            host.Children.Add(bar);
+        }
+    }
+    private static DockPanel MarkedRow(string mark, string color, UIElement body)
+    {
+        var row = new DockPanel { Margin = new Thickness(0, 5, 0, 5) };
+        var sign = HomeText(mark, 15, color, true);
+        sign.Width = 26;
+        sign.VerticalAlignment = VerticalAlignment.Top;
+        row.Children.Add(sign);
+        row.Children.Add(body);
+        return row;
+    }
     private void ShowReview(StackPanel host)
     {
         host.Children.Clear();
+        problemBoxes.Clear();
         if (improvements is not { } review)
             return;
-        foreach (var line in review.Lines)
+        foreach (var problem in review.Top)
         {
-            var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
-            if (line.Page is string page)
-            {
-                var open = LinkButton("Ver", () => { OpenPage(page); return Task.CompletedTask; });
-                open.Padding = new Thickness(8, 2, 8, 2);
-                System.Windows.Automation.AutomationProperties.SetName(open, "Ver " + line.Area);
-                DockPanel.SetDock(open, Dock.Right);
-                row.Children.Add(open);
-            }
-            var (mark, color) = line.State switch
-            {
-                ReviewState.Good => ("✓", "#15803D"),
-                ReviewState.Improve => ("●", "#2563EB"),
-                _ => ("!", "#B45309")
-            };
-            var sign = HomeText(mark, 15, color, true);
-            sign.Width = 24;
-            sign.VerticalAlignment = VerticalAlignment.Center;
-            row.Children.Add(sign);
-            var area = HomeText(line.Area, 14, "#172033", true);
-            area.Width = 84;
-            area.VerticalAlignment = VerticalAlignment.Center;
-            row.Children.Add(area);
-            var text = HomeText(line.Text, 14, "#64748B");
-            text.VerticalAlignment = VerticalAlignment.Center;
-            row.Children.Add(text);
-            host.Children.Add(row);
+            var words = new StackPanel { Margin = new Thickness(8, 0, 0, 0) };
+            words.Children.Add(HomeText(problem.Title, 16, "#172033", true));
+            words.Children.Add(HomeText(problem.Fix, 13, "#64748B"));
+            var paths = problem.Items.SelectMany(i => i.Paths ?? []).Take(20).ToArray();
+            var box = new CheckBox { Content = words, IsChecked = problem.Suggested, VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 7, 0, 7),
+                ToolTip = paths.Length == 0 ? null : string.Join("\n", paths) };
+            System.Windows.Automation.AutomationProperties.SetName(box, problem.Title);
+            host.Children.Add(box);
+            problemBoxes.Add((box, problem));
         }
+        problemsShownAt = DateTimeOffset.Now;
+        var more = review.Problems.Length - review.Top.Length;
+        if (more > 0)
+            host.Children.Add(HomeText(more == 1 ? "Hay 1 más. Saldrá cuando termines con estos." : $"Hay {more} más. Saldrán cuando termines con estos.", 13, "#64748B"));
+        // Sin problemas se cuenta todo lo revisado; con problemas, solo lo que no se pudo comprobar.
+        foreach (var line in review.Lines.Where(l => review.Problems.Length == 0 || l.State == ReviewState.Unknown))
+            host.Children.Add(MarkedRow(line.State == ReviewState.Unknown ? "!" : "✓", line.State == ReviewState.Unknown ? "#B45309" : "#15803D",
+                HomeText($"{line.Area}: {line.Text}", 14, "#475569")));
     }
     private async Task UndoOneClick()
     {
         if (!Ask("Deshacer", "¿Devolver el PC a como estaba antes de la última optimización?\n\nVuelven los ajustes, los programas de inicio y los archivos movidos. Los temporales borrados no se pueden recuperar."))
             return;
+        if (OperationActive || BlockedByGame())
+            return;
         OneClickResult? result = null;
-        await RunDiagnostic("Deshaciendo…", async token =>
-        {
-            var progress = StageProgress(token);
-            result = await Task.Run(() => OneClick.Undo(token, progress), CancellationToken.None);
-            status.Text = "";
-        }, deferDuringGaming: true);
+        await RunSteps("Deshaciendo…", async (token, progress) =>
+            result = await Task.Run(() => OneClick.Undo(token, progress, StepPace), CancellationToken.None));
         improvements = null;
-        if (result is not null)
-            ShowResult(result, result.Pending.Length == 0 && !result.Cancelled ? "Deshecho" : "Deshecho en parte");
-        RefreshView();
+        homeResult = result is null ? ("No se pudo deshacer", status.Text)
+            : result.Pending.Length == 0 && !result.Cancelled ? ("Deshecho", string.Join(" ", result.Done)) : ("Deshecho en parte", string.Join(" ", result.Done));
+        refreshHome?.Invoke();
     }
     // Debe crearse en el hilo de la ventana, nunca dentro de Task.Run: si no, los avisos llegan desde otro hilo y la app se cierra.
-    private IProgress<(int Done, int Total, string Stage)> StageProgress(CancellationToken token)
+    private IProgress<OneClickStep> StepProgress()
     {
         Dispatcher.VerifyAccess();
-        return new Progress<(int Done, int Total, string Stage)>(p =>
+        return new Progress<OneClickStep>(step =>
         {
-            if (OperationActive && !token.IsCancellationRequested)
-                ReportProgress(p.Done, p.Total, p.Stage);
+            if (!OperationActive)
+                return;
+            steps[step.Index] = step;
+            refreshHome?.Invoke();
         });
     }
     // Solo para la CI: ventana real, lista real y botones reales. Acepta únicamente la entrada de inicio de prueba y la deshace.
@@ -189,33 +263,53 @@ public sealed partial class MainWindow
             while (OperationActive || OwnedWindows.Count > 0);
             await Task.Delay(500);
         }
-        answer = true;
-        bool accept = false, seen = false;
-        var clicker = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
-        clicker.Tick += (_, _) =>
+        bool Starts() => StartupReview.Active().Any(e => e.Name.StartsWith(entry, StringComparison.Ordinal));
+        var seen = new List<string>();
+        void Capture(string name)
         {
-            foreach (var dialog in OwnedWindows.OfType<Window>().Where(w => w.IsLoaded).ToArray())
+            if (Environment.GetEnvironmentVariable("CONFIGMIPC_CAPTURE") is { Length: > 0 } path)
+                SaveScreenshot(System.IO.Path.ChangeExtension(path, null) + "-" + name + ".png");
+        }
+        var watcher = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        watcher.Tick += (_, _) =>
+        {
+            foreach (var step in steps.Values.Where(x => x.State == StepState.Running && !seen.Contains(x.Text)))
             {
-                foreach (var box in Find<CheckBox>(dialog))
-                    box.IsChecked = System.Windows.Automation.AutomationProperties.GetName(box).StartsWith(entry + ":", StringComparison.Ordinal);
-                seen |= Find<CheckBox>(dialog).Any(b => b.IsChecked == true);
-                Find<Button>(dialog).Single(b => accept ? b.IsDefault : b.IsCancel).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-                if (!accept)
-                    dialog.Close();
+                seen.Add(step.Text);
+                if (seen.Count is 3)
+                    Capture("pasos");
             }
         };
-        clicker.Start();
+        answer = true;
+        watcher.Start();
         try
         {
+            await Click("Analizar");
+            Require(seen.Count >= 4, "analizar debe mostrar sus cuatro pasos: " + string.Join(" | ", seen));
+            Require(improvements is { Lines.Length: 4 } && problemBoxes.Count is >= 1 and <= 3, "analizar debe mostrar entre uno y tres problemas");
+            Require(Starts(), "analizar no debe cambiar nada");
+            Capture("problemas");
+            improvements = null;
+            refreshHome?.Invoke();
+            Require(problemBoxes.Count == 0, "sin análisis no hay problemas a la vista");
             await Click("Optimizar");
-            Require(seen && improvements is { Lines.Length: 4 } && homeResult is null, "«Ahora no» debe volver a Inicio con el resultado");
-            Require(StartupReview.Active().Any(e => e.Name.StartsWith(entry, StringComparison.Ordinal)), "«Ahora no» no debe cambiar nada");
-            accept = true;
+            Require(Starts() && problemBoxes.Count > 0, "optimizar sin análisis primero debe mostrar los problemas");
+            await Task.Delay(1200);
+            foreach (var (box, _) in problemBoxes)
+                box.IsChecked = false;
             await Click("Optimizar");
-            Require(homeResult?.Title == "Listo, ya está optimizado", "aceptar debe optimizar");
-            Require(!StartupReview.Active().Any(e => e.Name.StartsWith(entry, StringComparison.Ordinal)), "el programa debía salir del inicio");
+            Require(homeResult?.Title == "Marca lo que quieres corregir" && Starts(), "sin nada marcado no debe cambiar nada");
+            foreach (var (box, problem) in problemBoxes)
+                box.IsChecked = problem.Items.Any(x => x.Startup?.Name.StartsWith(entry, StringComparison.Ordinal) == true);
+            Require(problemBoxes.Any(b => b.Box.IsChecked == true), "el programa de prueba debe estar entre los problemas");
+            seen.Clear();
+            await Click("Optimizar");
+            Capture("resultado");
+            Require(homeResult?.Title == "Listo, ya está optimizado", "optimizar debe corregir lo marcado");
+            Require(seen.Any(x => x.Contains(entry, StringComparison.Ordinal)) && steps.Values.All(x => x.State == StepState.Done), "debe decir qué está haciendo: " + string.Join(" | ", seen));
+            Require(!Starts(), "el programa debía salir del encendido");
             await Click("Deshacer lo último");
-            Require(homeResult?.Title == "Deshecho" && StartupReview.Active().Any(e => e.Name.StartsWith(entry, StringComparison.Ordinal)), "deshacer debe devolverlo");
+            Require(homeResult?.Title == "Deshecho" && Starts(), "deshacer debe devolverlo");
             foreach (var page in new[] { "espacio", "programas", "juegos", "inicio" })
             {
                 OpenPage(page);
@@ -223,49 +317,6 @@ public sealed partial class MainWindow
                 Require(renderError is null or "", "pantalla " + page + ": " + renderError);
             }
         }
-        finally { clicker.Stop(); answer = null; }
-    }
-    private void ShowResult(OneClickResult result, string title)
-    {
-        homeResult = (title, string.Join("\n", result.Done.DefaultIfEmpty("No se hizo ningún cambio.")));
-        if (result.Pending.Length > 0)
-            MessageBox.Show(this, "Esto se quedó como estaba:\n\n" + string.Join("\n\n", result.Pending.Take(8).Select(x => "•  " + x)) +
-                (result.Pending.Length > 8 ? $"\n\n…y {result.Pending.Length - 8} más" : ""), "Pendiente", MessageBoxButton.OK, MessageBoxImage.Information);
-    }
-    // Una sola aceptación: la lista completa, con lo recomendado ya marcado.
-    private OneClickItem[]? ChooseImprovements(OneClickItem[] items)
-    {
-        var dialog = new Window { Owner = this, Title = "Optimizar", Width = 540, SizeToContent = SizeToContent.Height, MaxHeight = 640, ResizeMode = ResizeMode.NoResize,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Brush("#F8FAFC"), FontFamily = FontFamily, FontSize = 14, Resources = Resources };
-        var root = new DockPanel { Margin = new Thickness(22, 18, 22, 18) };
-        var head = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
-        head.Children.Add(HomeText("Esto es lo que haré", 20, "#172033", true));
-        head.Children.Add(HomeText("Quita la marca de lo que no quieras. Los cambios se pueden deshacer; los temporales borrados, no.", 13, "#64748B"));
-        DockPanel.SetDock(head, Dock.Top);
-        root.Children.Add(head);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
-        var later = new Button { Content = "Ahora no", IsCancel = true, FontSize = 14, Padding = new Thickness(16, 8, 16, 8), Margin = new Thickness(0, 0, 8, 0) };
-        var accept = PrimaryButton("Aceptar y optimizar");
-        accept.IsDefault = true;
-        accept.Click += (_, _) => dialog.DialogResult = true;
-        buttons.Children.Add(later);
-        buttons.Children.Add(accept);
-        DockPanel.SetDock(buttons, Dock.Bottom);
-        root.Children.Add(buttons);
-        var list = new StackPanel();
-        var boxes = items.Select(item =>
-        {
-            var words = new StackPanel { Margin = new Thickness(6, 0, 0, 0) };
-            words.Children.Add(HomeText(item.Title, 15, "#172033", true));
-            words.Children.Add(HomeText(item.Detail, 13, "#64748B"));
-            var box = new CheckBox { Content = words, IsChecked = item.Suggested, VerticalContentAlignment = VerticalAlignment.Center,
-                ToolTip = item.Paths is null ? null : string.Join("\n", item.Paths.Take(20)) };
-            System.Windows.Automation.AutomationProperties.SetName(box, item.Title);
-            list.Children.Add(HomeCard(box, new Thickness(14, 10, 14, 10), new Thickness(0, 0, 6, 8)));
-            return (Box: box, Item: item);
-        }).ToArray();
-        root.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-        dialog.Content = root;
-        return dialog.ShowDialog() == true ? boxes.Where(b => b.Box.IsChecked == true).Select(b => b.Item).ToArray() : null;
+        finally { watcher.Stop(); answer = null; }
     }
 }

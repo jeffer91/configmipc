@@ -155,9 +155,9 @@ status.Text = "Hay una operación activa. Cancela la consulta o termina el insta
             throw new InvalidOperationException("El actualizador debe permanecer visible en la cabecera superior derecha.");
     }
     // Solo para la CI: guarda una imagen de Inicio si se indica la ruta. No abre la ventana.
-    private void SaveScreenshot()
+    private void SaveScreenshot(string? path = null)
     {
-        var path = Environment.GetEnvironmentVariable("CONFIGMIPC_CAPTURE");
+        path ??= Environment.GetEnvironmentVariable("CONFIGMIPC_CAPTURE");
         if (string.IsNullOrWhiteSpace(path) || Content is not FrameworkElement root)
             return;
         var size = new Size(1140, 720);
@@ -174,6 +174,7 @@ status.Text = "Hay una operación activa. Cancela la consulta o termina el insta
         encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
         using var file = File.Create(path);
         encoder.Save(file);
+        root.InvalidateMeasure();
     }
     internal void VerifyNavigation()
     {
@@ -288,7 +289,11 @@ r.Module == module && r.Section == guardianSection), MinWidth = 220, MaxWidth = 
         dashboardTimer?.Stop();
         refreshHome = null;
         if (module.Id != 1 || guardianSection != "")
+        {
             homeResult = null;
+            steps.Clear();
+        }
+        problemBoxes.Clear();
         content.Children.Clear();
         if (IsSimple(module.Id, guardianSection))
         {

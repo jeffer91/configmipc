@@ -15,6 +15,8 @@ public sealed partial class MainWindow
     private DispatcherTimer? operationTimer;
     private string operationStage = "";
     private int completed, total;
+    // Inicio muestra sus propios pasos: la barra inferior solo deja «Cancelar».
+    private bool quietProgress;
     private void StartProgress(string label)
     {
         operationStage = label;
@@ -23,7 +25,7 @@ public sealed partial class MainWindow
         transferSeconds = 0;
         operationWatch.Restart();
         cancelProgress.Visibility = diagnostic is null ? Visibility.Collapsed : Visibility.Visible;
-        operationProgress.Visibility = operationTime.Visibility = Visibility.Visible;
+        operationProgress.Visibility = operationTime.Visibility = quietProgress ? Visibility.Collapsed : Visibility.Visible;
         operationProgress.IsIndeterminate = true;
         operationTimer ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         operationTimer.Tick -= ProgressTick;

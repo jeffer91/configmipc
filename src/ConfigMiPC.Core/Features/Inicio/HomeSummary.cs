@@ -16,11 +16,11 @@ internal static class HomeSummary
         if (game is not null)
             return new("Estás jugando", $"Todo lo pesado espera a que cierres {game}.", HomeTone.Good);
         if (level is "CRÍTICO" or "ALERTA")
-            return new("Necesitas más espacio", $"El disco {Letter(system!)} se está llenando.", HomeTone.Urgent, true);
+            return new("Necesitas más espacio", improvements > 0 ? Found(improvements.Value) : $"El disco {Letter(system!)} se está llenando.", HomeTone.Urgent, true);
         if (improvements is null)
-            return new("Revisando tu PC…", "Solo tarda unos segundos. No cambia nada.", HomeTone.Good, free < FreeGoal);
+            return new("Hola", "Pulsa Analizar para ver cómo está tu PC.", HomeTone.Good, free < FreeGoal);
         if (improvements > 0)
-            return new("Tu PC puede ir mejor", improvements == 1 ? "Hay una cosa por mejorar." : $"Hay {improvements} cosas por mejorar.", HomeTone.Notice, free < FreeGoal);
+            return new(improvements == 1 ? "Encontré 1 problema" : $"Encontré {improvements} problemas", improvements == 1 ? "Pulsa Optimizar y lo corrijo." : "Pulsa Optimizar y los corrijo.", HomeTone.Notice, free < FreeGoal);
         if (memory >= 90)
             return new("Tu PC está muy cargada", "Cierra los programas que no estés usando.", HomeTone.Notice);
         if (cpu >= 85)
@@ -31,6 +31,7 @@ internal static class HomeSummary
             ? new("Tu PC está bien", "Solo conviene liberar un poco de espacio.", HomeTone.Good, true)
             : new("Todo está bien", "No tienes que hacer nada.", HomeTone.Good);
     }
+    private static string Found(int count) => count == 1 ? "Encontré 1 problema. Pulsa Optimizar y lo corrijo." : $"Encontré {count} problemas. Pulsa Optimizar y los corrijo.";
     internal static string Processor(double? value) => value switch
     {
         null => "Sin datos",
