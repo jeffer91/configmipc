@@ -12,7 +12,7 @@ public sealed partial class MainWindow
     private (string Title, string Detail)? homeResult;
     private Action? refreshHome;
     private bool reviewing;
-    private const int StepPace = 900;
+    private const int StepPace = 700;
     // Pasos a la vista: lo que se está haciendo y, al terminar, lo que se consiguió.
     private readonly SortedDictionary<int, OneClickStep> steps = [];
     private string stepsTitle = "";
@@ -97,9 +97,10 @@ public sealed partial class MainWindow
             improvements = review;
             reviewedAt = DateTimeOffset.Now;
             if (review.Problems.Length == 0)
-                homeResult = playing is not null && review.Complete ? ("Puedes seguir jugando", "No hay nada que corregir ahora.")
+                homeResult = playing is not null && review.Complete ? ("Puedes seguir jugando", review.Lines.Any(l => l.State == ReviewState.Manual) ? "No hay nada que corregir. Abajo tienes un consejo." : "No hay nada que corregir ahora.")
                     : !review.Complete ? ("No pude revisar todo", "Abajo te digo qué falta.")
-                    : review.Lines.Any(l => l.State == ReviewState.Manual) ? ("Solo falta espacio en C", "No hay nada que pueda corregir solo. Pulsa «Liberar espacio» para elegir tú.")
+                    : review.Lines.Any(l => l.State == ReviewState.Manual && l.Area == "Disco C") ? ("Solo falta espacio en C", "No hay nada que pueda corregir solo. Pulsa «Liberar espacio» para elegir tú.")
+                    : review.Lines.Any(l => l.State == ReviewState.Manual) ? ("Nada que corregir", "Abajo tienes un consejo para ir mejor.")
                     : ("Todo está bien", "Analicé tu PC y no hay problemas que corregir.");
         }
         refreshHome?.Invoke();
@@ -288,8 +289,8 @@ public sealed partial class MainWindow
         try
         {
             await Click("Analizar");
-            Require(seen.Count >= 4, "analizar debe mostrar sus cuatro pasos: " + string.Join(" | ", seen));
-            Require(improvements is { Lines.Length: 4 or 5 } && problemBoxes.Count is >= 1 and <= 3, "analizar debe mostrar entre uno y tres problemas");
+            Require(seen.Count >= 6, "analizar debe mostrar todos sus pasos: " + string.Join(" | ", seen));
+            Require(improvements is { Lines.Length: 6 or 7 } && problemBoxes.Count is >= 1 and <= 3, "analizar debe mostrar entre uno y tres problemas");
             Require(Starts(), "analizar no debe cambiar nada");
             Capture("problemas");
             improvements = null;
