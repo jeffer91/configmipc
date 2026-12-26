@@ -62,9 +62,8 @@ public sealed partial class MainWindow
     }
     private void RefreshProgress()
     {
-        var elapsed = operationWatch.Elapsed;
-        var count = total > 0 ? $" · {completed}/{total} etapas" : "";
-        string estimate = "Sin estimación fiable";
+        var count = total > 0 ? $" · {completed} de {total}" : "";
+        string estimate = "";
         if (bytesTotal > 0)
         {
             count = $" · {bytesDone / 1048576d:N1}/{bytesTotal / 1048576d:N1} MB ({100d * bytesDone / bytesTotal:N0}%)";
@@ -72,10 +71,10 @@ public sealed partial class MainWindow
             {
                 var remaining = (bytesTotal - bytesDone) * transferSeconds / bytesDone;
                 if (remaining >= 0 && remaining <= 36000)
-                    estimate = "Restante aprox. de descarga " + TimeSpan.FromSeconds(remaining).ToString(@"hh\:mm\:ss");
+                    estimate = remaining < 60 ? " · Falta menos de 1 minuto" : $" · Faltan unos {Math.Ceiling(remaining / 60):N0} minutos";
             }
         }
-        operationTime.Text = $"{operationStage}{count} · {elapsed:hh\\:mm\\:ss} transcurridos · " + estimate;
+        operationTime.Text = $"{operationStage}{count}{estimate}";
     }
     private void FinishProgress()
     {

@@ -36,6 +36,16 @@ internal static class EntryPoint
         // The uninstall preflight is read-only and must work while the uninstaller is open.
         if (args.SequenceEqual(new[] { "--verify-uninstall" }))
             return VerifyUninstall();
+        // El instalador necesita que el vigilante se cierre. Queda anotado para volver a abrirlo solo.
+        if (args.SequenceEqual(new[] { "--prepare-update" }))
+            return PrepareUpdate();
+        // Recién instalada: se espera a que el instalador termine de cerrarse.
+        if (args.Contains("--after-install", StringComparer.Ordinal))
+            for (int i = 0; i < 60 && Mutex.TryOpenExisting(@"Local\ConfigMiPC.Setup", out var closing); i++)
+            {
+                closing.Dispose();
+                Thread.Sleep(500);
+            }
         using var installationActivity = new Mutex(false, @"Local\ConfigMiPC.ApplicationRunning");
         if (Mutex.TryOpenExisting(@"Local\ConfigMiPC.Setup", out var setup))
         {
@@ -64,6 +74,19 @@ internal static class EntryPoint
             return !Modules.GuardianStore.Settings().Enabled && Modules.GamingTuning.Pending() is null && !Modules.GameBoostRuntime.Default.Raised && Modules.PowerLimitReview.Pending() is null && Modules.OptimizationRuntime.Default.ActiveChanges().Length == 0 ? 0 : 1;
         }
         catch { return 1; }
+    }
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int PrepareUpdate()
+    {
+        if (Modules.GuardianStore.Settings().Enabled)
+            Modules.GuardianStore.StopForUpdate();
+        for (int i = 0; i < 90; i++)
+        {
+            if (!Modules.GuardianStore.RunningElsewhere())
+                return 0;
+            Thread.Sleep(1000);
+        }
+        return 1;
     }
     // Solo para la CI: activa el cuidado en segundo plano como el botón, comprueba que trabaja y lo desactiva.
     // 0 = correcto · 3 = tarea registrada, pero el entorno no la inició · 1 = fallo.

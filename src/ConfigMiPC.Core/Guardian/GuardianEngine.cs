@@ -34,7 +34,9 @@ internal sealed class GuardianEngine : IDisposable
     private string[]? lastAuditedRoots;
     private bool running, disposed, ownsMutex;
     private OptimizationRating[]? cycleFeedback;
-    private DateTimeOffset nextGamingRecovery = DateTimeOffset.MinValue, nextReview = DateTimeOffset.MinValue;
+    private DateTimeOffset nextGamingRecovery = DateTimeOffset.MinValue, nextReview = DateTimeOffset.Now.AddMinutes(5), nextMemory = DateTimeOffset.MinValue;
+    private readonly Queue<CareNotice> waiting = new();
+    private readonly MemoryWatch memoryWatch = new();
     private const string BaselineKey = "slow-baseline", NoticeKey = "guardian-notices";
     private SlowWatch slow = new(new());
     private DateTimeOffset nextOptimization = DateTimeOffset.MinValue;
@@ -260,6 +262,18 @@ internal sealed class GuardianEngine : IDisposable
                 disk is < 10 ? "Reposo" : cpu.HasValue && memory.HasValue && disk.HasValue ? "Trabajo normal" : "Mixto/no confirmado";
             if (slow.Observe(cpu, memory) is string slowReason)
                 Notice(slowReason, true);
+            if (!quiet && now >= nextMemory)
+            {
+                nextMemory = now.AddMinutes(5);
+                if (memoryWatch.Observe(ProcessTable.Memory().Where(p => !GamingApplications.FromWindows(p.Key) && p.Key != "ConfigMiPC").ToDictionary(p => p.Key, p => p.Value), now) is { } swollen)
+                    waiting.Enqueue(new("memoria-" + swollen.Process, $"{GamingApplications.Friendly(swollen.Process)} usa cada vez más memoria ({OneClick.SizeText(swollen.Bytes)}). Ciérralo y vuelve a abrirlo.", "inicio", false));
+            }
+            // Los avisos salen cuando vuelves al PC, de uno en uno y nunca jugando.
+            if (!quiet && waiting.Count > 0 && UserIdle.Time() < TimeSpan.FromSeconds(45))
+            {
+                var notice = waiting.Dequeue();
+                Notice(notice.Text, notice.Urgent, notice.Page);
+            }
             state.Habits = GuardianHabits.Observe(state.Habits, now, quiet, cpu, memory, disk);
             highCpuSamples = cpu is >= 85 ? Math.Min(3, highCpuSamples + 1) : 0;
             if (busy || profile.Name is "Gaming" or "Multimedia" || PerformanceService.LowBattery() || highCpuSamples >= 1 || memory is >= 85 || disk is >= 80)
@@ -368,15 +382,19 @@ internal sealed class GuardianEngine : IDisposable
                     catch (Exception ex) when (ex is not OperationCanceledException) { state.UpdateReviewStatus = "Consulta no confirmada: " + ex.Message; }
                     GuardianStore.SaveState(state);
                 }
-                if (!YieldToUserOrGame() && s.Notifications && now >= nextReview && cpu is < 30 && memory is < 80 && disk is < 30)
+                // La revisión completa espera a que nadie esté usando el PC; si pasa una hora, se hace igual en un momento tranquilo.
+                if (!YieldToUserOrGame() && now >= nextReview && cpu is < 40 && memory is < 85 && disk is < 40 &&
+                    (UserIdle.Time() >= TimeSpan.FromMinutes(2) || now >= nextReview.AddHours(1)))
                 {
                     nextReview = now.AddHours(6);
-                    if (NoticePolicy.Allows(LocalDatabase.Default.Read<NoticeLog>(NoticeKey) ?? new(), now, false))
-                    {
-                        var better = await Task.Run(() => OneClick.Review(stop.Token, 10, YieldToUserOrGame).Suggested, stop.Token);
-                        if (better > 0)
-                            Notice(better == 1 ? "Hay una cosa por mejorar. Pulsa para verla." : $"Hay {better} cosas por mejorar. Pulsa para verlas.", false);
-                    }
+                    var memoryOfCare = LocalDatabase.Default.Read<CareMemory>(Care.Key) ?? CareMemory.Empty;
+                    var facts = await Task.Run(() => Care.Read(OneClick.Review(stop.Token, 10, YieldToUserOrGame), state.Disks, stop.Token), stop.Token);
+                    var (notices, next) = Care.Decide(facts, memoryOfCare, now);
+                    LocalDatabase.Default.Write(Care.Key, next);
+                    foreach (var notice in notices)
+                        waiting.Enqueue(notice);
+                    var (level, text) = Care.Status(facts);
+                    tray.Status(level, text);
                 }
                 var anomalyDue = state.LastAnomalyAttempt is null || state.LastAnomalyAttempt.Value.LocalDateTime.Date < now.LocalDateTime.Date;
                 if (!YieldToUserOrGame() && anomalyDue && cpu is < 10 && memory is < 80 && disk is < 10)

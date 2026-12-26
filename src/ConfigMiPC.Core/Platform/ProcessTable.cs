@@ -12,7 +12,7 @@ internal static class ProcessTable
     [DllImport("ntdll.dll")] private static extern int NtQuerySystemInformation(int kind, IntPtr buffer, int length, out int needed);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern uint QueryDosDeviceW(string device, [Out] char[] target, int length);
 
-    private static Dictionary<(long Id, long Start), (string Name, long Time)> Times()
+    private static Dictionary<(long Id, long Start), (string Name, long Time, long Memory)> Times()
     {
         if (IntPtr.Size != 8)
             throw new PlatformNotSupportedException("Se necesita Windows de 64 bits.");
@@ -30,16 +30,16 @@ internal static class ProcessTable
                 }
                 if (status != 0)
                     throw new IOException("Windows no dio la lista de programas.");
-                var rows = new Dictionary<(long, long), (string, long)>();
+                var rows = new Dictionary<(long, long), (string, long, long)>();
                 for (var row = buffer; ;)
                 {
-                    // SYSTEM_PROCESS_INFORMATION x64: inicio 32, usuario 40, núcleo 48, nombre 56, identificador 80.
+                    // SYSTEM_PROCESS_INFORMATION x64: memoria propia 8, inicio 32, usuario 40, núcleo 48, nombre 56, identificador 80.
                     var id = Marshal.ReadInt64(row, 80);
                     var length = (ushort)Marshal.ReadInt16(row, 56) / 2;
                     var text = Marshal.ReadIntPtr(row, 64);
                     if (id != 0)
                         rows[(id, Marshal.ReadInt64(row, 32))] = (text == IntPtr.Zero ? "System" : Path.GetFileNameWithoutExtension(Marshal.PtrToStringUni(text, length)),
-                            Marshal.ReadInt64(row, 40) + Marshal.ReadInt64(row, 48));
+                            Marshal.ReadInt64(row, 40) + Marshal.ReadInt64(row, 48), Marshal.ReadInt64(row, 8));
                     var next = Marshal.ReadInt32(row, 0);
                     if (next == 0)
                         return rows;
@@ -63,6 +63,9 @@ internal static class ProcessTable
             .Select(g => new ProcessUse(g.First().Value.Name, Math.Clamp(100 * g.Sum(a => Math.Max(0, a.Value.Time - before[a.Key].Time)) / all, 0, 100)))
             .OrderByDescending(u => u.Percent).ToArray();
     }
+    // Memoria que ocupa cada programa, sumando sus procesos.
+    internal static Dictionary<string, long> Memory() => Times().Values.GroupBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+        .ToDictionary(g => g.Key, g => g.Sum(t => t.Memory), StringComparer.OrdinalIgnoreCase);
     internal static string? PathOf(int id)
     {
         const int Chars = 32000;

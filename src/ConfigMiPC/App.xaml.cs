@@ -9,7 +9,7 @@ public partial class App : System.Windows.Application
     private Mutex? uiMutex;
     private bool ownsUi;
     private readonly List<(EventWaitHandle Signal, RegisteredWaitHandle Wait)> signals = [];
-    private static readonly string[] Pages = ["inicio", "espacio", "juegos"];
+    private static readonly string[] Pages = ["inicio", "espacio", "juegos", "programas"];
     private static string SignalName(string sid, string page) => $@"Local\ConfigMiPC.Open.{page}.{sid}";
     protected override void OnStartup(StartupEventArgs e)
     {

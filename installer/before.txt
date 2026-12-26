@@ -1,7 +1,0 @@
-﻿ConfigMiPC para Windows 11
-
-Se instala solo para tu cuenta. Si tienes un disco D con espacio, se propone D:\Programas\ConfigMiPC; puedes elegir otra carpeta.
-
-Cierra ConfigMiPC antes de continuar. Instalar no cambia ajustes de Windows ni mueve archivos: eso solo ocurre cuando tú lo aceptas dentro de la app.
-
-Para actualizar, usa el botón de la app. Antes de desinstalar, desactiva «Cuidar mi PC en segundo plano» en Ajustes. Tus preferencias se conservan. El instalador no tiene firma digital.

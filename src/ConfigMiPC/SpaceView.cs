@@ -8,64 +8,66 @@ namespace ConfigMiPC;
 
 public sealed partial class MainWindow
 {
-    // Espacio: una meta y una lista corta de acciones, de la más fácil a la más difícil.
+    private SpaceReport? space;
+    // Espacio: un botón busca y otro libera lo que marques. Los pasos y el resultado salen en la misma tarjeta.
     private void SpaceView()
     {
         var page = new StackPanel { MaxWidth = 820, Margin = new Thickness(18, 22, 18, 12) };
         content.Children.Add(page);
-        var system = VolumeService.Read().FirstOrDefault(v => v.IsSystem);
-        SystemDiskAnalysis? analysis = null;
-        try
-        {
-            analysis = SystemDiskAnalyzer.Current();
-        }
-        catch (Exception ex) { status.Text = "No se pudo leer el análisis: " + ex.Message; }
-        var missing = system is null ? 0 : SystemDiskAnalyzer.GoalShortfall(system.FreeBytes, system.TotalBytes);
-        var tight = system is not null && OneClick.Tight(system.FreeBytes, system.TotalBytes);
-        page.Children.Add(HomeText(system is null ? "No se pudo leer el disco" : tight ? $"Libera {SizeText(missing)}" : $"Tienes {SizeText(system.FreeBytes)} libres", 30, "#172033", true));
-        var detail = HomeText(system is null ? "Vuelve a abrir esta pantalla." : tight ? $"El disco {HomeSummary.Letter(system)} se está llenando."
-            : missing > 0 ? "Está bien. Si quieres más espacio, aquí tienes cómo." : "Está muy bien. No tienes que hacer nada.", 16, "#64748B");
-        detail.Margin = new Thickness(0, 4, 0, 22);
+        var title = HomeText("", 30, "#172033", true);
+        var detail = HomeText("", 16, "#64748B");
+        detail.Margin = new Thickness(0, 4, 0, 18);
+        page.Children.Add(title);
         page.Children.Add(detail);
-
-        var rows = new StackPanel();
-        void Row(string title, string text, string label, Func<Task> action, bool primary = false) =>
-            rows.Children.Add(SimpleRow(title, text, label, action, primary: primary));
-        Task Go(NavigationRoute route)
+        var search = PrimaryButton("Buscar qué liberar");
+        var release = PrimaryButton("Liberar espacio");
+        var again = new Button { Content = "Buscar de nuevo", MinHeight = 48, FontSize = 16, Padding = new Thickness(20, 8, 20, 8), Margin = new Thickness(0, 0, 10, 0) };
+        foreach (var button in new[] { search, release })
         {
-            NavigateRoute(route);
-            return Task.CompletedTask;
+            button.MinHeight = 48;
+            button.FontSize = 16;
         }
-        var hibernation = 0L;
-        try
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 14) };
+        actions.Children.Add(search);
+        actions.Children.Add(again);
+        actions.Children.Add(release);
+        page.Children.Add(actions);
+        var lines = new StackPanel();
+        var card = HomeCard(lines, new Thickness(22, 12, 18, 12), new Thickness(0, 0, 0, 14));
+        page.Children.Add(card);
+        object? shown = null;
+        void Show()
         {
-            hibernation = Hibernation.Enabled() ? Hibernation.Bytes() : 0;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { System.Diagnostics.Trace.WriteLine("Hibernación: " + ex.Message); }
-        if (hibernation >= Hibernation.Minimum)
-            Row($"Hibernación: {SizeText(hibernation)}", "Si solo usas Apagar y Suspender, no te hace falta. Se puede volver a activar.", "Quitar", RemoveHibernation, primary: true);
-        if (analysis is null)
-            Row("Busca qué ocupa espacio", "Solo mira el tamaño de los archivos. No borra nada. Tarda unos minutos.", "Analizar", AnalyzeDisk, primary: hibernation < Hibernation.Minimum);
-        if (system is not null)
-        {
-            try
+            var working = quietProgress && OperationActive;
+            var last = steps.Count > 0 ? steps.Values.Last() : null;
+            var system = working ? null : VolumeService.Read().FirstOrDefault(v => v.IsSystem);
+            title.Text = working ? stepsTitle : homeResult?.Title ?? (system is null ? "Espacio" : $"Tienes {SizeText(system.FreeBytes)} libres en C");
+            detail.Text = working ? last is null ? "Empezando…" : $"Paso {last.Index + 1} de {last.Total}" : homeResult?.Detail ?? (space is not null ? space.Items.Length > 0
+                ? "Marca lo que quieras y pulsa «Liberar espacio»." : "Busqué en todo el disco y no hay nada que valga la pena liberar."
+                : system is not null && OneClick.Tight(system.FreeBytes, system.TotalBytes) ? "Es poco. Vamos a ver qué se puede liberar." : "Está bien. Si quieres más, busco qué se puede liberar.");
+            var found = !working && steps.Count == 0 && space is { Items.Length: > 0 };
+            search.Visibility = space is null ? Visibility.Visible : Visibility.Collapsed;
+            again.Visibility = space is null ? Visibility.Collapsed : Visibility.Visible;
+            release.Visibility = found ? Visibility.Visible : Visibility.Collapsed;
+            if (working || steps.Count > 0)
             {
-                var bin = RecycleBin.Read(system.Root);
-                if (bin.Items > 0)
-                    Row("Papelera", $"{SizeText(bin.Bytes)} · {bin.Items:N0} elementos", "Vaciar", () => EmptyBin(system.Root));
+                shown = null;
+                card.Visibility = Visibility.Visible;
+                ShowSteps(lines);
+                return;
             }
-            catch (Exception ex) { System.Diagnostics.Trace.WriteLine("Papelera: " + ex.Message); }
+            card.Visibility = space is null ? Visibility.Collapsed : Visibility.Visible;
+            if (space is null || ReferenceEquals(shown, space))
+                return;
+            shown = space;
+            ShowSpace(lines, space);
         }
-        var advice = analysis?.Recommendations ?? [];
-        // Lo que un programa abierto o un juego vuelve a crear no es basura: no se cuenta.
-        var windows = advice.Where(r => r.Action == SystemDiskAnalyzer.Clean && r.Tool is "windows-storage" or "limpieza").Sum(r => Math.Max(0, r.Bytes -
-            analysis!.LargestFiles.Where(f => f.Path.StartsWith(Path.TrimEndingDirectorySeparator(r.Path) + "\\", StringComparison.OrdinalIgnoreCase)).Sum(f => f.Bytes)));
-        if (windows >= 300L * 1048576)
-            Row("Archivos temporales", $"Hasta {SizeText(windows)} · se limpian con la herramienta de Windows", "Abrir", () =>
-            {
-                WindowsQuery.Open("ms-settings:storagesense");
-                return Task.CompletedTask;
-            });
+        search.Click += async (_, _) => await SpaceFlow(SearchSpace);
+        again.Click += async (_, _) => await SpaceFlow(SearchSpace);
+        release.Click += async (_, _) => await SpaceFlow(ReleaseSpace);
+        refreshHome = Show;
+        Show();
+
         VolumeInfo? target = null;
         try
         {
@@ -73,41 +75,87 @@ public sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
         if (target is null)
-            Row("Elige un segundo disco", "Hace falta para poder mover archivos fuera de C. Necesita 10 GB libres.", "Elegir", () => Go(new("Configuración inicial", 3)));
+            page.Children.Add(SimpleRow("Elige un segundo disco", "Hace falta para poder mover archivos fuera de C. Necesita 10 GB libres.", "Elegir", () => Open(new("Configuración inicial", 3))));
         else
         {
             var letter = HomeSummary.Letter(target);
-            var large = (analysis?.LargestFiles ?? []).ToArray();
-            var safe = OneClick.SafeFiles(large.Select(f => f.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            large = large.Where(f => safe.Contains(f.Path)).ToArray();
-            if (large.Length > 0)
-                Row("Tus archivos más grandes", $"{SizeText(large.Sum(f => f.Bytes))} · {(large.Length == 1 ? "1 archivo" : large.Length + " archivos")}",
-                    "Mover a " + letter, () => MoveFiles(large.Select(f => f.Path).ToArray()));
-            Row("Mover otros archivos", "Elige tú cuáles: fotos, videos, música o documentos.", "Elegir", PickAndMove);
-            if (FoldersOnSystem(system))
-                Row("Guardar siempre en " + letter, "Descargas, Documentos, Imágenes y otras carpetas nuevas irán a " + letter + ".", "Configurar",
-                    () => Go(new("Descargas", 11)));
+            page.Children.Add(SimpleRow("Mover archivos a " + letter, "Elige tú cuáles: fotos, videos, música o documentos.", "Elegir", PickAndMove));
+            if (FoldersOnSystem(VolumeService.Read().FirstOrDefault(v => v.IsSystem)))
+                page.Children.Add(SimpleRow("Guardar siempre en " + letter, "Descargas, Documentos, Imágenes y otras carpetas nuevas irán a " + letter + ".", "Configurar", () => Open(new("Descargas", 11))));
         }
-        var programs = advice.Where(r => r.Action == SystemDiskAnalyzer.Move && r.Tool == "programas").ToArray();
-        // Reinstalar un programa solo compensa si ocupa de verdad.
-        if (programs.Sum(r => r.Bytes) >= 5L * 1073741824)
-            Row("Programas que pueden cambiar de disco", $"{SizeText(programs.Sum(r => r.Bytes))} · hay que reinstalarlos", "Ver cuáles",
-                () => Go(new("Detalles del disco C", 4, "disk")));
-        page.Children.Add(rows);
-        if (analysis is not null && SystemDiskAnalyzer.Previous() is { } previous && SystemDiskAnalyzer.Grown(previous, analysis) is { Length: > 0 } grown)
-            page.Children.Add(HomeText($"Desde el {previous.Date:d 'de' MMMM} creció: " + string.Join(" y ", grown.Select(g =>
-                $"{Path.GetFileName(g.Path)} (+{SizeText(g.Bytes)})")) + ".", 14, "#64748B"));
-
         var links = new WrapPanel { Margin = new Thickness(-12, 6, 0, 0) };
-        void Link(string label, Func<Task> action) => links.Children.Add(LinkButton(label, action));
-        if (analysis is not null)
-            Link("Analizar de nuevo", AnalyzeDisk);
         if (target is not null)
-            Link("Ver o devolver lo movido", () => Go(new("Traslados", 7)));
-        if (hibernation == 0 && Hibernation.Removed)
-            Link("Volver a activar la hibernación", RestoreHibernation);
-        Link("Ver detalles", () => Go(new("Detalles del disco C", 4, "disk")));
+            links.Children.Add(LinkButton("Ver o devolver lo movido", () => Open(new("Traslados", 7))));
+        if (Hibernation.Removed)
+            links.Children.Add(LinkButton("Volver a activar la hibernación", RestoreHibernation));
         page.Children.Add(links);
+    }
+    private async Task SpaceFlow(Func<Task> flow)
+    {
+        if (OperationActive)
+            return;
+        // Medir y mover carga el disco: con un juego o una grabación, espera.
+        if (GamingSession.Playing() is { } playing)
+        {
+            homeResult = ("Lo hacemos cuando termines", $"Medir y limpiar el disco ahora podría frenar {playing.Name}.");
+            steps.Clear();
+            refreshHome?.Invoke();
+            return;
+        }
+        try
+        {
+            await flow();
+        }
+        catch (Exception ex) { homeResult = ("Algo falló", ex.Message); }
+        refreshHome?.Invoke();
+    }
+    private async Task SearchSpace()
+    {
+        SpaceReport? report = null;
+        space = null;
+        await RunSteps("Buscando qué liberar…", async (token, progress) =>
+            report = await Task.Run(() => OneClick.Space(token, progress, StepPace), token));
+        steps.Clear();
+        space = report;
+        if (report is null)
+            homeResult = ("No terminé de buscar", status.Text);
+    }
+    private async Task ReleaseSpace()
+    {
+        var items = problemBoxes.Where(b => b.Box.IsChecked == true).SelectMany(b => b.Problem.Items).ToArray();
+        if (items.Length == 0)
+        {
+            homeResult = ("Marca lo que quieres liberar", "No hay nada marcado abajo.");
+            return;
+        }
+        OneClickResult? result = null;
+        await RunSteps("Liberando espacio…", async (token, progress) =>
+            result = await Task.Run(() => OneClick.Apply(items, token, progress, StepPace), CancellationToken.None));
+        space = null;
+        improvements = null;
+        homeResult = result is null ? ("No se pudo liberar", status.Text) : (result.Cancelled ? "Se detuvo a medias" : result.Done.Length == 0 ? "No se pudo liberar" :
+            result.Pending.Length > 0 ? "Listo, casi todo" : "Listo", result.Space ?? (result.Done.Length == 0 ? "Abajo te digo por qué." : "Esto es lo que hice."));
+    }
+    private void ShowSpace(StackPanel host, SpaceReport report)
+    {
+        host.Children.Clear();
+        problemBoxes.Clear();
+        foreach (var problem in OneClick.Problems(report.Items).OrderByDescending(p => p.Suggested).ThenByDescending(p => p.Items.Sum(i => i.Bytes)))
+            host.Children.Add(ProblemBox(problem));
+        problemsShownAt = DateTimeOffset.Now;
+        if (report.Items.Length == 0)
+            host.Children.Add(MarkedRow("✓", "#15803D", HomeText("No hay nada que valga la pena liberar.", 15, "#172033", true)));
+        foreach (var file in report.Shown)
+            host.Children.Add(LineWithButton("●", "#2563EB", file.Text + ". Guárdalo donde quieras y bórralo desde WhatsApp.", "Ver", () =>
+            {
+                if (File.Exists(file.Path))
+                    using (System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{file.Path}\"")) { }
+                return Task.CompletedTask;
+            }));
+        foreach (var line in report.Lines.Where(l => report.Items.Length == 0 || l.State == ReviewState.Unknown))
+            host.Children.Add(MarkedRow(line.State == ReviewState.Good ? "✓" : "!", line.State == ReviewState.Good ? "#15803D" : "#B45309", HomeText($"{line.Area}: {line.Text}", 14, "#475569")));
+        if (SystemDiskAnalyzer.Current() is { } analysis && SystemDiskAnalyzer.Previous() is { } previous && SystemDiskAnalyzer.Grown(previous, analysis) is { Length: > 0 } grown)
+            host.Children.Add(MarkedRow("●", "#2563EB", HomeText($"Desde el {previous.Date:d 'de' MMMM} creció: " + string.Join(" y ", grown.Select(g => $"{Path.GetFileName(g.Path)} (+{SizeText(g.Bytes)})")) + ".", 14, "#475569")));
     }
     private static string SizeText(long bytes) => OneClick.SizeText(bytes);
     private static bool FoldersOnSystem(VolumeInfo? system) => system is not null && DownloadService.Routes.Any(route =>
@@ -121,18 +169,6 @@ public sealed partial class MainWindow
     private bool? answer;
     private bool Ask(string title, string question) => answer ?? MessageBox.Show(this, question, title, MessageBoxButton.YesNo, MessageBoxImage.Question,
         MessageBoxResult.No) == MessageBoxResult.Yes;
-    private async Task RemoveHibernation()
-    {
-        if (!Ask("Hibernación", "¿Quitar la hibernación?\n\nLibera espacio en C. Seguirás pudiendo Apagar y Suspender, pero no Hibernar, y el PC puede encender algo más lento.\n\nWindows te pedirá permiso. Puedes volver a activarla aquí."))
-            return;
-        await RunDiagnostic("Quitando la hibernación…", async token =>
-        {
-            await Task.Run(() => Hibernation.Set(false), token);
-            status.Text = "Hibernación quitada.";
-        }, deferDuringGaming: true);
-        improvements = null;
-        RefreshView();
-    }
     private async Task RestoreHibernation()
     {
         await RunDiagnostic("Activando la hibernación…", async token =>
@@ -142,29 +178,6 @@ public sealed partial class MainWindow
             status.Text = "Hibernación activada.";
         }, deferDuringGaming: true);
         improvements = null;
-        RefreshView();
-    }
-    private async Task AnalyzeDisk()
-    {
-        await RunDiagnostic("Buscando qué ocupa espacio…", async token =>
-        {
-            var progress = new Progress<string>(stage => { if (!token.IsCancellationRequested) ReportProgress(0, 0, stage); });
-            var result = await Task.Run(() => SystemDiskAnalyzer.Analyze(token, progress, GamingSession.KnownGameOrRecordingRunning), token);
-            status.Text = result.Partial ? "Análisis incompleto: se detuvo por un juego, una grabación o el tiempo máximo. Puedes repetirlo." : "Análisis listo.";
-        }, deferDuringGaming: true);
-        RefreshView();
-    }
-    private async Task EmptyBin(string root)
-    {
-        var bin = RecycleBin.Read(root);
-        if (!Ask("Vaciar papelera", $"¿Borrar para siempre {bin.Items:N0} elementos ({SizeText(bin.Bytes)})?\n\nNo se podrán recuperar."))
-            return;
-        await RunDiagnostic("Vaciando la papelera…", _ =>
-        {
-            RecycleBin.Empty(root, new System.Windows.Interop.WindowInteropHelper(this).Handle);
-            status.Text = RecycleBin.Read(root).Items == 0 ? $"Papelera vacía: {SizeText(bin.Bytes)}." : "Quedaron elementos en la papelera. Revísala en el Explorador.";
-            return Task.CompletedTask;
-        });
         RefreshView();
     }
     private async Task PickAndMove()

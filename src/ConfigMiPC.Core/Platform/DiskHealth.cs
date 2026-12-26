@@ -25,6 +25,12 @@ internal static class DiskHealth
     private static readonly object Sync = new();
     private static (DateTimeOffset At, int[] Disks)? cached;
 
+    // Windows cuida los SSD él solo salvo que alguien lo haya apagado.
+    internal static bool CareOff()
+    {
+        using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\FileSystem");
+        return key?.GetValue("DisableDeleteNotification") is int value && value != 0;
+    }
     internal static int? NumberOf(string root)
     {
         // Sin pedir lectura ni escritura: basta para preguntar el número y no necesita administrador.

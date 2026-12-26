@@ -70,6 +70,10 @@ public sealed partial class MainWindow
             Render();
             return Task.CompletedTask;
         }, primary: !enabled));
+        var chosen = CleanPlay.Chosen();
+        page.Children.Add(SimpleRow("Jugar limpio", chosen.Length == 0 ? "Elige qué programas cerrar al jugar. Al terminar los vuelvo a abrir."
+            : $"Al jugar cierro {OneClick.Names(chosen.Select(GamingApplications.Friendly).ToArray())}. Al terminar los vuelvo a abrir." + (enabled ? "" : " Activa el modo juego para que funcione."),
+            chosen.Length == 0 ? "Elegir" : "Cambiar", ChooseCleanPlay));
         if (GameList.Running() is string running)
             page.Children.Add(SimpleRow(GameList.Display(running) + " está abierto", "Puedes cerrar programas que estén usando recursos.", "Cerrar programas", CloseHeavyApps, primary: enabled));
         var heading = HomeText("Tus juegos", 18, "#172033", true);
@@ -91,10 +95,39 @@ public sealed partial class MainWindow
             }
             return Task.CompletedTask;
         }));
-        var more = LinkButton("Ver requisitos e historial", () => Open(new("Requisitos e historial", 5, "gaming")));
-        more.HorizontalAlignment = HorizontalAlignment.Left;
-        more.Margin = new Thickness(-12, 6, 0, 0);
-        page.Children.Add(more);
+    }
+    private Task ChooseCleanPlay()
+    {
+        var chosen = CleanPlay.Chosen();
+        var options = GamingApplications.Closable().Select(a => a.Process).Concat(chosen).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (options.Length == 0)
+        {
+            status.Text = "Abre los programas que quieras cerrar al jugar y vuelve a pulsar aquí.";
+            return Task.CompletedTask;
+        }
+        var dialog = new Window { Owner = this, Title = "Jugar limpio", Width = 460, SizeToContent = SizeToContent.Height, MaxHeight = 560, ResizeMode = ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Brush("#F8FAFC"), FontFamily = FontFamily, FontSize = 14, Resources = Resources };
+        var root = new StackPanel { Margin = new Thickness(22, 18, 22, 18) };
+        root.Children.Add(HomeText("¿Qué cierro cuando juegues?", 20, "#172033", true));
+        root.Children.Add(HomeText("Es como pulsar la X. Si tienes algo sin guardar, el programa te preguntará. Salen los que tienes abiertos ahora.", 13, "#64748B"));
+        var boxes = options.Select(p => (Box: new CheckBox { Content = GamingApplications.Friendly(p), IsChecked = chosen.Contains(p, StringComparer.OrdinalIgnoreCase), Margin = new Thickness(0, 10, 0, 0) }, Process: p)).ToArray();
+        foreach (var (box, _) in boxes)
+            root.Children.Add(box);
+        var accept = PrimaryButton("Guardar");
+        accept.HorizontalAlignment = HorizontalAlignment.Right;
+        accept.Margin = new Thickness(0, 18, 0, 0);
+        accept.Click += (_, _) => dialog.DialogResult = true;
+        root.Children.Add(accept);
+        dialog.Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        if (dialog.ShowDialog() != true)
+            return Task.CompletedTask;
+        CleanPlay.Choose(boxes.Where(b => b.Box.IsChecked == true).Select(b => b.Process));
+        // Sin el modo juego activado nadie vigila cuándo abres el juego.
+        if (CleanPlay.Chosen().Length > 0)
+            GameBoostRuntime.Default.SetEnabled(true);
+        Render();
+        status.Text = "Guardado.";
+        return Task.CompletedTask;
     }
     private async Task CloseHeavyApps()
     {
@@ -170,15 +203,38 @@ public sealed partial class MainWindow
                 OneClick.Ignore(["inicio:" + change.Id]);
             })));
         var links = new WrapPanel { Margin = new Thickness(-12, 6, 0, 0) };
+        var unused = new StackPanel();
+        page.Children.Add(unused);
+        _ = ShowUnused(unused);
         links.Children.Add(LinkButton("Desinstalar programas", () => { WindowsQuery.Open("ms-settings:appsfeatures"); return Task.CompletedTask; }));
-        links.Children.Add(LinkButton("Ver detalles", () => Open(new("Ubicación de programas", 10))));
         page.Children.Add(links);
+    }
+    private async Task ShowUnused(StackPanel host)
+    {
+        UnusedProgram[] programs;
+        try
+        {
+            programs = await Task.Run(() => UnusedPrograms.Read(CancellationToken.None));
+        }
+        catch (Exception ex) { System.Diagnostics.Trace.WriteLine("Sin usar: " + ex.Message); return; }
+        if (programs.Length == 0)
+            return;
+        var list = new StackPanel();
+        list.Children.Add(HomeText("Hace meses que no los abres", 16, "#172033", true));
+        list.Children.Add(HomeText("Si ya no los necesitas, puedes desinstalarlos. Tú decides.", 13, "#64748B"));
+        foreach (var program in programs)
+        {
+            var months = Math.Max(3, (int)((DateTime.UtcNow - program.LastUse).TotalDays / 30));
+            list.Children.Add(LineWithButton("●", "#2563EB", $"{program.Name}: hace unos {months} meses.", "Desinstalar", () => { WindowsQuery.Open("ms-settings:appsfeatures"); return Task.CompletedTask; }));
+        }
+        host.Children.Add(HomeCard(list, new Thickness(20, 14, 20, 12), new Thickness(0, 0, 0, 10)));
     }
     private async Task ChangeStartup(string label, Action change)
     {
         await RunDiagnostic(label, async token =>
         {
             await Task.Run(change, token);
+            LocalHistory.Add("Hecho", "Programas de inicio", label.TrimEnd('…') + ": listo.");
             status.Text = "Listo.";
         });
         improvements = null;
@@ -186,7 +242,7 @@ public sealed partial class MainWindow
     }
     private void SimpleSettingsView()
     {
-        var page = SimplePage("Ajustes", "Lo básico. Lo demás está en «Más ajustes».");
+        var page = SimplePage("Ajustes", "Lo básico para que la app te cuide.");
         var care = GuardianStore.Settings();
         if (BuildChannel.IsDevelopment)
             page.Children.Add(SimpleRow("Cuidar mi PC en segundo plano", "Solo en la app instalada. Ahora la abriste con npm start.", "Descargar app", () =>
@@ -216,8 +272,8 @@ public sealed partial class MainWindow
             () => Open(new("Configuración inicial", 3)), primary: target is null));
         page.Children.Add(SimpleRow("Actualizaciones", "Busca si hay una versión nueva.", "Buscar", () => CheckForUpdate(manual: true)));
         var links = new WrapPanel { Margin = new Thickness(-12, 6, 0, 0) };
-        links.Children.Add(LinkButton("Historial", () => Open(new("Historial", 21))));
-        links.Children.Add(LinkButton("Más ajustes", () => Open(new("Preferencias", 24))));
+        links.Children.Add(LinkButton("Qué hizo la app", () => Open(new("Qué hizo la app", 21, "simple"))));
+        links.Children.Add(LinkButton("Herramientas avanzadas", () => Open(new("Preferencias", 24))));
         page.Children.Add(links);
     }
 }

@@ -72,7 +72,7 @@ public sealed partial class MainWindow
     }
     private void ShowUpdateStatus(ReleaseCheck? release)
     {
-        updateNotice.Content = release is { Different: true } ? "Actualización disponible" : "Buscar actualización";
+        updateNotice.Content = release is { Different: true } ? "Actualizar ahora" : "Buscar actualización";
         var result = release is null ? "Publicación pendiente." : release.Different ? "Actualización disponible." : "ConfigMiPC está al día.";
         updateNotice.ToolTip = result + " Pulsa para buscar en GitHub.";
     }

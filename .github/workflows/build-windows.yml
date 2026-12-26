@@ -201,7 +201,7 @@ jobs:
           $dest = Join-Path $env:RUNNER_TEMP ('ConfigMiPC-installed-' + [guid]::NewGuid().ToString('N'))
           $log = Join-Path $env:RUNNER_TEMP 'ConfigMiPC-setup.log'
           Remove-Item Env:DOTNET_BUNDLE_EXTRACT_BASE_DIR -ErrorAction SilentlyContinue
-          $p = Start-Process -FilePath (Join-Path $pwd 'artifacts/ConfigMiPC-Setup.exe') -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=""$dest""","/LOG=""$log""",'/TASKS=desktopicon') -PassThru
+          $p = Start-Process -FilePath (Join-Path $pwd 'artifacts/ConfigMiPC-Setup.exe') -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=""$dest""","/LOG=""$log""") -PassThru
           if (!$p.WaitForExit(180000)) { $p.Kill(); throw 'Tiempo de instalación excedido' }
           if ($p.ExitCode -ne 0) { Get-Content $log -ErrorAction SilentlyContinue; throw "Instalación: $($p.ExitCode)" }
           $exe = Join-Path $dest 'ConfigMiPC.exe'
@@ -243,6 +243,13 @@ jobs:
             if ($app -and !$app.HasExited) { $app.Kill() }
             if (!$launcher.HasExited) { $launcher.Kill() }
           }
+          # npm run instalar sobre una versión ya instalada: actualiza en la misma carpeta y conserva lo demás.
+          [IO.File]::AppendAllText((Join-Path $dest 'PRIMER-USO.md'), 'version anterior')
+          npm run instalar -- --archivo artifacts/ConfigMiPC-Setup.exe --silencioso
+          if ($LASTEXITCODE -ne 0) { throw 'npm run instalar no actualizó la app instalada' }
+          if ((Get-Content -Raw (Join-Path $dest 'PRIMER-USO.md')).Contains('version anterior')) { throw 'La actualización no reemplazó los archivos' }
+          if ((Get-FileHash $exe).Hash -ne (Get-FileHash artifacts/ConfigMiPC.exe).Hash) { throw 'Binario actualizado incorrecto' }
+          Write-Host 'PASS: npm run instalar actualiza encima de la versión instalada'
           $sentinel = Join-Path $dest 'datos-del-usuario.txt'
           Set-Content $sentinel 'conservar'
           $uninstaller = Join-Path $dest 'unins000.exe'

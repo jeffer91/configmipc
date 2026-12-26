@@ -147,7 +147,16 @@ internal static class GameBoostRuntime
         }
         finally { mutex.ReleaseMutex(); }
     }
-    internal static GameBoostEvent Tick(bool allowStart = true) => Exclusive(() => Default.Tick(allowStart), 0);
+    internal static GameBoostEvent Tick(bool allowStart = true) => Exclusive(() =>
+    {
+        var change = Default.Tick(allowStart);
+        if (change == GameBoostEvent.Started)
+            CleanPlay.Start();
+        // También si el juego terminó con la app cerrada.
+        else if (change == GameBoostEvent.Ended || CleanPlay.Waiting && Default.State() is null && GameList.Running() is null)
+            CleanPlay.End();
+        return change;
+    }, 0);
     internal static bool RaiseNow() => Exclusive(Default.RaiseNow, 5000);
     internal static void RestoreNow()
     {

@@ -9,7 +9,7 @@ namespace ConfigMiPC;
 
 public sealed partial class MainWindow
 {
-    // Inicio: un mensaje, los botones «Analizar» y «Optimizar» y cuatro indicadores. Lo técnico está en «Ver detalles».
+    // Inicio: un mensaje, los botones «Analizar» y «Optimizar» y cuatro indicadores. Lo técnico está en Ajustes.
     private void HomeView()
     {
         var page = new StackPanel { MaxWidth = 820, Margin = new Thickness(18, 16, 18, 8) };
@@ -39,7 +39,6 @@ public sealed partial class MainWindow
         }
         var free = Link("Liberar espacio", () => { NavigateRoute(new("Liberar espacio", 4, "analysis")); return Task.CompletedTask; });
         var undo = Link("Deshacer lo último", UndoOneClick);
-        Link("Ver detalles", () => { NavigateRoute(new("Detalles del computador", 1, "monitor")); return Task.CompletedTask; });
         var hero = new StackPanel();
         hero.Children.Add(title);
         hero.Children.Add(detail);

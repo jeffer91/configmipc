@@ -12,9 +12,11 @@ internal static class OneClickTests
         Rules(assert);
         Playing(assert);
         Startup(assert);
+        Watch(assert);
         if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
         {
             RealStartup(assert);
+            RealSpace(assert);
             Real(assert);
         }
     }
@@ -148,6 +150,89 @@ internal static class OneClickTests
         assert(!NoticePolicy.Allows(log, now.AddHours(5), false) && NoticePolicy.Allows(log, now.AddHours(5), true) && NoticePolicy.Allows(log, now.AddHours(25), false),
             "Vigilante: un aviso al día, salvo urgencias");
         assert(!NoticePolicy.Allows(NoticePolicy.Mark(log, now, true), now.AddHours(5), true), "Vigilante: lo urgente tampoco se repite");
+    }
+    private static void Watch(Action<bool, string> assert)
+    {
+        const long G = 1073741824;
+        var now = new DateTimeOffset(2026, 12, 26, 12, 0, 0, TimeSpan.Zero);
+        StartupProgram Program(string id, StartupAdvice advice = StartupAdvice.Remove) => new(id, id, advice, "");
+        var calm = new CareFacts(null, new() { ["C"] = 0 }, [Program("a")], [], 40 * G, 0, false);
+        var (first, memory) = Care.Decide(calm, CareMemory.Empty, now);
+        assert(first.Length == 0 && Care.Status(calm).Level == CareLevel.Good, "Avisos: si todo va bien, silencio y verde");
+        var (added, after) = Care.Decide(calm with { Startup = [Program("a"), Program("Spotify"), Program("x", StartupAdvice.Keep)] }, memory, now.AddHours(6));
+        assert(added.Length == 1 && added[0] is { Page: "programas" } && added[0].Text.StartsWith("Spotify"), "Avisos: programa nuevo al encender");
+        assert(Care.Decide(calm with { Startup = [Program("a"), Program("Spotify")] }, after, now.AddHours(12)).Notices.Length == 0, "Avisos: no repite lo ya dicho");
+        var bad = calm with { BrakedAt = .8, DiskErrors = new() { ["C"] = 16 }, Problems = ["Uno", "Dos"], LostBytes = 6 * G };
+        var (many, told) = Care.Decide(bad, memory, now.AddHours(6));
+        assert(many.Length == 2 && many.Count(n => n.Urgent) == 1 && many[0].Text.Contains("prueba") && Care.Status(bad).Level == CareLevel.Urgent, "Avisos: uno urgente y uno normal como máximo");
+        var (later, _) = Care.Decide(bad, told, now.AddHours(12));
+        assert(later.All(n => n.Key != "procesador") && later.Any(n => n.Key.StartsWith("disco-C")), "Avisos: lo pendiente sale después, sin repetir");
+        assert(Care.Decide(calm, memory, now.AddDays(8)).Notices is [{ Key: "semana" }] && Care.Decide(calm, memory, now.AddDays(6)).Notices.Length == 0, "Avisos: resumen una vez por semana");
+        var swell = new MemoryWatch();
+        (string Process, long Bytes)? alarm = null;
+        for (int i = 0; i <= 14; i++)
+            alarm ??= swell.Observe(new Dictionary<string, long> { ["hincha"] = G + i * G / 4, ["normal"] = 3 * G + i % 2 * G }, now.AddMinutes(i * 5));
+        assert(alarm is { Process: "hincha" }, "Memoria: avisa del programa que no deja de crecer");
+        assert(CpuTest.Verdict(new(.8, true), new(3, false)).Title.Contains("cargador") && CpuTest.Verdict(new(.8, true), new(.8, true)).Title == "No es el cargador" && CpuTest.Verdict(new(3, false), new(3, false)).Title == "Ahora va bien",
+            "Prueba del procesador: distingue cargador y laptop");
+        assert(UnusedPrograms.Decode("Uryyb.rkr") == "Hello.exe" && UnusedPrograms.Expand(@"{6D809377-6AF0-444B-8957-A3773F02200E}\A\b.exe").EndsWith(@"\A\b.exe") && !UnusedPrograms.Expand(@"{6D809377-6AF0-444B-8957-A3773F02200E}\A").StartsWith('{'), "Sin usar: lee el registro de uso de Windows");
+        var today = new DateTime(2026, 12, 26, 0, 0, 0, DateTimeKind.Utc);
+        var unused = UnusedPrograms.Match([new("1", "Viejo", "", @"C:\Viejo\"), new("2", "Nuevo", "", @"C:\Nuevo"), new("3", "Sin dato", "", @"C:\Otro"), new("4", "Raíz", "", @"C:\")],
+            new Dictionary<string, DateTime> { [@"C:\Viejo\v.exe"] = today.AddDays(-200), [@"C:\Nuevo\n.exe"] = today.AddDays(-3) }, today);
+        assert(unused.Length == 1 && unused[0].Name == "Viejo", "Sin usar: solo afirma lo que sabe");
+        var folder = Path.Combine(Path.GetTempPath(), "ConfigMiPC-cache-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            foreach (var part in new[] { @"Default\Cache\Cache_Data", @"Default\Code Cache", @"Default\Local Storage", @"Profile 1\Cache", @"Otra\Cache", "ShaderCache" })
+                Directory.CreateDirectory(Path.Combine(folder, part));
+            var caches = SpaceCleaner.CacheFolders(folder).Select(c => Path.GetRelativePath(folder, c)).Order().ToArray();
+            assert(caches.SequenceEqual([@"Default\Cache", @"Default\Code Cache", @"Profile 1\Cache", "ShaderCache"]), "Limpieza: solo cachés, nunca datos del navegador · " + string.Join(", ", caches));
+            var updater = Path.Combine(folder, "app-updater");
+            Directory.CreateDirectory(Path.Combine(updater, "pending"));
+            foreach (var name in new[] { "installer.exe", @"pending\viejo.exe", @"pending\nuevo.exe", "datos.json" })
+                File.WriteAllText(Path.Combine(updater, name), "x");
+            foreach (var name in new[] { "installer.exe", @"pending\viejo.exe", "datos.json" })
+            {
+                File.SetCreationTimeUtc(Path.Combine(updater, name), DateTime.UtcNow.AddDays(-9));
+                File.SetLastWriteTimeUtc(Path.Combine(updater, name), DateTime.UtcNow.AddDays(-9));
+            }
+            assert(SpaceCleaner.Installers(folder).Select(f => f.Name).Order().SequenceEqual(["installer.exe", "viejo.exe"]), "Limpieza: instaladores viejos sí, recientes y datos no");
+        }
+        finally { Directory.Delete(folder, true); }
+        using var icon = typeof(ConfigMiPC.MainWindow).Assembly.GetManifestResourceStream("ConfigMiPC.icono.ico");
+        assert(icon is { Length: > 1000 }, "Logo: incluido en la app");
+    }
+    // Windows desechable de GitHub: cerrar y reabrir un programa, segundo plano con directiva y limpieza de instaladores.
+    private static void RealSpace(Action<bool, string> assert)
+    {
+        var updater = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "prueba-configmipc-updater");
+        try
+        {
+            Directory.CreateDirectory(updater);
+            var file = Path.Combine(updater, "installer.exe");
+            using (var stream = File.Create(file))
+                stream.SetLength(120L * 1048576);
+            File.SetCreationTimeUtc(file, DateTime.UtcNow.AddDays(-9));
+            File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddDays(-9));
+            var item = SpaceCleaner.Find(CancellationToken.None).Single(i => i.Key == SpaceCleaner.Key + "instaladores");
+            assert(File.Exists(file) && item.Bytes >= 120L * 1048576, "Limpieza real: buscar solo mira");
+            var result = OneClick.Apply([item], CancellationToken.None);
+            assert(result.Pending.Length == 0 && !File.Exists(file) && result.Done.Length == 1 && result.Space is not null, "Limpieza real: borra y muestra el antes y después · " + result.Space + string.Join(" | ", result.Pending));
+        }
+        finally { Directory.Delete(updater, true); }
+        const string policy = @"SOFTWARE\Policies\BraveSoftware\Brave";
+        using var machine = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Registry64);
+        BackgroundApps.Set("brave", true);
+        using (var key = machine.OpenSubKey(policy))
+            assert(key?.GetValue("BackgroundModeEnabled") is 0, "Segundo plano real: se apaga");
+        BackgroundApps.Set("brave", false);
+        using (var key = machine.OpenSubKey(policy))
+            assert(key?.GetValue("BackgroundModeEnabled") is null, "Segundo plano real: vuelve a como estaba");
+        assert(ProcessTable.Memory().Values.Any(m => m > 10L * 1048576), "Memoria real: lee lo que gasta cada programa");
+        assert(UserIdle.Time() >= TimeSpan.Zero && !DiskHealth.CareOff(), "Disco real: mantenimiento del SSD comprobado");
+        Console.WriteLine("SIN USAR: " + string.Join(", ", UnusedPrograms.Read(CancellationToken.None).Select(p => p.Name)));
+        var facts = Care.Read(OneClick.Review(CancellationToken.None, 5), [], CancellationToken.None);
+        Console.WriteLine($"CUIDADO: {Care.Status(facts)} · {string.Join(" | ", facts.Problems)}");
     }
     private static void Startup(Action<bool, string> assert)
     {

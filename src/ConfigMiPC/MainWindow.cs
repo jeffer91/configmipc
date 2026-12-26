@@ -12,7 +12,7 @@ public sealed partial class MainWindow : Window
     private bool externalOperation;
     private int renderedIndex = -1, requestedIndex = -1;
     private bool restoringSelection, refreshDeferred;
-    private string guardianSection = "";
+    private string guardianSection = "", resultPage = "";
     private NavigationRoute? deferredRoute;
     private bool choosingRoute;
     private readonly Dictionary<string, Button> areaButtons = new();
@@ -42,8 +42,17 @@ public sealed partial class MainWindow : Window
         updateNotice.Foreground = Brush("#64748B");
         DockPanel.SetDock(updateNotice, Dock.Right);
         header.Children.Add(updateNotice);
+        var logo = new Image { Width = 26, Height = 26, Margin = new Thickness(20, 6, 0, 6), VerticalAlignment = VerticalAlignment.Center };
+        if (typeof(MainWindow).Assembly.GetManifestResourceStream("ConfigMiPC.icono.ico") is { } picture)
+            using (picture)
+            {
+                var frames = new System.Windows.Media.Imaging.IconBitmapDecoder(picture, System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad).Frames;
+                logo.Source = frames.OrderByDescending(f => f.PixelWidth).First();
+                Icon = logo.Source;
+            }
+        header.Children.Add(logo);
         header.Children.Add(new TextBlock { Text = "ConfigMiPC", Foreground = Brush("#172033"), FontSize = 17,
-FontWeight = FontWeights.SemiBold, Padding = new Thickness(24, 8, 4, 8), VerticalAlignment = VerticalAlignment.Center,
+FontWeight = FontWeights.SemiBold, Padding = new Thickness(10, 8, 4, 8), VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis });
         DockPanel.SetDock(header, Dock.Top);
         root.Children.Add(header);
@@ -238,7 +247,7 @@ status.Text = "Hay una operación activa. Cancela la consulta o termina el insta
         choosingRoute = true;
         try
         {
-            guardianSection = route.Module is 1 or 4 or 5 or 10 or 15 or 24 ? route.Section : "";
+            guardianSection = route.Module is 1 or 4 or 5 or 10 or 15 or 21 or 24 ? route.Section : "";
             if (menu.SelectedIndex == route.Module - 1)
                 Render();
             else
@@ -260,7 +269,7 @@ r.Module == module && r.Section == guardianSection), MinWidth = 220, MaxWidth = 
         DockPanel.SetDock(selector, Dock.Right);
         heading.Children.Add(selector);
     }
-    private static bool IsSimple(int module, string section) => (module, section) is (1, "") or (4, "analysis") or (5, "games") or (10, "start") or (24, "simple");
+    private static bool IsSimple(int module, string section) => (module, section) is (1, "") or (4, "analysis") or (5, "games") or (10, "start") or (24, "simple") or (21, "simple");
     private void Render()
     {
         if (restoringSelection)
@@ -288,8 +297,9 @@ r.Module == module && r.Section == guardianSection), MinWidth = 220, MaxWidth = 
         renderError = null;
         dashboardTimer?.Stop();
         refreshHome = null;
-        if (module.Id != 1 || guardianSection != "")
+        if (module.Id + guardianSection != resultPage)
         {
+            resultPage = module.Id + guardianSection;
             homeResult = null;
             steps.Clear();
         }
@@ -314,6 +324,9 @@ r.Module == module && r.Section == guardianSection), MinWidth = 220, MaxWidth = 
                         break;
                     case 10:
                         StartupHomeView();
+                        break;
+                    case 21:
+                        DoneView();
                         break;
                     default:
                         SimpleSettingsView();

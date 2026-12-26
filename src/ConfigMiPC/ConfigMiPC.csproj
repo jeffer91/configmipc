@@ -11,11 +11,15 @@
     <Version>1.0.0-rc.14</Version>
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>icono.ico</ApplicationIcon>
     <!-- Only `npm start` sets this to true; published builds stay false. -->
     <ConfigMiPCDevelopment Condition="'$(ConfigMiPCDevelopment)' != 'true'">false</ConfigMiPCDevelopment>
   </PropertyGroup>
   <ItemGroup>
     <AssemblyMetadata Include="ConfigMiPC.Development" Value="$(ConfigMiPCDevelopment)" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="icono.ico" LogicalName="ConfigMiPC.icono.ico" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../ConfigMiPC.Core/ConfigMiPC.Core.csproj" />

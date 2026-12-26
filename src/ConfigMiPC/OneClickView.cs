@@ -183,25 +183,47 @@ public sealed partial class MainWindow
         if (improvements is not { } review)
             return;
         foreach (var problem in review.Top)
-        {
-            var words = new StackPanel { Margin = new Thickness(8, 0, 0, 0) };
-            words.Children.Add(HomeText(problem.Title, 16, "#172033", true));
-            words.Children.Add(HomeText(problem.Fix, 13, "#64748B"));
-            var paths = problem.Items.SelectMany(i => i.Paths ?? []).Take(20).ToArray();
-            var box = new CheckBox { Content = words, IsChecked = problem.Suggested, VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 7, 0, 7),
-                ToolTip = paths.Length == 0 ? null : string.Join("\n", paths) };
-            System.Windows.Automation.AutomationProperties.SetName(box, problem.Title);
-            host.Children.Add(box);
-            problemBoxes.Add((box, problem));
-        }
+            host.Children.Add(ProblemBox(problem));
         problemsShownAt = DateTimeOffset.Now;
         var more = review.Problems.Length - review.Top.Length;
         if (more > 0)
             host.Children.Add(HomeText(more == 1 ? "Hay 1 más. Saldrá cuando termines con estos." : $"Hay {more} más. Saldrán cuando termines con estos.", 13, "#64748B"));
         // Sin problemas se cuenta todo lo revisado; con problemas, solo lo que no se pudo comprobar.
         foreach (var line in review.Lines.Where(l => review.Problems.Length == 0 || l.State is ReviewState.Unknown or ReviewState.Manual))
-            host.Children.Add(MarkedRow(line.State == ReviewState.Good ? "✓" : "!", line.State == ReviewState.Good ? "#15803D" : "#B45309",
-                HomeText($"{line.Area}: {line.Text}", 14, "#475569")));
+        {
+            var (mark, color) = line.State == ReviewState.Good ? ("✓", "#15803D") : ("!", "#B45309");
+            // Cada aviso lleva a donde se arregla.
+            if (line.Page == "procesador" && review.BrakedAt is not null)
+                host.Children.Add(LineWithButton(mark, color, $"{line.Area}: {line.Text}", "Hacer la prueba", () => ShowCpuTest()));
+            else if (line.Page is "programas" or "espacio" or "juegos")
+                host.Children.Add(LineWithButton(mark, color, $"{line.Area}: {line.Text}", "Ver", () => { OpenPage(line.Page); return Task.CompletedTask; }));
+            else
+                host.Children.Add(MarkedRow(mark, color, HomeText($"{line.Area}: {line.Text}", 14, "#475569")));
+        }
+    }
+    private CheckBox ProblemBox(OneClickProblem problem)
+    {
+        var words = new StackPanel { Margin = new Thickness(8, 0, 0, 0) };
+        words.Children.Add(HomeText(problem.Title, 16, "#172033", true));
+        words.Children.Add(HomeText(problem.Fix, 13, "#64748B"));
+        var paths = problem.Items.SelectMany(i => i.Paths ?? []).Take(20).ToArray();
+        var box = new CheckBox { Content = words, IsChecked = problem.Suggested, VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 7, 0, 7),
+            ToolTip = paths.Length == 0 ? null : string.Join("\n", paths) };
+        System.Windows.Automation.AutomationProperties.SetName(box, problem.Title);
+        problemBoxes.Add((box, problem));
+        return box;
+    }
+    private DockPanel LineWithButton(string mark, string color, string text, string label, Func<Task> work)
+    {
+        var body = new DockPanel();
+        var button = LinkButton(label, work);
+        button.Padding = new Thickness(10, 2, 10, 2);
+        button.VerticalAlignment = VerticalAlignment.Top;
+        System.Windows.Automation.AutomationProperties.SetName(button, label + ": " + text);
+        DockPanel.SetDock(button, Dock.Right);
+        body.Children.Add(button);
+        body.Children.Add(HomeText(text, 14, "#475569"));
+        return MarkedRow(mark, color, body);
     }
     private async Task UndoOneClick()
     {
@@ -256,7 +278,7 @@ public sealed partial class MainWindow
             if (!ok)
                 throw new InvalidOperationException("Prueba de clics: " + what + $" · título «{homeResult?.Title}» · estado «{status.Text}»");
         }
-        async Task Click(string label)
+        async Task Click(string label, int seconds = 120)
         {
             var button = Find<Button>(content).FirstOrDefault(b => b.Content as string == label && b.Visibility == Visibility.Visible);
             Require(button is not null, "falta el botón " + label);
@@ -265,7 +287,7 @@ public sealed partial class MainWindow
             do
             {
                 await Task.Delay(500);
-                Require(watch.Elapsed < TimeSpan.FromSeconds(120), "no terminó " + label);
+                Require(watch.Elapsed < TimeSpan.FromSeconds(seconds), "no terminó " + label);
             }
             while (OperationActive || OwnedWindows.Count > 0);
             await Task.Delay(500);
@@ -315,6 +337,36 @@ public sealed partial class MainWindow
             Require(!Starts(), "el programa debía salir del encendido");
             await Click("Deshacer lo último");
             Require(homeResult?.Title == "Deshecho" && Starts(), "deshacer debe devolverlo");
+            var plugged = true;
+            string? verdict = null;
+            await ShowCpuTest(() => plugged, (_, _) => new CpuSpeed(plugged ? .8 : 3.2, plugged), text => { plugged = false; if (text is not null) verdict = text; }, 0);
+            Require(verdict == "Es el cargador o su conexión", "la prueba del procesador debe dar la causa: " + verdict);
+            OpenPage("espacio");
+            await Task.Delay(400);
+            Capture("espacio-antes");
+            seen.Clear();
+            if (GamingSession.Playing() is null)
+            {
+                await Click("Buscar qué liberar", 400);
+                Require(space is { Lines.Length: 4 } && seen.Count >= 4 && homeResult is null, "buscar espacio debe terminar y mostrar sus pasos: " + string.Join(" | ", seen));
+                Capture("espacio-lista");
+                foreach (var (box, _) in problemBoxes)
+                    box.IsChecked = false;
+                if (problemBoxes.Count > 0)
+                {
+                    await Click("Liberar espacio");
+                    Require(homeResult?.Title == "Marca lo que quieres liberar", "sin nada marcado no se libera nada");
+                }
+            }
+            else
+            {
+                await Click("Buscar qué liberar");
+                Require(homeResult?.Title == "Lo hacemos cuando termines", "jugando, medir el disco espera");
+            }
+            NavigateRoute(new("Qué hizo la app", 21, "simple"));
+            await Task.Delay(300);
+            Require(renderError is null or "", "historial: " + renderError);
+            Capture("historial");
             foreach (var page in new[] { "espacio", "programas", "juegos", "inicio" })
             {
                 OpenPage(page);

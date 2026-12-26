@@ -12,7 +12,7 @@ DefaultDirName={code:DefaultDestination}
 DefaultGroupName=ConfigMiPC
 DisableProgramGroupPage=yes
 DisableDirPage=no
-UsePreviousAppDir=no
+UsePreviousAppDir=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 MinVersion=10.0.22000
@@ -21,18 +21,15 @@ OutputBaseFilename=ConfigMiPC-Setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=..\src\ConfigMiPC\icono.ico
 UninstallDisplayIcon={app}\ConfigMiPC.exe
 CloseApplications=no
 RestartApplications=no
 AppMutex=Local\ConfigMiPC.ApplicationRunning
 SetupMutex=Local\ConfigMiPC.Setup
-InfoBeforeFile=before.txt
 
 [Languages]
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
-
-[Tasks]
-Name: "desktopicon"; Description: "Crear acceso directo en el escritorio"; GroupDescription: "Accesos directos:"; Flags: unchecked
 
 [Files]
 Source: "..\artifacts\ConfigMiPC.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -42,7 +39,10 @@ Source: "..\artifacts\Abrir-ConfigMiPC.cmd"; DestDir: "{app}"; Flags: ignorevers
 
 [Icons]
 Name: "{userprograms}\ConfigMiPC"; Filename: "{app}\Abrir-ConfigMiPC.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\ConfigMiPC.exe"; Flags: runminimized
-Name: "{userdesktop}\ConfigMiPC"; Filename: "{app}\Abrir-ConfigMiPC.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\ConfigMiPC.exe"; Flags: runminimized; Tasks: desktopicon
+Name: "{userdesktop}\ConfigMiPC"; Filename: "{app}\Abrir-ConfigMiPC.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\ConfigMiPC.exe"; Flags: runminimized
+
+[Run]
+Filename: "{app}\ConfigMiPC.exe"; Parameters: "--after-install"; WorkingDir: "{app}"; Description: "Abrir ConfigMiPC"; Flags: postinstall nowait skipifsilent
 
 [Code]
 function DriveType(Root: String): Cardinal;
@@ -73,6 +73,15 @@ begin
     if FreeBytes >= 1073741824 then Result := 'D:\Programas\ConfigMiPC';
 end;
 
+// Carpeta donde ya está instalada: ahí sí se puede actualizar encima.
+function Installed(Path: String): Boolean;
+var
+  Previous: String;
+begin
+  Result := RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\ConfigMiPC.Jeff_is1', 'Inno Setup: App Path', Previous)
+    and (CompareText(RemoveBackslashUnlessRoot(Previous), RemoveBackslashUnlessRoot(Path)) = 0) and FileExists(AddBackslash(Path) + 'ConfigMiPC.exe');
+end;
+
 function DestinationProblem(Path: String): String;
 var
   Root, P, Parent: String;
@@ -97,7 +106,7 @@ begin
     if (Parent = '') or (Parent = P) then Exit;
     P := Parent;
   end;
-  if DirExists(Path) then begin
+  if DirExists(Path) and not Installed(Path) then begin
     if FindFirst(AddBackslash(Path) + '*', R) then begin
       try
         repeat
@@ -133,10 +142,12 @@ function InitializeSetup(): Boolean;
 begin
   Result := AppNotRunning();
   if not Result then MsgBox('Cierra ConfigMiPC y desactiva Guardian antes de instalar. No se cerrará ningún proceso automáticamente.', mbError, MB_OK);
-  if Result and RegKeyExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\ConfigMiPC.Jeff_is1') then begin
-    MsgBox('Ya existe una instalación registrada. Utiliza el actualizador de ConfigMiPC o desinstala primero desde Windows. Se conservan las preferencias.', mbError, MB_OK);
-    Result := False;
-  end;
+end;
+
+// Si la carpeta propuesta sirve, no se pregunta: solo queda pulsar «Instalar».
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := (PageID = wpSelectDir) and (DestinationProblem(WizardDirValue) = '');
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;

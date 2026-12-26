@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "node scripts/start.cjs",
+    "instalar": "node scripts/instalar.cjs",
     "verify": "node scripts/start.cjs --verify-ui",
     "portable": "powershell.exe -NoLogo -NoProfile -ExecutionPolicy RemoteSigned -File Iniciar.ps1"
   }
