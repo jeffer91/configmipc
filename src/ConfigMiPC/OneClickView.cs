@@ -340,6 +340,19 @@ public sealed partial class MainWindow
             var plugged = true;
             string? verdict = null;
             await ShowCpuTest(() => plugged, (_, _) => new CpuSpeed(plugged ? .8 : 3.2, plugged), text => { plugged = false; if (text is not null) verdict = text; }, 0);
+            // Igual que una persona: lee el resultado y pulsa «Entendido»; otra vez, cancela a medias.
+            void CloseTest()
+            {
+                Find<Button>(OwnedWindows[0]).Single(b => b.IsCancel).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                Require(OwnedWindows.Count == 0 && IsEnabled, "la prueba del procesador debe cerrarse y devolver la ventana");
+            }
+            await Task.Delay(1200);
+            CloseTest();
+            var halfway = ShowCpuTest(() => true, (_, _) => new CpuSpeed(.8, true), _ => { }, 0);
+            await Task.Delay(1500);
+            Find<Button>(OwnedWindows[0]).Single(b => b.IsCancel).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            await halfway;
+            Require(OwnedWindows.Count == 0 && IsEnabled, "cancelar la prueba a medias debe devolver la ventana");
             Require(verdict == "Es el cargador o su conexión", "la prueba del procesador debe dar la causa: " + verdict);
             OpenPage("espacio");
             await Task.Delay(400);

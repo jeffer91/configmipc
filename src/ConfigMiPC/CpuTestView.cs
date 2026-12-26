@@ -13,7 +13,8 @@ public sealed partial class MainWindow
     {
         power ??= WindowsPowerPlatform.Instance.OnAcPower;
         measure ??= (_, token) => CpuTest.Measure(token);
-        using var stop = new CancellationTokenSource();
+        // La ventana sigue abierta con el resultado después de terminar: cerrarla entonces no debe fallar.
+        var stop = new CancellationTokenSource();
         var dialog = new Window { Owner = this, Title = "Prueba del procesador", Width = 520, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Background = Brush("#F8FAFC"), FontFamily = FontFamily, FontSize = 14, Resources = Resources, Icon = Icon };
         var root = new StackPanel { Margin = new Thickness(24, 20, 24, 20) };
@@ -68,8 +69,6 @@ public sealed partial class MainWindow
             IsEnabled = true;
             bar.Visibility = Visibility.Collapsed;
             close.Content = "Entendido";
-            if (told is not null)
-                dialog.Close();
         }
     }
     // Lo que hizo la app, en palabras sencillas y lo último primero.
