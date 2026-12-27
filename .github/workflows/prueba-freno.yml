@@ -1,0 +1,54 @@
+name: Prueba temporal del freno
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  prueba:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-latest]
+        copia: [1, 2]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Controlador
+        shell: pwsh
+        run: |
+          Write-Host "RES CPU: $((Get-CimInstance Win32_Processor | Select-Object -First 1).Name) $((bcdedit /enum '{current}' | Select-String testsigning))"
+          ./src/Freno/compilar.ps1 "$pwd\freno.sys"
+          ./src/Freno/compilar.ps1 "$pwd\variante.sys" '/DPRUEBA'
+          foreach ($f in 'freno','variante') { foreach ($p in 0,1) {
+            sc.exe create FrenoPrueba type= kernel start= demand binPath= "$pwd\$f.sys" | Out-Null
+            $k = 'HKLM:\SYSTEM\CurrentControlSet\Services\FrenoPrueba'
+            Set-ItemProperty $k Poner $p -Type DWord
+            sc.exe start FrenoPrueba | Out-Null; $c = $LASTEXITCODE
+            $v = Get-ItemProperty $k
+            sc.exe stop FrenoPrueba | Out-Null; $s = $LASTEXITCODE
+            sc.exe delete FrenoPrueba | Out-Null
+            Write-Host "RES $f poner=$p inicio=$c parar=$s borrar=$LASTEXITCODE antes=$($v.Antes) despues=$($v.Despues)"
+          } }
+          if ('${{ matrix.os }}${{ matrix.copia }}' -eq 'windows-20221') {
+            Write-Host "SHA:$((Get-FileHash freno.sys).Hash)"
+            $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$pwd\freno.sys"))
+            for ($i = 0; $i -lt $b.Length; $i += 4000) { Write-Host ('SYS:' + $b.Substring($i, [Math]::Min(4000, $b.Length - $i))) }
+          }
+          exit 0
+      - name: PawnIO instalar y quitar
+        if: always()
+        shell: pwsh
+        run: |
+          curl.exe -sSLO https://github.com/namazso/PawnIO.Setup/releases/download/2.2.0/PawnIO_setup.exe
+          Write-Host "RES hash $((Get-FileHash PawnIO_setup.exe).Hash)"
+          $r = Invoke-WebRequest https://github.com/namazso/PawnIO.Modules/releases/latest
+          Write-Host "RES ultimo modulo $($r.BaseResponse.RequestMessage.RequestUri)"
+          $p = Start-Process .\PawnIO_setup.exe -ArgumentList '-install','-silent' -PassThru; $null = $p.WaitForExit(90000)
+          Write-Host "RES instalar $($p.ExitCode)"
+          Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName -like '*Pawn*' | ForEach-Object { Write-Host "RES desinstalador $($_.PSPath -replace '.*::','') | $($_.DisplayVersion) | $($_.UninstallString) | $($_.QuietUninstallString)" }
+          Get-ChildItem "$env:ProgramFiles\PawnIO" | ForEach-Object { Write-Host "RES archivo $($_.Name)" }
+          $p = Start-Process .\PawnIO_setup.exe -ArgumentList '-uninstall','-silent' -PassThru; $ok = $p.WaitForExit(90000)
+          Start-Sleep 2
+          sc.exe query PawnIO | Out-Null
+          Write-Host "RES quitar termino=$ok codigo=$($p.ExitCode) servicio=$LASTEXITCODE carpeta=$(Test-Path "$env:ProgramFiles\PawnIO")"
+          exit 0
