@@ -7,23 +7,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        copia: [1, 2, 3, 4, 5, 6, 7, 8]
+        copia: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     runs-on: windows-latest
-    timeout-minutes: 12
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
       - shell: pwsh
         run: |
-          Write-Host "RES CPU: $((Get-CimInstance Win32_Processor | Select-Object -First 1).Name)"
-          dotnet build src/ConfigMiPC/ConfigMiPC.csproj -c Release -v:q -nologo
-          $report = Join-Path ([IO.Path]::GetTempPath()) 'configmipc-freno.txt'
-          $p = Start-Process (Get-ChildItem src/ConfigMiPC/bin/Release -Recurse -Filter ConfigMiPC.exe | Select-Object -First 1).FullName -ArgumentList '--verify-freno' -PassThru
-          $null = $p.WaitForExit(200000)
-          Write-Host "RES codigo $($p.ExitCode)"
-          Get-Content $report,(Join-Path $env:LOCALAPPDATA 'ConfigMiPC/startup-error.log') -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "RES $_" }
-          Start-Sleep 3
-          Write-Host "RES carpeta=$(Test-Path "$env:ProgramFiles\PawnIO") propio=$([bool](Get-Service ConfigMiPCFreno -ErrorAction SilentlyContinue)) pawn=$((Get-Service PawnIO -ErrorAction SilentlyContinue).Status) temporales=$(@(Get-ChildItem "$env:SystemRoot\Temp" -Filter 'ConfigMiPC-*').Count)"
+          $cpu = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
+          Write-Host "RES CPU: $cpu"
+          if ($cpu -notlike '*INTEL*') { exit 0 }
+          foreach ($p in 1,0,1,0) {
+            sc.exe create FrenoPrueba type= kernel start= demand binPath= "$pwd\src\ConfigMiPC.Core\Features\Freno\freno.sys" | Out-Null
+            $k = 'HKLM:\SYSTEM\CurrentControlSet\Services\FrenoPrueba'
+            Set-ItemProperty $k Poner $p -Type DWord
+            sc.exe start FrenoPrueba | Out-Null; $c = $LASTEXITCODE
+            $v = Get-ItemProperty $k
+            sc.exe stop FrenoPrueba | Out-Null; sc.exe delete FrenoPrueba | Out-Null
+            Write-Host "RES poner=$p inicio=$c antes=$($v.Antes) despues=$($v.Despues)"
+          }
           exit 0
