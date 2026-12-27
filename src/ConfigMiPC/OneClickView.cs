@@ -24,6 +24,8 @@ public sealed partial class MainWindow
     private Diagnosis? remaining;
     // Resumen de la última partida, hasta que lo ves.
     private MatchReport? match;
+    // Solo cambia en la prueba automática.
+    private Func<Task>? releaseBrake;
 
     internal void OpenPage(string page)
     {
@@ -118,15 +120,23 @@ public sealed partial class MainWindow
         if (OperationActive)
             return;
         // Si abriste o cerraste un juego desde el análisis, la lista ya no sirve.
-        if (steps.Count > 0 || problemBoxes.Count == 0 || improvements?.Playing != GamingSession.Playing() || DateTimeOffset.Now - problemsShownAt < TimeSpan.FromSeconds(1))
+        if (steps.Count > 0 || problemBoxes.Count == 0 && improvements?.Cause is null || improvements?.Playing != GamingSession.Playing() || DateTimeOffset.Now - problemsShownAt < TimeSpan.FromSeconds(1))
         {
             await AnalyzeFlow();
             return;
         }
         var marked = problemBoxes.Where(b => b.Box.IsChecked == true).Select(b => b.Problem).ToArray();
+        // El freno del procesador es lo primero. Jugando no se interrumpe lo que sí se puede corregir.
+        if (improvements?.Cause is { Next: NextStep.Release } && (marked.Length == 0 || improvements.Playing is null))
+        {
+            await (releaseBrake?.Invoke() ?? ShowBrakeFix());
+            if (marked.Length == 0)
+                return;
+        }
         if (marked.Length == 0)
         {
-            homeResult = ("Marca lo que quieres corregir", "No hay ningún problema marcado abajo.");
+            homeResult = improvements?.Cause is null ? ("Marca lo que quieres corregir", "Pon ✓ en la casilla de lo que quieras y pulsa Optimizar.")
+                : ("Falta algo que te toca a ti", "El procesador no lo puedo arreglar yo ahora. Abajo te digo qué hacer.");
             refreshHome?.Invoke();
             return;
         }
@@ -336,6 +346,29 @@ public sealed partial class MainWindow
         refreshHome?.Invoke();
         await Task.Delay(300);
         require(find("Quitar el freno") is not null, "falta el botón Quitar el freno");
+        // Optimizar también lleva a quitar el freno, aunque no haya ninguna casilla marcada.
+        int asked = 0;
+        releaseBrake = () => { asked++; return Task.CompletedTask; };
+        await Task.Delay(1100);
+        Press(find("Optimizar"), "el botón Optimizar");
+        await Task.Delay(500);
+        releaseBrake = null;
+        require(asked == 1 && improvements?.Cause is not null && steps.Count == 0, "Optimizar debe quitar el freno");
+        var offered = improvements;
+        improvements = offered with { Cause = BrakeCause.Explain(new(.8, true, 100, Trial: new(DateTimeOffset.Now, true, false), ResetDone: true, Tried: true)) };
+        refreshHome?.Invoke();
+        await Task.Delay(1200);
+        Press(find("Optimizar"), "el botón Optimizar");
+        await Task.Delay(500);
+        require(homeResult?.Title == "Falta algo que te toca a ti" && Says("Ya probé a quitar el freno"), "si no se pudo, Optimizar debe decir qué falta");
+        capture("frenado-falta");
+        BrakeGone(3.9);
+        await Task.Delay(300);
+        require(improvements is { BrakedAt: null, Cause: null } && Says("El procesador ya no está frenado") && !Says("El procesador va a"), "al quitar el freno, Inicio debe dejar de avisar");
+        homeResult = null;
+        improvements = offered;
+        refreshHome?.Invoke();
+        await Task.Delay(300);
         capture("frenado-quitar");
         async Task Fix(string shot, string expected, BrakeFixResult answer)
         {

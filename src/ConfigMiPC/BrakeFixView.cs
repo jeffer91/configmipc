@@ -6,6 +6,16 @@ namespace ConfigMiPC;
 
 public sealed partial class MainWindow
 {
+    // Inicio deja de avisar en cuanto se comprueba que va bien.
+    private void BrakeGone(double? speed)
+    {
+        remaining = null;
+        if (improvements is { } review)
+            improvements = review with { BrakedAt = null, Cause = null, Lines = review.Lines.Where(l => l.Page != "procesador").ToArray() };
+        homeResult = ("El procesador ya no está frenado", speed is double now ? $"Ahora va a {now:N1} GHz." : "Va a buena velocidad.");
+        steps.Clear();
+        refreshHome?.Invoke();
+    }
     // Un botón: prueba las dos formas, enseña cada paso y dice cuál quedó. Los parámetros solo cambian en la prueba automática.
     private Task ShowBrakeFix(Func<Action<string>, CancellationToken, Task<BrakeFixResult?>>? ask = null, bool? plugged = null, Action<string>? told = null)
     {
@@ -51,6 +61,7 @@ public sealed partial class MainWindow
                 {
                     title.Text = "Ahora va bien";
                     detail.Text = "El procesador no está frenado. No hace falta tocar nada.";
+                    BrakeGone(null);
                     return;
                 }
                 var result = await ask(step => Dispatcher.Invoke(() => list.Children.Add(MarkedRow("•", "#2563EB", HomeText(step, 14, "#475569")))), stop.Token)
@@ -88,7 +99,11 @@ public sealed partial class MainWindow
                     }));
                 told?.Invoke(title.Text);
                 if (real)
+                {
+                    if (result.Chosen is not null)
+                        BrakeGone(result.After);
                     await RefreshCause();
+                }
             }
             catch (OperationCanceledException) { }
             catch (Exception ex)
