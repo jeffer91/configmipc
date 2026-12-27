@@ -15,6 +15,7 @@ internal static class OneClickTests
         Watch(assert);
         Diagnose(assert);
         Match(assert);
+        ReleaseBrake(assert);
         if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
         {
             RealStartup(assert);
@@ -337,6 +338,60 @@ internal static class OneClickTests
             assert(BrakeCause.Trial(db) is { PluggedBraked: true, BatteryBraked: false }, "Diagnóstico: aprovecha la prueba que ya se hizo");
         }
         finally { folder.Delete(true); }
+    }
+    private sealed class FakeWay(string name, double speed, bool works = true, string? why = null) : IBrakeWay
+    {
+        internal static double Now = .8;
+        internal bool Kept, Closed;
+        internal int Used;
+        public string Name => name;
+        public bool Installed => Kept;
+        public string? Release(CancellationToken token)
+        {
+            Used++;
+            if (why == "error")
+                throw new IOException("falló");
+            if (why is null)
+                Now = works ? speed : .8;
+            return why;
+        }
+        public void Restore() => Now = .8;
+        public void Keep() => Kept = true;
+        public void Dispose() => Closed = true;
+    }
+    private static void ReleaseBrake(Action<bool, string> assert)
+    {
+        BrakeFixResult Run(FakeWay a, FakeWay b, string? preferred = null, CancellationToken token = default)
+        {
+            FakeWay.Now = .8;
+            return BrakeFix.Run([a, b], () => new(FakeWay.Now, FakeWay.Now < 1.3), _ => { }, preferred, 0, token);
+        }
+        FakeWay one = new("a", 3.9), two = new("b", 3.9);
+        assert(Run(one, two) is { Chosen: "a", After: 3.9, Tries.Length: 2 } && one.Kept && !two.Kept && one.Closed && two.Closed && FakeWay.Now == 3.9, "Freno: prueba las dos y se queda con una");
+        (one, two) = (new("a", 2), new("b", 3.9));
+        assert(Run(one, two) is { Chosen: "b" } && FakeWay.Now == 3.9, "Freno: gana la más rápida");
+        (one, two) = (new("a", 3.9, why: "sin permiso"), new("b", 3.9, works: false));
+        assert(Run(one, two) is { Chosen: null, Installed: false } none && none.Tries.All(t => !t.Works) && none.Tries[0].Why == "sin permiso" && FakeWay.Now == .8 && one.Closed && two.Closed, "Freno: si ninguna sirve, lo dice y queda como estaba");
+        (one, two) = (new("a", 3.9, why: "error"), new("b", 3.9));
+        assert(Run(one, two) is { Chosen: "b" }, "Freno: si una falla, sigue con la otra");
+        (one, two) = (new("a", 3.9), new("b", 3.9));
+        assert(Run(one, two, "b") is { Chosen: "b", Tries.Length: 1 } && one.Used == 0 && one.Closed, "Freno: la que ya funcionó va directa");
+        (one, two) = (new("a", 3.9), new("b", 3.9));
+        using (var stop = new CancellationTokenSource())
+        {
+            FakeWay.Now = .8;
+            bool stopped = false;
+            try { BrakeFix.Run([one, two], () => new(FakeWay.Now, FakeWay.Now < 1.3), text => { if (text.StartsWith("Mido la velocidad con")) stop.Cancel(); }, null, 0, stop.Token); }
+            catch (OperationCanceledException) { stopped = true; }
+            assert(stopped && FakeWay.Now == .8 && one.Closed && two.Closed, "Freno: al cancelar lo deja como estaba");
+        }
+        var now = DateTimeOffset.Now;
+        BrakeFixResult failed = new(now, .8, .8, [], null);
+        assert(BrakeFix.Offer(null, now) && !BrakeFix.Offer(failed, now) && BrakeFix.Offer(failed with { Date = now.AddDays(-8) }, now) && BrakeFix.Offer(failed with { Chosen = "a" }, now), "Freno: no insiste si ya falló");
+        var facts = new BrakeFacts(.8, true, 100, Trial: new(now, true, false), Offer: true);
+        assert(BrakeCause.Explain(facts).Next == NextStep.Release && BrakeCause.Explain(facts with { Plugged = false }).Next != NextStep.Release && BrakeCause.Explain(facts with { WindowsPercent = 30 }).Next != NextStep.Release, "Freno: solo se ofrece enchufado y si no es Windows");
+        assert(BrakeCause.Explain(facts with { Offer = false, Tried = true, ResetDone = true }) is { Next: NextStep.None } after && after.Fix.StartsWith("Ya probé a quitar el freno") && after.Fix.Contains("cargador"), "Freno: si no se pudo, sigue el cargador");
+        assert(typeof(BrakeFix).Assembly.GetManifestResourceInfo("ConfigMiPC.freno.sys") is not null, "Freno: el controlador va dentro de la app");
     }
     private sealed class FakeProbe(Func<MatchSample?> next) : IMatchProbe
     {

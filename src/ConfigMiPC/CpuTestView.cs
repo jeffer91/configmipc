@@ -76,7 +76,8 @@ public sealed partial class MainWindow
             return row;
         var (label, work) = problem.Next switch
         {
-            NextStep.PowerReset => ("Ver pasos", (Func<Task>)ShowPowerReset),
+            NextStep.Release => ("Quitar el freno", (Func<Task>)(() => ShowBrakeFix())),
+            NextStep.PowerReset => ("Ver pasos", ShowPowerReset),
             NextStep.CpuTest => ("Hacer la prueba", () => ShowCpuTest()),
             _ => ("Ver", () => { OpenPage("juegos"); return Task.CompletedTask; })
         };

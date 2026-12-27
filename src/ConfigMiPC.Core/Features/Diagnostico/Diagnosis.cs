@@ -2,8 +2,8 @@ using ConfigMiPC.Core;
 namespace ConfigMiPC.Modules;
 
 internal enum Certainty { Sure, Likely, Unknown }
-// Lo único que se ofrece para seguir: los pasos del reinicio de energía, la prueba guiada o la pantalla de juegos.
-internal enum NextStep { None, PowerReset, CpuTest, Games }
+// Lo único que se ofrece para seguir: quitar el freno, los pasos del reinicio de energía, la prueba guiada o la pantalla de juegos.
+internal enum NextStep { None, Release, PowerReset, CpuTest, Games }
 // Qué falló, por qué y qué hacer. Siempre dice cuánta seguridad hay.
 internal sealed record Diagnosis(string What, Certainty Certainty, string Why, string Fix, NextStep Next = NextStep.None)
 {
@@ -17,7 +17,7 @@ internal sealed record Diagnosis(string What, Certainty Certainty, string Why, s
 // Resultado de la prueba con y sin cargador, para no pedirla cada vez.
 internal sealed record CpuTrial(DateTimeOffset Date, bool PluggedBraked, bool BatteryBraked);
 internal sealed record BrakeFacts(double Gigahertz, bool? Plugged, uint? WindowsPercent = null, uint? WindowsMegahertz = null, bool Firmware = false, bool Draining = false,
-    double? BatteryHealth = null, CpuTrial? Trial = null, bool ResetDone = false);
+    double? BatteryHealth = null, CpuTrial? Trial = null, bool ResetDone = false, bool Offer = false, bool Tried = false);
 
 // Por qué está frenado el procesador. Explain decide con lo medido; Read junta las pruebas. No cambia nada.
 internal static class BrakeCause
@@ -26,6 +26,16 @@ internal static class BrakeCause
     internal static readonly TimeSpan TrialAge = TimeSpan.FromDays(30);
 
     internal static Diagnosis Explain(BrakeFacts facts)
+    {
+        var found = Cause(facts);
+        // Si es Windows quien lo limita, eso se arregla en Windows. Con batería no hace falta forzar nada.
+        if (found.Certainty == Certainty.Sure || facts.Plugged == false)
+            return found;
+        if (facts.Offer)
+            return found with { Fix = "Pruebo dos formas de quitar el freno y me quedo con la que funcione.", Next = NextStep.Release };
+        return facts.Tried ? found with { Fix = "Ya probé a quitar el freno y no se pudo. " + found.Fix } : found;
+    }
+    private static Diagnosis Cause(BrakeFacts facts)
     {
         var what = $"El procesador va a {facts.Gigahertz:N1} GHz";
         // Un tope de Windows solo explica un freno tan grande si es muy bajo.
@@ -62,8 +72,10 @@ internal static class BrakeCause
         // Lo que pasó jugando también cuenta: ahí es cuando más energía hace falta.
         var match = MatchRuntime.Last();
         var draining = plugged != false && (BatteryState.Read() is { Draining: true } || match is { Draining: true } && DateTimeOffset.Now - match.Ended < TimeSpan.FromDays(1));
+        var fix = BrakeFix.Last();
         return new(gigahertz, plugged, plugged == false ? limits?.Dc : limits?.Ac, plugged == false ? limits?.FrequencyDc : limits?.FrequencyAc,
-            FirmwareLimits(token), draining, BatteryState.Health(token), Trial(), ResetDone());
+            FirmwareLimits(token), draining, BatteryState.Health(token), Trial(), ResetDone(),
+            BrakeFix.Intel && BrakeFix.Offer(fix, DateTimeOffset.Now), fix is { Chosen: null });
     }
     internal static Diagnosis Now(double gigahertz, CancellationToken token) => Explain(Read(gigahertz, token));
 

@@ -78,6 +78,23 @@ jobs:
             if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction Stop }
             if ($hadData) { Move-Item -LiteralPath $saved -Destination $folder -ErrorAction Stop }
           }
+      - name: Probar las dos formas de quitar el freno
+        shell: pwsh
+        run: |
+          $cpu = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
+          $report = Join-Path ([IO.Path]::GetTempPath()) 'configmipc-freno.txt'
+          Remove-Item $report -ErrorAction SilentlyContinue
+          $p = Start-Process -FilePath (Join-Path $pwd 'artifacts/ConfigMiPC.exe') -ArgumentList '--verify-freno' -PassThru
+          if (!$p.WaitForExit(240000)) { $p.Kill(); throw 'La prueba del freno no terminó' }
+          Write-Host "FRENO en $cpu"
+          Get-Content $report -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "FRENO $_" }
+          if ($p.ExitCode -ne 0) { Get-Content (Join-Path $env:LOCALAPPDATA 'ConfigMiPC/startup-error.log') -ErrorAction SilentlyContinue; throw "Falló la prueba del freno: $($p.ExitCode)" }
+          Start-Sleep -Seconds 3
+          if (Test-Path "$env:ProgramFiles\PawnIO") { throw 'PawnIO quedó instalado sin servir' }
+          if (Get-Service ConfigMiPCFreno -ErrorAction SilentlyContinue) { throw 'El controlador propio quedó registrado' }
+          if (Get-ChildItem "$env:SystemRoot\Temp" -Filter 'ConfigMiPC-*') { throw 'Quedaron archivos temporales' }
+          $left = Get-Service PawnIO -ErrorAction SilentlyContinue
+          Write-Host "FRENO limpio · servicio PawnIO: $(if ($left) { $left.Status } else { 'no está' })"
       - name: Probar navegación del ejecutable autocontenido
         shell: pwsh
         run: |

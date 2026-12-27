@@ -46,6 +46,11 @@ internal static class EntryPoint
                 closing.Dispose();
                 Thread.Sleep(500);
             }
+        // Un momento con permiso de administrador, solo para quitar el freno del procesador.
+        if (args is [Modules.BrakeWorker.Argument, var pipe, ..])
+            return Modules.BrakeWorker.Work(pipe, args.ElementAtOrDefault(2));
+        if (args.SequenceEqual(new[] { "--verify-freno" }))
+            return VerifyBrakeFix();
         using var installationActivity = new Mutex(false, @"Local\ConfigMiPC.ApplicationRunning");
         if (Mutex.TryOpenExisting(@"Local\ConfigMiPC.Setup", out var setup))
         {
@@ -107,6 +112,17 @@ internal static class EntryPoint
             Thread.Sleep(1000);
         bool clean = !Modules.GuardianStore.HasStartup() && !Modules.GuardianStore.RunningElsewhere() && !Modules.GuardianStore.Settings().Enabled;
         return !registered || !clean ? 1 : worked ? 0 : 3;
+    }
+    // Solo para la CI: prueba real de las dos formas, con su permiso y su limpieza.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int VerifyBrakeFix()
+    {
+        var lines = new List<string>();
+        var result = Modules.BrakeWorker.Ask(null, lines.Add, CancellationToken.None).GetAwaiter().GetResult();
+        lines.AddRange(result!.Tries.Select(t => $"{t.Name}: {t.Why}"));
+        lines.Add($"Elegida: {result.Chosen ?? "ninguna"} · antes {result.Before:N1} GHz · después {result.After:N1} GHz · {result.Warning}");
+        System.IO.File.WriteAllLines(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "configmipc-freno.txt"), lines);
+        return result.Tries.Length == 2 && result.Warning is null ? 0 : 1;
     }
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int RunUi()

@@ -21,6 +21,7 @@
 
 # Do not apply text conversion to binary assets or executable packages.
 *.ico binary
+*.sys binary
 *.png binary
 *.jpg binary
 *.jpeg binary

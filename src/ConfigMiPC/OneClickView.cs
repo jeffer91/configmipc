@@ -331,6 +331,44 @@ public sealed partial class MainWindow
         await Task.Delay(300);
         require(opened && OwnedWindows.Count == 0, "los pasos deben abrirse y cerrarse");
 
+        // «Quitar el freno»: se ofrece, enseña los pasos y dice la verdad tanto si funciona como si no.
+        improvements = improvements with { Cause = BrakeCause.Explain(new(.8, true, 100, Trial: new(DateTimeOffset.Now, true, false), ResetDone: true, Offer: true)) };
+        refreshHome?.Invoke();
+        await Task.Delay(300);
+        require(find("Quitar el freno") is not null, "falta el botón Quitar el freno");
+        capture("frenado-quitar");
+        async Task Fix(string shot, string expected, BrakeFixResult answer)
+        {
+            string? said = null;
+            _ = Dispatcher.InvokeAsync(async () =>
+            {
+                await Task.Delay(800);
+                if (OwnedWindows.OfType<Window>().FirstOrDefault() is not { Content: StackPanel body } dialog)
+                    return;
+                void Shoot(string name)
+                {
+                    if (Environment.GetEnvironmentVariable("CONFIGMIPC_CAPTURE") is not { Length: > 0 } path)
+                        return;
+                    var image = new System.Windows.Media.Imaging.RenderTargetBitmap((int)body.ActualWidth + 48, (int)body.ActualHeight + 40, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                    image.Render(body);
+                    var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                    encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+                    using var file = System.IO.File.Create(System.IO.Path.ChangeExtension(path, null) + "-freno-" + name + ".png");
+                    encoder.Save(file);
+                }
+                if (answer.Chosen is null)
+                    Shoot("inicio");
+                body.Children.OfType<DockPanel>().Last().Children.OfType<Button>().First().RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                await Task.Delay(1500);
+                Shoot(shot);
+                dialog.Close();
+            });
+            await ShowBrakeFix(async (say, token) => { say("Pruebo con PawnIO"); await Task.Delay(300, token); return answer; }, true, text => said = text);
+            require(said == expected && OwnedWindows.Count == 0, "quitar el freno debe decir cómo quedó: " + said);
+        }
+        await Fix("no", "No se pudo quitar", new(DateTimeOffset.Now, .8, .8, [new("PawnIO", false, 0, PawnIo.Explain(unchecked((int)0x80070005))), new("el controlador propio", false, 0, OwnDriver.Explain(577))], null));
+        await Fix("si", $"Listo: va a {3.9:N1} GHz", new(DateTimeOffset.Now, .8, 3.9, [new("PawnIO", true, 3.9, $"Funciona: va a {3.9:N1} GHz.")], "PawnIO", true));
+
         var now = DateTimeOffset.Now;
         var samples = Enumerable.Range(0, 160).Select(i => new MatchSample(now.AddSeconds((i - 160) * 30), true, 31, 2592, 70, i == 0 ? .8 : null, GraphicsUse.Fast, 45, 68, VideoUsed: 3000, VideoTotal: 4096,
             Memory: 44, Plugged: true, Watts: -12, Program: "Code", ProgramUse: 14, Disk: "C:", DiskBusy: 5, DiskDelay: 1, Ping: 40, Lost: false)).ToArray();

@@ -11,4 +11,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.14" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Se compila desde src/Freno con compilar.ps1. -->
+    <EmbeddedResource Include="Features/Freno/freno.sys" LogicalName="ConfigMiPC.freno.sys" />
+  </ItemGroup>
 </Project>
