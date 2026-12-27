@@ -29,6 +29,7 @@ La compilación queda marcada como **desarrollo** (título «(desarrollo)»): no
 - Guardian optativo: medición ligera de espacio, alertas por crecimiento, inventario periódico, comprobación de referencias y revisión diaria acotada en baja carga. No atribuye escrituras a procesos, no es antivirus ni vigila todos los archivos. Acceso a Seguridad de Windows.
 - Modo juego: al detectar un juego (FC 25/26/27, PokeMMO o los que añadas) sube la energía con corriente y la restaura al cerrarlo; no abre ni modifica el proceso del juego, no fuerza cierres y no mide FPS.
 - Resumen de la partida: con el juego abierto mide cada 30 segundos (procesador, gráfica, memorias, energía, programas, disco y conexión, con tres pings a 1.1.1.1) y, al cerrarlo, Inicio dice qué lo frenó, por qué y qué hacer, con tres cosas como máximo.
+- Quitar el freno: con el cargador puesto y el procesador frenado, un botón prueba PawnIO (se descarga el oficial y se comprueba su SHA-256) y un controlador propio (`src/Freno`), mide con cada uno y se queda con el más rápido. Si ninguno sirve, lo deja como estaba y lo dice. Límites de hoy: el módulo oficial de PawnIO no permite el registro 0x1FC y Windows solo carga el controlador propio en modo de prueba, que la app no activa. El cambio dura hasta apagar o suspender.
 - Diagnóstico: si el procesador está frenado, dice la causa y si es segura, probable o desconocida. Recuerda la prueba con y sin cargador durante 30 días.
 - Ajustes: preferencias locales, respaldos, recuperación, historial y actualizador.
 
