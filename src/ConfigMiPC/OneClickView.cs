@@ -312,7 +312,7 @@ public sealed partial class MainWindow
         // Si hay una revisión en marcha, su resultado no debe tapar el ejemplo.
         reviewVersion++;
         var cause = BrakeCause.Explain(new(.8, true, 100, Trial: new(DateTimeOffset.Now, true, false)));
-        improvements = new([], [new("Procesador", "Está frenado: va a 0,8 GHz.", ReviewState.Manual, "procesador")], null, .8, cause);
+        improvements = new([], [new("Procesador", "Está frenado: va a 0,8 GHz.", ReviewState.Manual, "procesador")], GamingSession.Playing(), .8, cause);
         refreshHome?.Invoke();
         await Task.Delay(300);
         require(Says("Por qué (probable): La laptop lo frena") && Says("Qué hacer: Haz una vez") && !Says("Es el cargador"), "el freno debe decir qué, por qué y qué hacer");
