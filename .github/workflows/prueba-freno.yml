@@ -1,0 +1,92 @@
+name: Prueba temporal del freno
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  prueba:
+    strategy:
+      fail-fast: false
+      matrix:
+        copia: [1, 2, 3, 4, 5, 6]
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - name: Equipo
+        shell: powershell
+        run: |
+          Write-Host "RES CPU: $((Get-CimInstance Win32_Processor | Select-Object -First 1).Name)"
+          bcdedit /enum '{current}' | Select-String 'testsigning|debug|nointegrity' | ForEach-Object { Write-Host "RES bcd: $_" }
+      - name: Opcion 1 - simulador propio
+        if: always()
+        shell: powershell
+        run: |
+          # Controlador propio minimo: aqui solo LEE el interruptor, no cambia nada.
+          Set-Content freno.c @'
+          #include <ntddk.h>
+          #include <intrin.h>
+          static void Salir(PDRIVER_OBJECT d) { UNREFERENCED_PARAMETER(d); }
+          NTSTATUS DriverEntry(PDRIVER_OBJECT d, PUNICODE_STRING r) {
+            UNREFERENCED_PARAMETER(r);
+            d->DriverUnload = Salir;
+            __try { unsigned __int64 v = __readmsr(0x1FC); DbgPrint("freno %llx\n", v); } __except (1) { return STATUS_NOT_SUPPORTED; }
+            return STATUS_SUCCESS;
+          }
+          '@
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $kit = "${env:ProgramFiles(x86)}\Windows Kits\10"
+          $ver = Get-ChildItem "$kit\Include" | Where-Object { Test-Path "$($_.FullName)\km\ntddk.h" } | Sort-Object Name | Select-Object -Last 1 -ExpandProperty Name
+          Write-Host "RES kit: $ver"
+          Set-Content c.cmd "call `"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul`r`ncl /nologo /c /kernel /GS- /Zl /D_AMD64_ /DAMD64 /D_WIN64 /I`"$kit\Include\$ver\km`" /I`"$kit\Include\$ver\km\crt`" /I`"$kit\Include\$ver\shared`" freno.c`r`nlink /nologo /DRIVER /SUBSYSTEM:NATIVE /ENTRY:DriverEntry /NODEFAULTLIB /OUT:freno.sys freno.obj `"$kit\Lib\$ver\km\x64\ntoskrnl.lib`""
+          cmd /c c.cmd
+          Write-Host "RES controlador compilado: $(Test-Path freno.sys)"
+          if (!(Test-Path freno.sys)) { exit 0 }
+          function Probar($nombre, $archivo) {
+            sc.exe create $nombre type= kernel binPath= $archivo | Out-Null
+            $s = (sc.exe start $nombre | Out-String).Trim() -replace '\s+', ' '
+            Write-Host "RES 1 $nombre : codigo $LASTEXITCODE : $s"
+            sc.exe stop $nombre | Out-Null; sc.exe delete $nombre | Out-Null
+          }
+          Probar frenosinfirma "$pwd\freno.sys"
+          $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Prueba' -CertStoreLocation Cert:\LocalMachine\My
+          Copy-Item freno.sys freno2.sys
+          $f = Set-AuthenticodeSignature freno2.sys $cert -HashAlgorithm SHA256
+          Write-Host "RES firma gratis: $($f.Status)"
+          Probar frenofirmagratis "$pwd\freno2.sys"
+          exit 0
+      - name: Opcion 2 - PawnIO
+        if: always()
+        shell: powershell
+        run: |
+          curl.exe -sSLO https://github.com/namazso/PawnIO.Setup/releases/latest/download/PawnIO_setup.exe
+          curl.exe -sSLO https://github.com/namazso/PawnIO.Modules/releases/download/0.2.12/release_0_2_12.zip
+          if ((Get-FileHash PawnIO_setup.exe).Hash -ne '1f519a22e47187f70a1379a48ca604981c4fcf694f4e65b734aaa74a9fba3032') { throw 'Archivo distinto' }
+          if ((Get-FileHash release_0_2_12.zip).Hash -ne '09698897ce19b92f1043a2e322cfcf0b1fe823e0b576971b178a65244fb0af9d') { throw 'Archivo distinto' }
+          $g = Get-AuthenticodeSignature PawnIO_setup.exe
+          Write-Host "RES 2 firma del instalador: $($g.Status) $($g.SignerCertificate.Subject)"
+          Expand-Archive release_0_2_12.zip m
+          $p = Start-Process .\PawnIO_setup.exe -ArgumentList '-install', '-silent' -PassThru
+          if (!$p.WaitForExit(90000)) { $p.Kill(); Write-Host 'RES 2 el instalador no termino' }
+          Write-Host "RES 2 instalador: $($p.ExitCode) : $((sc.exe query PawnIO | Select-String STATE) -replace '\s+', ' ')"
+          $dll = "$env:ProgramFiles\PawnIO\PawnIOLib.dll"
+          Write-Host "RES 2 biblioteca: $(Test-Path $dll)"
+          Add-Type -TypeDefinition (@'
+          using System; using System.Runtime.InteropServices;
+          public static class P {
+            const string D = @"RUTA";
+            [DllImport(D)] public static extern int pawnio_open(out IntPtr h);
+            [DllImport(D)] public static extern int pawnio_load(IntPtr h, byte[] b, IntPtr n);
+            [DllImport(D)] public static extern int pawnio_execute(IntPtr h, [MarshalAs(UnmanagedType.LPStr)] string name, ulong[] i, IntPtr ni, ulong[] o, IntPtr no, out IntPtr r);
+            [DllImport(D)] public static extern int pawnio_close(IntPtr h);
+          }
+          '@ -replace 'RUTA', $dll)
+          $bin = Get-ChildItem m -Recurse -Filter IntelMSR.bin | Select-Object -First 1
+          $b = [IO.File]::ReadAllBytes($bin.FullName)
+          $h = [IntPtr]::Zero
+          Write-Host ('RES 2 abrir: 0x{0:X8}' -f [P]::pawnio_open([ref]$h))
+          Write-Host ('RES 2 cargar IntelMSR: 0x{0:X8}' -f [P]::pawnio_load($h, $b, [IntPtr]$b.Length))
+          $o = New-Object 'UInt64[]' 1; $r = [IntPtr]::Zero
+          Write-Host ('RES 2 leer temperatura (permitido): 0x{0:X8}' -f [P]::pawnio_execute($h, 'ioctl_read_msr', [UInt64[]](0x19C), [IntPtr]1, $o, [IntPtr]1, [ref]$r))
+          Write-Host ('RES 2 leer interruptor del freno: 0x{0:X8}' -f [P]::pawnio_execute($h, 'ioctl_read_msr', [UInt64[]](0x1FC), [IntPtr]1, $o, [IntPtr]1, [ref]$r))
+          Write-Host ('RES 2 cambiar interruptor del freno: 0x{0:X8}' -f [P]::pawnio_execute($h, 'ioctl_write_msr', [UInt64[]](0x1FC, 0), [IntPtr]2, (New-Object 'UInt64[]' 0), [IntPtr]0, [ref]$r))
+          $null = [P]::pawnio_close($h)
+          exit 0
